@@ -1,0 +1,14 @@
+# Línea para ~/.ssh/authorized_keys del usuario de despliegue en CADA host (una sola línea, sin saltos).
+# Sustituye <IP_ORIGEN> y pega la clave pública de build (~/.ssh/sentinux_deploy.pub).
+#
+# - command=...   la llave solo puede ejecutar sentinux-install; la orden que pide el cliente llega
+#                 en $SSH_ORIGINAL_COMMAND, entre comillas, y el script la valida (lista blanca de
+#                 caracteres y subcomandos; no hay eval).
+# - restrict      sin pty, sin reenvío de agente/puertos/X11, sin ~/.ssh/rc.
+# - from=         solo se acepta desde esa IP (la que ve el servidor, no la de build en su LAN):
+#                   nodo1  : la IP Tailscale de build
+#                   nodo2  : la IP Tailscale de build
+#                   nodo3  : 192.0.2.37 (sale por ProxyJump desde nodo1)
+#                   nodo4 : 127.0.0.1 (build es la misma máquina)
+#                 Compruébala en el host con:  sudo journalctl -u ssh -n 30 | grep Accepted
+command="sudo -n /usr/local/sbin/sentinux-install --ssh \"$SSH_ORIGINAL_COMMAND\"",restrict,from="<IP_ORIGEN>" ssh-ed25519 AAAA...clave-publica... sentinux-deploy@build

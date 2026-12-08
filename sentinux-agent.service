@@ -1,0 +1,63 @@
+# Unidad del agente en un solo archivo (para install.sh). En los hosts con sentinux-deploy se instala
+# deploy/units/sentinux-agent.service + el drop-in hardening.conf (misma configuración).
+[Unit]
+Description=Sentinux Metrics Agent Daemon (Ultra-Lightweight)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/sentinux
+ExecStart=/opt/sentinux/sentinux --agent --port 9095
+Restart=always
+RestartSec=3
+
+# /run/sentinux (SENTINUX_STATE_DIR y runtime de los addons: /run/sentinux/addons). Preserve: si coexiste
+# con otro servicio sentinux (nodo2: agente + kiosk), parar uno no borra el directorio del otro.
+RuntimeDirectory=sentinux
+RuntimeDirectoryPreserve=yes
+# /var/lib/sentinux (drift.json, estado persistente); systemd lo crea y lo deja escribible.
+StateDirectory=sentinux
+
+# --- Hardening (copia de deploy/units/sentinux-agent.service.d/hardening.conf; sentinux-deploy lo gestiona
+# como drop-in. Esta unidad única es para instalaciones manuales con install.sh) ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+# /run/sentinux y /var/lib/sentinux ya los abre RuntimeDirectory/StateDirectory; el "-" tolera que falte.
+ReadWritePaths=-/var/lib/sentinux
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+# AF_NETLINK: sysinfo/colectores de red lo usan (interfaces, rutas); sin él fallan las métricas de red.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+# @setuid: setuid/setgid/setgroups, que @system-service excluye y necesita el run_as de los addons.
+SystemCallFilter=@system-service @setuid
+MemoryMax=256M
+TasksMax=256
+
+# Capacidades (todo lo demás de root se descarta):
+#  CAP_DAC_READ_SEARCH  leer /proc/<pid>/{io,fd,...} y directorios de otros usuarios (lista de procesos, du).
+#  CAP_DAC_OVERRIDE     leer/escribir ficheros 0600 de otros usuarios (config y estado de addons que
+#                       corren como otro usuario) y abrir /run/docker.sock sin depender del grupo.
+#  CAP_SYS_PTRACE       leer /proc/<pid>/{exe,environ,cwd} de procesos ajenos (nombre y ruta del binario).
+#  CAP_KILL             parar/terminar los hijos (addons) que ya cambiaron de uid con run_as.
+#  CAP_SETUID/SETGID    run_as de los addons: setuid, setgid y setgroups.
+#  CAP_SYS_RAWIO        ioctl SG_IO de smartctl (SMART por SATA/SAS) en el addon `smart`.
+# Sin: CAP_NET_BIND_SERVICE (puerto 9095 > 1024), CAP_SYS_ADMIN (demasiado amplia), CAP_CHOWN, CAP_NET_*.
+# NVMe por smartctl necesita CAP_SYS_ADMIN: añádela solo en el host que la necesite con un drop-in propio
+# en deploy/hosts/<host>/units/ (las asignaciones de CapabilityBoundingSet se suman).
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_SYS_PTRACE CAP_KILL CAP_SETUID CAP_SETGID CAP_SYS_RAWIO
+
+[Install]
+WantedBy=multi-user.target

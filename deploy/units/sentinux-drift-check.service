@@ -1,0 +1,34 @@
+# EJEMPLO para nodo4 (no lo instala sentinux-install: ver deploy/units/.ejemplos). Instalación manual:
+#   sudo install -m 0755 deploy/sentinux-drift-check /usr/local/bin/sentinux-drift-check
+#   sudo install -m 0644 deploy/units/sentinux-drift-check.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now sentinux-drift-check.timer
+# Necesita /etc/sentinux/drift-nodos (nombre url [fichero_token]) y, si hay, /etc/sentinux/commit-esperado.
+[Unit]
+Description=Sentinux: deriva de versiones y agentes caidos en la flota
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Solo lee tokens (root) y escribe /var/lib/sentinux/drift.json; el resto, bloqueado.
+ExecStart=/usr/local/bin/sentinux-drift-check
+# El script sale con 3 si hay deriva: no es un fallo de la unidad.
+SuccessExitStatus=3
+StateDirectory=sentinux
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+MemoryMax=128M
+TasksMax=64

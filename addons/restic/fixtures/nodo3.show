@@ -1,0 +1,101 @@
+Result=success
+ExecMainStartTimestamp=@1794288672
+ExecMainExitTimestamp=@1794288800
+ExecMainStatus=0
+Id=respaldo-local.service
+LoadState=loaded
+ActiveState=inactive
+SubState=dead
+
+NextElapseUSecRealtime=Wed 2026-11-11 02:30:21 -03
+LastTriggerUSec=Tue 2026-11-10 02:31:12 -03
+Result=success
+Id=respaldo-local.timer
+LoadState=loaded
+ActiveState=active
+SubState=waiting
+
+Result=success
+ExecMainStartTimestamp=@1794233589
+ExecMainExitTimestamp=@1794289931
+ExecMainStatus=0
+Id=respaldo-nube.service
+LoadState=loaded
+ActiveState=inactive
+SubState=dead
+
+NextElapseUSecRealtime=Wed 2026-11-11 00:30:18 -03
+LastTriggerUSec=Tue 2026-11-10 00:39:21 -03
+Result=success
+Id=respaldo-nube.timer
+LoadState=loaded
+ActiveState=active
+SubState=waiting
+
+Result=success
+ExecMainStartTimestamp=@1794294927
+ExecMainExitTimestamp=@1794294995
+ExecMainStatus=0
+Id=restic-backup.service
+LoadState=loaded
+ActiveState=inactive
+SubState=dead
+
+NextElapseUSecRealtime=Wed 2026-11-11 04:21:45 -03
+LastTriggerUSec=Tue 2026-11-10 04:15:27 -03
+Result=success
+Id=restic-backup.timer
+LoadState=loaded
+ActiveState=active
+SubState=waiting
+
+Result=success
+ExecMainStartTimestamp=
+ExecMainExitTimestamp=
+ExecMainStatus=0
+Id=respaldo-local-check.service
+LoadState=loaded
+ActiveState=inactive
+SubState=dead
+
+NextElapseUSecRealtime=Sun 2026-11-15 06:32:28 -03
+LastTriggerUSec=Sun 2026-11-08 06:33:18 -03
+Result=success
+Id=respaldo-local-check.timer
+LoadState=loaded
+ActiveState=active
+SubState=waiting
+
+Result=success
+ExecMainStartTimestamp=
+ExecMainExitTimestamp=
+ExecMainStatus=0
+Id=respaldo-nube-check.service
+LoadState=loaded
+ActiveState=inactive
+SubState=dead
+
+NextElapseUSecRealtime=Sun 2026-11-15 07:30:00 -03
+LastTriggerUSec=
+Result=success
+Id=respaldo-nube-check.timer
+LoadState=loaded
+ActiveState=active
+SubState=waiting
+
+Result=success
+ExecMainStartTimestamp=
+ExecMainExitTimestamp=
+ExecMainStatus=0
+Id=restic-check.service
+LoadState=loaded
+ActiveState=inactive
+SubState=dead
+
+NextElapseUSecRealtime=Sun 2026-11-15 05:12:44 -03
+LastTriggerUSec=Sun 2026-11-08 05:10:18 -03
+Result=success
+Id=restic-check.timer
+LoadState=loaded
+ActiveState=active
+SubState=waiting

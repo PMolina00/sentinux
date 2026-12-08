@@ -1,0 +1,12 @@
+# EJEMPLO para nodo4 (ver sentinux-drift-check.service).
+[Unit]
+Description=Sentinux: comprobar deriva cada 10 minutos
+
+[Timer]
+OnBootSec=2min
+OnCalendar=*:0/10
+RandomizedDelaySec=20
+Persistent=true
+
+[Install]
+WantedBy=timers.target

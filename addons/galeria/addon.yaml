@@ -1,0 +1,10 @@
+id: galeria
+name: Galería
+version: 0.1.0
+api: 1
+kind: view
+key: g
+command: ["./sentinux-galeria"]
+# chafa es opcional (vista previa en bloques); sin él se muestran metadatos.
+# openvt (paquete kbd) hace falta con la estrategia `vt` (la de por defecto).
+requires: { bins: [mpv, openvt], apt: [mpv, kbd] }

@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""Addon v1 "smart": salud S.M.A.R.T. de los discos y uso de las ramas de almacenamiento.
+
+Imprime UN JSON (contrato v1). Necesita `smartctl` (smartmontools) y root para
+leer los discos (el agente corre como root). Degrada sin ruido si falta la
+herramienta o el permiso.
+
+Entorno (todo opcional):
+  SMART_DEVICES   lista separada por espacios o comas (/dev/sda,/dev/sdb); por
+                  defecto `smartctl --scan`
+  SMART_MOUNTS    rutas cuyo uso de disco se muestra
+                  (por defecto: /srv/disco1 /mnt/disco2 /srv/almacen)
+  SMART_TEMP_WARN temperatura (C) a partir de la cual hay aviso (55)
+  SMART_TEMP_CRIT temperatura (C) crítica (60)
+  SMART_GROWTH_DAYS días que se mantiene la alerta tras crecer los sectores
+                  reasignados (7)
+  SMART_STANDBY   1 (por defecto): no despertar discos dormidos (-n standby);
+                  0: leerlos siempre
+  SMART_FIXTURE   carpeta con <disco>.json (salida de `smartctl -j`) en lugar de
+                  ejecutar smartctl (pruebas)
+  SMART_NOW       epoch fijo para pruebas
+  SMART_SMARTCTL  ruta/nombre del binario (por defecto smartctl)
+"""
+import concurrent.futures
+import glob
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+TITLE = "Discos S.M.A.R.T."
+EXTRA_PATH = "/usr/sbin:/usr/local/sbin:/sbin"
+RANK = {"ok": 0, "info": 0, "warning": 1, "critical": 2}
+
+
+def env_int(name, default):
+    try:
+        return int(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+def now():
+    try:
+        return int(os.environ["SMART_NOW"])
+    except (KeyError, ValueError):
+        return int(time.time())
+
+
+def find_smartctl():
+    path = os.environ.get("PATH", "") + os.pathsep + EXTRA_PATH
+    return shutil.which(os.environ.get("SMART_SMARTCTL", "smartctl"), path=path)
+
+
+def run_smartctl(smartctl, args, timeout=8):
+    """Devuelve el JSON de smartctl o None. El código de salida es una máscara de bits
+    (también marca avisos), así que solo importa si hay JSON."""
+    try:
+        p = subprocess.run([smartctl, "-j"] + args, capture_output=True, text=True,
+                           timeout=timeout, stdin=subprocess.DEVNULL)
+        return json.loads(p.stdout)
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+
+
+def list_devices(smartctl, fixture):
+    if fixture:
+        return sorted(os.path.splitext(os.path.basename(f))[0]
+                      for f in glob.glob(os.path.join(fixture, "*.json")))
+    raw = os.environ.get("SMART_DEVICES", "").replace(",", " ").split()
+    if raw:
+        return [os.path.basename(d) for d in raw]
+    j = run_smartctl(smartctl, ["--scan"], timeout=5) or {}
+    return [os.path.basename(d.get("name", "")) for d in j.get("devices", []) if d.get("name")]
+
+
+def read_device(smartctl, fixture, dev):
+    if fixture:
+        try:
+            with open(os.path.join(fixture, dev + ".json")) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+    args = ["-H", "-A", "-i"]
+    if env_int("SMART_STANDBY", 1):
+        args = ["-n", "standby"] + args
+    return run_smartctl(smartctl, args + ["/dev/" + dev])
+
+
+def attr_raw(j, attr_id):
+    for a in (j.get("ata_smart_attributes") or {}).get("table", []):
+        if a.get("id") == attr_id:
+            # Los 32 bits bajos: en varios discos el raw trae contadores empaquetados
+            return int(a.get("raw", {}).get("value", 0)) & 0xFFFFFFFF
+    return None
+
+
+def summarize(j):
+    """Valores relevantes de un disco (ATA o NVMe)."""
+    out = {"model": (j.get("model_name") or j.get("device", {}).get("name") or "?"),
+           "serial": j.get("serial_number", ""),
+           "passed": (j.get("smart_status") or {}).get("passed"),
+           "temp": (j.get("temperature") or {}).get("current"),
+           "hours": (j.get("power_on_time") or {}).get("hours"),
+           "realloc": attr_raw(j, 5), "pending": attr_raw(j, 197),
+           "uncorr": attr_raw(j, 198), "nvme_warn": 0, "used": None}
+    nv = j.get("nvme_smart_health_information_log")
+    if nv:
+        out["nvme_warn"] = nv.get("critical_warning", 0)
+        out["used"] = nv.get("percentage_used")
+        out["realloc"] = nv.get("media_errors", out["realloc"])
+        out["temp"] = nv.get("temperature", out["temp"])
+    return out
+
+
+def load_state(path):
+    try:
+        with open(path) as f:
+            d = json.load(f)
+            return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(path, st):
+    try:
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(st, f)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def fmt_bytes(n):
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1000 or unit == "TB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1000.0
+
+
+def disk_metrics(dev, s, st_prev, t, alerts):
+    """Métricas y alertas de un disco; `st_prev` es su estado guardado (se actualiza)."""
+    t_warn, t_crit = env_int("SMART_TEMP_WARN", 55), env_int("SMART_TEMP_CRIT", 60)
+    grow_days = env_int("SMART_GROWTH_DAYS", 7)
+    status = "ok"
+    bits = []
+
+    def bump(new):
+        nonlocal status
+        if RANK[new] > RANK[status]:
+            status = new
+
+    if s["passed"] is False or s["nvme_warn"]:
+        bump("critical")
+        alerts.append({"key": f"falla_{dev}", "severity": "critical",
+                       "title": f"SMART: {dev} falla",
+                       "message": f"{s['model']} ({dev}) no pasa la comprobación de salud SMART; "
+                                  "hacer copia de lo que no esté respaldado y sustituir el disco."})
+        bits.append("FALLA")
+    elif s["passed"] is True:
+        bits.append("OK")
+    else:
+        bits.append("?")
+    if s["temp"] is not None:
+        bits.append(f"{s['temp']} °C")
+        if s["temp"] >= t_crit:
+            bump("critical")
+            alerts.append({"key": f"temp_{dev}", "severity": "critical", "title": f"{dev} muy caliente",
+                           "message": f"{s['temp']} °C (umbral {t_crit} °C)"})
+        elif s["temp"] >= t_warn:
+            bump("warning")
+    if s["hours"] is not None:
+        bits.append(f"{s['hours']} h")
+    if s["used"] is not None:
+        bits.append(f"{s['used']}% usado")
+
+    # Sectores: pendientes > 0 es aviso; reasignados que crecen, alerta durante unos días
+    realloc, pending = s["realloc"], s["pending"]
+    key = s["serial"] or dev
+    prev = st_prev.get(key, {})
+    rec = {"realloc": realloc, "grown_at": prev.get("grown_at")}
+    if realloc is not None and prev.get("realloc") is not None and realloc > prev["realloc"]:
+        rec["grown_at"] = t
+        rec["grown_from"] = prev["realloc"]
+    elif "grown_from" in prev:
+        rec["grown_from"] = prev["grown_from"]
+    st_prev[key] = rec
+    sect = []
+    if realloc is not None:
+        sect.append(f"realoc {realloc}")
+    if pending is not None:
+        sect.append(f"pend {pending}")
+    if s["uncorr"]:
+        sect.append(f"incorr {s['uncorr']}")
+    health = status
+    sect_status = "ok"
+    if realloc or s["uncorr"]:
+        sect_status = "info"  # histórico estable: se enseña, sin alarmar
+    if pending:
+        sect_status = "warning"
+        alerts.append({"key": f"pendientes_{dev}", "severity": "warning",
+                       "title": f"{dev}: sectores pendientes",
+                       "message": f"{pending} sectores pendientes de reasignar en {s['model']}; "
+                                  "indica superficie dañada."})
+    if rec["grown_at"] and t - rec["grown_at"] < grow_days * 86400:
+        sect_status = "warning"
+        alerts.append({"key": f"realloc_{dev}", "severity": "warning",
+                       "title": f"{dev}: reasignados crecen",
+                       "message": f"Sectores reasignados {rec.get('grown_from')} -> {realloc} "
+                                  f"en {s['model']}; vigilar el disco."})
+    if sect_status == "warning":
+        bump("warning")
+    metrics = [{"label": f"{dev} {s['model']}"[:32], "value": " · ".join(bits)[:64], "status": health}]
+    if sect:
+        metrics.append({"label": f"{dev} sectores", "value": " · ".join(sect), "status": sect_status})
+    return status, metrics
+
+
+def mount_metrics():
+    paths = os.environ.get("SMART_MOUNTS", "/srv/disco1 /mnt/disco2 /srv/almacen").replace(",", " ").split()
+    seen, out = set(), []
+    for p in paths:
+        try:
+            dev = os.stat(p).st_dev
+            v = os.statvfs(p)
+        except OSError:
+            continue
+        if dev in seen or v.f_blocks == 0:
+            continue
+        seen.add(dev)
+        total = v.f_blocks * v.f_frsize
+        used = total - v.f_bfree * v.f_frsize
+        pct = used * 100.0 / total
+        st = "critical" if pct >= 95 else "warning" if pct >= 90 else "ok"
+        out.append({"label": os.path.basename(p.rstrip("/")) or p, "status": st,
+                    "value": f"{pct:.0f}% de {fmt_bytes(total)}", "progress_percent": round(pct, 1)})
+    return out
+
+
+def emit(status, metrics, alerts=()):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except (AttributeError, ValueError):
+        pass
+    print(json.dumps({"api": 1, "title": TITLE, "status": status, "metrics": metrics,
+                      "alerts": list(alerts)}, ensure_ascii=False))
+
+
+def main():
+    fixture = os.environ.get("SMART_FIXTURE")
+    smartctl = None if fixture else find_smartctl()
+    mounts = mount_metrics()
+    if not fixture and not smartctl:
+        emit("warning", [{"label": "SMART", "value": "Falta smartctl", "status": "warning"}] + mounts)
+        return
+    t = now()
+    devs = list_devices(smartctl, fixture)
+    state_dir = os.environ.get("SENTINUX_STATE_DIR") or "/tmp"
+    state_path = os.path.join(state_dir, "smart-state.json")
+    state = load_state(state_path)
+    last = state.setdefault("last", {})   # último resumen visto de cada disco (para reposo)
+    base = state.setdefault("disks", {})  # sectores reasignados anteriores
+    metrics, alerts, worst = [], [], "ok"
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+        results = list(ex.map(lambda d: (d, read_device(smartctl, fixture, d)), devs))
+    for dev, j in results:
+        s = summarize(j) if j and ("smart_status" in j or "ata_smart_attributes" in j
+                                   or "nvme_smart_health_information_log" in j) else None
+        standby = False
+        if s is None:
+            msgs = " ".join(m.get("string", "") for m in ((j or {}).get("smartctl", {}).get("messages") or []))
+            if j is not None and ("standby" in msgs.lower() or "low power" in msgs.lower()):
+                standby = True
+                s = last.get(dev)
+            if s is None:
+                why = "En reposo, sin lectura previa" if standby else (
+                    "Sin permiso o sin SMART" if j is not None else "No se pudo leer")
+                metrics.append({"label": f"{dev}", "value": why, "status": "info" if standby else "warning"})
+                if not standby:
+                    worst = max(worst, "warning", key=RANK.get)
+                continue
+        else:
+            last[dev] = s
+        st, ms = disk_metrics(dev, s, base, t, alerts)
+        if standby:
+            ms[0]["value"] = (ms[0]["value"] + " (reposo)")[:64]
+        metrics.extend(ms)
+        worst = max(worst, st, key=RANK.get)
+    if not devs:
+        metrics.append({"label": "Discos", "value": "smartctl no lista discos", "status": "warning"})
+        worst = "warning"
+    for m in mounts:
+        worst = max(worst, m["status"], key=RANK.get)
+    save_state(state_path, state)
+    emit(worst, metrics + mounts, alerts)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:  # nunca romper el contrato
+        emit("warning", [{"label": "SMART", "value": f"Error: {e}"[:64], "status": "warning"}])
+    sys.exit(0)

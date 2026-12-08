@@ -1,0 +1,21 @@
+# Addon de datos: AdGuard Home (consultas DNS y bloqueos).
+# Sin credenciales aquí: se leen de un archivo de entorno del host (modo 600):
+#   ADGUARD_URL=http://127.0.0.1:3000
+#   ADGUARD_USER=...
+#   ADGUARD_PASS=...
+# Búsqueda del archivo: $ADGUARD_ENV, luego $SENTINUX_CONFIG_DIR/adguard.env
+# (/etc/sentinux/adguard.env) y, por compatibilidad con el addon legado,
+# /opt/sentinux/adguard.env. Otra ruta: en la activación del host
+#   /etc/sentinux/addons.enabled.d/adguard.yaml →  env: { ADGUARD_ENV: /ruta/adguard.env }
+# Sustituye al legado addons.d/adguard.sh (mismo id: el manifiesto prevalece).
+id: adguard
+name: AdGuard Home
+version: 1.0.0
+api: 1
+kind: data
+command: ["./run"]
+interval_sec: 60
+timeout_ms: 5000
+max_output_bytes: 16384
+env: [ADGUARD_ENV]
+requires: { bins: [python3], apt: [python3] }

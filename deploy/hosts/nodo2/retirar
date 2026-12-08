@@ -1,0 +1,6 @@
+# EJEMPLO. Archivos de /etc que el deploy retira (se mueven a /opt/sentinux/retirados/, nunca se borran).
+# Formato: <ruta absoluta en /etc> [sha256:<hash>]. Solo se retira si lleva la marca gestionado-por o si su
+# sha256 coincide; si no, solo se avisa.
+# La galería nueva lee /etc/sentinux/galeria.yaml y el agente crea /run/sentinux/addons (RuntimeDirectory):
+# este tmpfiles (d /run/sentinux/addons + L+ galeria.yaml) queda redundante.
+/etc/tmpfiles.d/sentinux-galeria.conf sha256:c813395f8442e1b79e8af64fdb0b495bc024432c0e7039a177a4156ba5cb359a

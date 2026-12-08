@@ -1,0 +1,40 @@
+#!/bin/sh
+# ==============================================================================
+# Addon v1 "respaldo-nube": respaldo cifrado en Google Drive (nodo3 -> restic + rclone)
+# nodo3 genera el JSON cada 2 min (respaldo-nube-estado.timer) y aquí se lee por NFS.
+# El NFS es "hard": si nodo3 cae, una lectura puede quedarse colgada para siempre.
+# Por eso la copia NFS -> caché se hace en segundo plano con flock (como mucho un
+# proceso colgado) y el addon solo lee la caché local, siempre en < 2 s.
+# Es el script legado de nodo1, con la caché en $SENTINUX_STATE_DIR (antes /run).
+# ==============================================================================
+
+SRC="${RESPALDO_NUBE_SRC:-/mnt/almacen/medios/.sentinux/respaldo-nube.json}"
+STATE="${SENTINUX_STATE_DIR:-/run}"
+CACHE="$STATE/respaldo-nube.json"
+LOCK="$STATE/respaldo-nube.lock"
+
+edad() { [ -f "$1" ] && echo $(( $(date +%s) - $(stat -c %Y "$1") )) || echo 999999; }
+
+# Refrescar la caché cada 60 s, en segundo plano y sin bloquear
+if [ "$(edad "$CACHE")" -ge 60 ]; then
+    ( flock -n 9 || exit 0
+      timeout 20 cat "$SRC" > "$CACHE.tmp" 2>/dev/null && [ -s "$CACHE.tmp" ] && mv "$CACHE.tmp" "$CACHE"
+      touch "$CACHE" 2>/dev/null
+    ) 9>"$LOCK" </dev/null >/dev/null 2>&1 &
+fi
+
+if [ ! -s "$CACHE" ]; then
+    echo '{"api":1,"id":"respaldo-nube","title":"Respaldo cifrado · Google Drive","status":"warning","metrics":[{"label":"Estado","value":"Esperando datos de nodo3","status":"warning"}]}'
+    exit 0
+fi
+
+# Si nodo3 dejó de actualizar el resumen (campo "generado"), avisar
+gen=$(grep -o '"generado": *[0-9]*' "$CACHE" | grep -o '[0-9]*$')
+ahora=$(date +%s)
+if [ -n "$gen" ] && [ $(( ahora - gen )) -gt 900 ]; then
+    min=$(( (ahora - gen) / 60 ))
+    echo "{\"api\":1,\"id\":\"respaldo-nube\",\"title\":\"Respaldo cifrado · Google Drive\",\"status\":\"warning\",\"metrics\":[{\"label\":\"Estado\",\"value\":\"Sin datos de nodo3 hace ${min} min\",\"status\":\"warning\"}],\"alerts\":[{\"key\":\"sin_datos\",\"title\":\"nodo3 no actualiza el respaldo\",\"message\":\"Revisar respaldo-nube-estado.timer en nodo3 o el NFS\",\"severity\":\"warning\"}]}"
+    exit 0
+fi
+cat "$CACHE"
+exit 0

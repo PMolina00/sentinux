@@ -1,0 +1,13 @@
+# Todo el texto se guarda y se extrae con LF (los scripts y las unidades se rompen con CRLF).
+* text=auto eol=lf
+
+# Binarios: sin conversión de fin de línea ni diff de texto
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.gz binary
+*.tgz binary
+*.zip binary
+*.minisig binary

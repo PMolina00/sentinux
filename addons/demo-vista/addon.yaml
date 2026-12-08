@@ -1,0 +1,12 @@
+# Addon de vista trivial (prueba de "ceder la pantalla"): muestra información
+# del entorno que le da el núcleo y espera una tecla para volver al dashboard.
+# Activarlo en un host:  touch /etc/sentinux/addons.enabled.d/demo-vista.yaml
+id: demo-vista
+name: Demo vista
+version: 1.0.0
+api: 1
+kind: view
+key: v
+command: ["./run"]
+max_session_sec: 600
+requires: { bins: [bash, stty] }

@@ -1,0 +1,470 @@
+#!/bin/bash
+# Compila Sentinux desde ~/proyectos/sentinux y lo despliega en los hosts de deploy/hosts.yaml.
+# Sin IA: build cruzado musl (x86_64 + aarch64), tests opcionales, tarball con MANIFEST y copia por
+# SSH con la llave ~/.ssh/sentinux_deploy, que en cada servidor solo puede ejecutar sentinux-install.
+#
+#   sentinux-deploy                  compila main y actualiza los hosts que no tengan ese commit
+#   sentinux-deploy --ref <rama|sha> despliega otra referencia
+#   sentinux-deploy --hosts nodo1    solo esos hosts (separados por coma)
+#   sentinux-deploy --sin-tests      no corre cargo test antes
+#   sentinux-deploy --forzar         reinstala aunque el host ya tenga ese commit
+#   sentinux-deploy --estado         muestra qué tiene cada host y su deriva; sale con 3 si hay deriva
+#   sentinux-deploy --revertir nodo1 vuelve a la release anterior en esos hosts
+#   sentinux-deploy --init           crea la llave de despliegue (con frase de paso)
+#   sentinux-deploy --firmar         firma el tarball con minisign (clave: $SENTINUX_MINISIGN_KEY)
+#   sentinux-deploy --canario <host> despliega primero en ese host (por defecto el de hosts.yaml)
+#   sentinux-deploy --sin-canario    no se detiene si falla el primer host
+#   sentinux-deploy --instalar-deps  pide a sentinux-install instalar dependencias apt permitidas
+#   sentinux-deploy --sin-addons     no ejecuta addons-sync
+#   sentinux-deploy --sin-unidades   no instala/actualiza las unidades systemd del paquete
+#   sentinux-deploy --sin-config     no ejecuta config-sync (archivos por host de /etc)
+#   sentinux-deploy --validar-hosts <archivo>
+#                                    solo valida el formato de un hosts.yaml (sin git, sin red)
+#   sentinux-deploy --paquete x86_64 solo compila y arma los tarballs (archs separadas por coma);
+#                                    no lee hosts, no usa la llave ni se conecta a nada
+#
+# Addons compilados: un addon con Cargo.toml (p. ej. addons/galeria) se compila para cada target
+# con --locked (su Cargo.lock va en el repo) y en el paquete solo viajan addon.yaml, *.example.yaml,
+# README.md y su binario (nombre = `name` de [package], modo 0755); nunca src/ ni Cargo.*.
+#
+# Paquete: además del binario y los addons lleva units/ (unidades y drop-ins de deploy/units, menos las
+# listadas en deploy/units/.ejemplos), hosts/ (deploy/hosts: units/ y etc/ por host) y hosts.yaml.
+# Tras instalar: addons-sync, config-sync y, si todo fue bien, escribe el commit esperado en nodo4
+# (/etc/sentinux/commit-esperado, que lee sentinux-drift-check; host: $SENTINUX_DRIFT_HOST, def. nodo4).
+#
+# Dependencias en build: bash 4, git, tar, gzip, sha256sum, awk, sed, ssh, cargo (musl). minisign
+# solo con --firmar. No usa python ni yq: hosts.yaml se lee con awk (formato simple, ver el fichero).
+set -euo pipefail
+export LC_ALL=C
+
+REPO=${SENTINUX_REPO:-~/proyectos/sentinux}
+CACHE=${SENTINUX_CACHE:-~/.cache/sentinux-deploy}
+KEY=${SENTINUX_DEPLOY_KEY:-~/.ssh/sentinux_deploy}
+MINISIGN_KEY=${SENTINUX_MINISIGN_KEY:-~/.minisign/sentinux.key}
+declare -A TARGET=([x86_64]=x86_64-unknown-linux-musl [aarch64]=aarch64-unknown-linux-musl)
+
+ref=main hosts=() tests=1 forzar=0 accion=desplegar firmar=0 canario_arg="" sin_canario=0 deps=0 sin_addons=0
+sin_unidades=0 sin_config=0 validar_arg=""
+while [ $# -gt 0 ]; do
+    case $1 in
+        --ref) ref=$2; shift ;;
+        --hosts) IFS=, read -r -a hosts <<< "$2"; shift ;;
+        --sin-tests) tests=0 ;;
+        --forzar) forzar=1 ;;
+        --estado) accion=estado ;;
+        --revertir) accion=revertir; IFS=, read -r -a hosts <<< "$2"; shift ;;
+        --init) accion=init ;;
+        --firmar) firmar=1 ;;
+        --canario) canario_arg=$2; shift ;;
+        --sin-canario) sin_canario=1 ;;
+        --instalar-deps) deps=1 ;;
+        --sin-addons) sin_addons=1 ;;
+        --paquete) accion=paquete; IFS=, read -r -a paq_archs <<< "$2"; shift ;;
+        --sin-unidades) sin_unidades=1 ;;
+        --sin-config) sin_config=1 ;;
+        --validar-hosts) accion=validar; validar_arg=${2:-}; [ -n "$validar_arg" ] || { echo "uso: --validar-hosts <archivo>" >&2; exit 2; }; shift ;;
+        -h|--help) sed -n '2,/^[^#]/{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "opción desconocida: $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+# ------------------------------------------------------- build y paquete ------
+# construir <arch>... : compila $commit para esas archs y deja PAQ/SHA/FIRMA[arch]
+construir() {
+    local a t st crate dir id bin f
+    local -a archs=("$@") targets=()
+    for a in "${archs[@]}"; do
+        [[ -n ${TARGET[$a]:-} ]] || { echo "arch no soportada: $a" >&2; exit 2; }
+        targets+=("${TARGET[$a]}")
+    done
+    # Fuente limpia del commit, en una ruta fija para que el build sea reproducible y reuse caché
+    rm -rf "$CACHE/src"
+    mkdir -p "$CACHE/src"
+    git -C "$REPO" archive "$commit" | tar x -C "$CACHE/src"
+    cd "$CACHE/src"
+    export CARGO_TARGET_DIR=$CACHE/target
+    export CC_x86_64_unknown_linux_musl=x86_64-linux-gnu-gcc
+    export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=x86_64-linux-gnu-gcc
+    export CC_aarch64_unknown_linux_musl=gcc
+    export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=gcc
+    # git archive no trae .git: build.rs toma el commit de aquí (O2)
+    export SENTINUX_GIT_COMMIT=$commit
+    SOURCE_DATE_EPOCH=$(git -C "$REPO" log -1 --format=%ct "$commit")
+    export SOURCE_DATE_EPOCH
+
+    if [ $tests = 1 ]; then
+        echo "== cargo test"
+        local ok=1 salida
+        salida=$(nice cargo test --release --locked 2>&1) || ok=0
+        grep -E "^test result|FAILED|panicked|^error" <<< "$salida" || true
+        [ $ok = 1 ] || { echo "Los tests fallan: no despliego." >&2; exit 1; }
+    fi
+
+    local -a tflags
+    mapfile -t tflags < <(printf -- '--target\n%s\n' "${targets[@]}")
+    echo "== cargo build (${targets[*]})"
+    nice cargo build --release --locked "${tflags[@]}" 2>&1 | tail -1
+    # Addons que son crates Rust: cada uno con su Cargo.lock y su carpeta de target
+    local -A BIN_ADDON=()
+    for crate in addons/*/Cargo.toml; do
+        [ -f "$crate" ] || continue
+        dir=${crate%/Cargo.toml} id=${dir#addons/}
+        bin=$(sed -n '/^\[package\]/,/^\[/{s/^name *= *"\([A-Za-z0-9._-]*\)".*/\1/p}' "$crate" | head -n1)
+        [ -n "$bin" ] || { echo "$crate: no encuentro el nombre del paquete" >&2; exit 1; }
+        [ -f "$dir/Cargo.lock" ] || { echo "$crate: falta Cargo.lock (el build usa --locked)" >&2; exit 1; }
+        echo "== cargo build addon $id (${targets[*]})"
+        CARGO_TARGET_DIR=$CACHE/target-addon-$id nice cargo build --release --locked \
+            --manifest-path "$crate" "${tflags[@]}" 2>&1 | tail -1
+        BIN_ADDON[$id]=$bin
+    done
+
+    version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+    for a in "${archs[@]}"; do
+        t=${TARGET[$a]}
+        st=$CACHE/stage-$a
+        rm -rf "$st"; mkdir -p "$st/addons"
+        install -m 0755 "$CARGO_TARGET_DIR/$t/release/sentinux" "$st/sentinux"
+        # Todos los addons viajan en el paquete; qué se activa lo decide hosts.yaml
+        for dir in addons/*/; do
+            [ -d "$dir" ] || continue
+            dir=${dir%/} id=${dir#addons/}
+            if [ -n "${BIN_ADDON[$id]:-}" ]; then
+                # Compilado: solo lo que se usa en el servidor, nunca el código fuente
+                install -d -m 0755 "$st/addons/$id"
+                for f in "$dir"/addon.yaml "$dir"/*.example.yaml "$dir"/README.md; do
+                    if [ -f "$f" ]; then install -m 0644 "$f" "$st/addons/$id/"; fi
+                done
+                install -m 0755 "$CACHE/target-addon-$id/$t/release/${BIN_ADDON[$id]}" "$st/addons/$id/${BIN_ADDON[$id]}"
+            else
+                cp -a "$dir" "$st/addons/"
+            fi
+        done
+        # Unidades systemd, archivos por host e inventario (D3/D6); los ejemplos (.ejemplos) no viajan
+        local -a items=(sentinux addons)
+        local rel
+        if [ -d deploy/units ]; then
+            while IFS= read -r f; do
+                rel=${f#deploy/units/}
+                [ "$rel" != .ejemplos ] || continue
+                if [ -f deploy/units/.ejemplos ] && grep -qxF -- "$rel" deploy/units/.ejemplos; then continue; fi
+                install -D -m 0644 "$f" "$st/units/$rel"
+            done < <(find deploy/units -type f | LC_ALL=C sort)
+            [ ! -d "$st/units" ] || items+=(units)
+        fi
+        if [ -d deploy/hosts ]; then
+            while IFS= read -r f; do
+                install -D -m 0644 "$f" "$st/hosts/${f#deploy/hosts/}"
+            done < <(find deploy/hosts -type f | LC_ALL=C sort)
+            [ ! -d "$st/hosts" ] || items+=(hosts)
+        fi
+        if [ -f deploy/hosts.yaml ]; then install -m 0644 deploy/hosts.yaml "$st/hosts.yaml"; items+=(hosts.yaml); fi
+        chmod -R a-st,go-w "$st"
+        {
+            printf 'sentinux-manifest 1\ncommit=%s\nversion=%s\narch=%s\nfecha=%s\n\n' \
+                "$commit" "$version" "$a" "$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%d)"
+            (cd "$st" && find "${items[@]}" -type f | LC_ALL=C sort | xargs -d '\n' sha256sum)
+        } > "$st/MANIFEST"
+        chmod 0644 "$st/MANIFEST"
+        PAQ[$a]=$CACHE/sentinux-$corto-$a.tar.gz
+        (cd "$st" && tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" \
+            -cf - MANIFEST "${items[@]}" | gzip -n -9 > "${PAQ[$a]}")
+        SHA[$a]=$(sha256sum "${PAQ[$a]}" | cut -d' ' -f1)
+        FIRMA[$a]=""
+        if [ $firmar = 1 ]; then
+            command -v minisign > /dev/null || { echo "Falta minisign (--firmar)" >&2; exit 1; }
+            [ -f "$MINISIGN_KEY" ] || { echo "Falta la clave $MINISIGN_KEY" >&2; exit 1; }
+            rm -f "${PAQ[$a]}.minisig"
+            minisign -S -s "$MINISIGN_KEY" -m "${PAQ[$a]}" -t "sentinux $corto $a"
+            FIRMA[$a]=$(base64 -w0 "${PAQ[$a]}.minisig")
+        fi
+        echo "paquete $a: $(du -h "${PAQ[$a]}" | cut -f1)  sha256 ${SHA[$a]:0:12}${FIRMA[$a]:+  (firmado)}"
+    done
+}
+declare -A PAQ SHA FIRMA
+
+if [ $accion = paquete ]; then
+    [ ${#paq_archs[@]} -gt 0 ] || { echo "uso: --paquete <arch[,arch]>" >&2; exit 2; }
+    mkdir -p "$CACHE"
+    commit=$(git -C "$REPO" rev-parse --verify "$ref^{commit}")
+    corto=${commit:0:12}
+    echo "Sentinux $ref = $corto (solo build y paquete, sin desplegar)"
+    construir "${paq_archs[@]}"
+    for a in "${paq_archs[@]}"; do echo "${PAQ[$a]}"; done
+    exit 0
+fi
+
+if [ $accion = init ]; then
+    [ -f "$KEY" ] && { echo "Ya existe $KEY"; exit 0; }
+    echo "Creando la llave de despliegue. Ponle frase de paso: quien tenga la llave puede"
+    echo "instalar binarios que corren como root en todos los servidores."
+    ssh-keygen -t ed25519 -f "$KEY" -C "sentinux-deploy@build"
+    echo; echo "Llave pública (autorízala con la plantilla deploy/authorized_keys.example):"; cat "$KEY.pub"
+    exit 0
+fi
+
+# ------------------------------------------------------------ hosts.yaml ------
+# Validación del formato soportado (ver cabecera de deploy/hosts.yaml): un error por línea en stderr y
+# devuelve 1 si hay alguno. Así un hosts.yaml "bonito" pero fuera del formato falla fuerte en vez de
+# perder hosts en silencio.
+validar_hosts_yaml() {  # validar_hosts_yaml <archivo>
+    awk '
+    function err(m) { printf "hosts.yaml:%d: %s\n", NR, m; bad = 1 }
+    /^[ \t]*(#.*)?$/ { next }
+    /^canario:[ \t]*[a-z0-9_-]+[ \t]*(#.*)?$/ { ncan++; if (ncan > 1) err("canario repetido"); next }
+    /^hosts:[ \t]*(#.*)?$/ { inhosts = 1; nh++; if (nh > 1) err("hosts: repetido"); next }
+    /^  [a-z0-9_-]+:[ \t]*[{].*[}][ \t]*(#.*)?$/ {
+        if (!inhosts) { err("host antes de la línea hosts:"); next }
+        n = $1; sub(/:$/, "", n)
+        if (n in vistos) err("host duplicado: " n)
+        vistos[n] = 1; total++
+        s = $0; sub(/^[^{]*[{]/, "", s); sub(/[}][ \t]*(#.*)?$/, "", s)
+        delete clave
+        while (s !~ /^[ \t]*$/) {
+            if (!match(s, /^[ \t]*[A-Za-z_]+:[ \t]*(\[[^]]*\]|[A-Za-z0-9._-]+)[ \t]*,?/)) { err(n ": campo ilegible cerca de \"" s "\" (todo en una línea, sin comillas)"); break }
+            f = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
+            k = f; sub(/^[ \t]*/, "", k); sub(/:.*$/, "", k)
+            if (k != "arch" && k != "ssh" && k != "roles" && k != "addons") err(n ": clave no soportada: " k)
+            if (k in clave) err(n ": clave repetida: " k)
+            clave[k] = 1
+        }
+        if (!("arch" in clave)) err(n ": falta arch")
+        if (!("ssh" in clave)) err(n ": falta ssh")
+        next
+    }
+    { err("línea no soportada por el parser (formato en deploy/hosts.yaml): " $0) }
+    END { if (!total) { print "hosts.yaml: no hay ningún host bajo hosts:"; bad = 1 } exit bad }' "$1" >&2
+}
+
+# Salida del awk: #canario|<host>   y   <host>|<arch>|<ssh>|<roles,>|<addons,>
+leer_hosts() {  # leer_hosts <archivo>
+    awk '
+    function campo(linea, k,   r, s) {
+        if (match(linea, k ":[ \t]*\\[[^]]*\\]")) { s = substr(linea, RSTART, RLENGTH); sub(/^[^[]*\[/, "", s); sub(/\]$/, "", s); gsub(/[ \t]/, "", s); return s }
+        if (match(linea, k ":[ \t]*[A-Za-z0-9._-]+")) { s = substr(linea, RSTART, RLENGTH); sub(/^[^:]*:[ \t]*/, "", s); return s }
+        return ""
+    }
+    /^canario:/ { c = $2; print "#canario|" c; next }
+    /^  [a-z0-9_-]+:[ \t]*\{/ {
+        n = $1; sub(/:$/, "", n)
+        print n "|" campo($0, "arch") "|" campo($0, "ssh") "|" campo($0, "roles") "|" campo($0, "addons")
+    }' "$1"
+}
+
+if [ $accion = validar ]; then
+    [ -f "$validar_arg" ] || { echo "No existe $validar_arg" >&2; exit 2; }
+    validar_hosts_yaml "$validar_arg" || exit 2
+    echo "$validar_arg: formato OK"
+    exit 0
+fi
+
+TODOS=(); declare -A ARCH_H SSH_H ROLES_H ADDONS_H; CANARIO_Y=""
+cargar_hosts() {
+    local f=$1 n a s r ad
+    validar_hosts_yaml "$f" || { echo "hosts.yaml: formato no soportado (ver la cabecera de deploy/hosts.yaml)" >&2; exit 2; }
+    while IFS='|' read -r n a s r ad; do
+        if [ "$n" = "#canario" ]; then CANARIO_Y=$a; continue; fi
+        [[ $n =~ ^[a-z0-9_-]+$ ]] || { echo "hosts.yaml: nombre de host no válido: $n" >&2; exit 2; }
+        [[ -n ${TARGET[$a]:-} ]] || { echo "hosts.yaml: $n: arch '$a' no soportada" >&2; exit 2; }
+        [[ $s =~ ^[A-Za-z0-9._-]+$ ]] || { echo "hosts.yaml: $n: alias ssh no válido" >&2; exit 2; }
+        [[ -z $ad || $ad =~ ^[a-z0-9_,-]+$ ]] || { echo "hosts.yaml: $n: addons no válidos" >&2; exit 2; }
+        TODOS+=("$n"); ARCH_H[$n]=$a; SSH_H[$n]=$s; ROLES_H[$n]=$r; ADDONS_H[$n]=$ad
+    done < <(leer_hosts "$f")
+    [ ${#TODOS[@]} -gt 0 ] || { echo "hosts.yaml: no encontré ningún host" >&2; exit 2; }
+}
+
+# El inventario sale del commit que se despliega (así la lista de hosts viaja con el código)
+mkdir -p "$CACHE"
+HOSTS_FILE=${SENTINUX_HOSTS:-}
+if [ -z "$HOSTS_FILE" ]; then
+    if git -C "$REPO" show "$ref:deploy/hosts.yaml" > "$CACHE/hosts.yaml" 2> /dev/null; then
+        HOSTS_FILE=$CACHE/hosts.yaml
+    else
+        HOSTS_FILE=$(dirname "$(readlink -f "$0")")/hosts.yaml
+    fi
+fi
+[ -f "$HOSTS_FILE" ] || { echo "No encuentro hosts.yaml" >&2; exit 1; }
+cargar_hosts "$HOSTS_FILE"
+
+[ ${#hosts[@]} -gt 0 ] || hosts=("${TODOS[@]}")
+for h in "${hosts[@]}"; do
+    [ -n "${SSH_H[$h]:-}" ] || { echo "host desconocido: $h (válidos: ${TODOS[*]})" >&2; exit 2; }
+done
+canario=${canario_arg:-$CANARIO_Y}
+if [ -n "$canario" ] && [ -z "${SSH_H[$canario]:-}" ]; then echo "canario desconocido: $canario" >&2; exit 2; fi
+
+[ -f "$KEY" ] || { echo "Falta $KEY: ejecuta primero sentinux-deploy --init" >&2; exit 1; }
+# Un ssh-agent propio para pedir la frase de paso una sola vez
+eval "$(ssh-agent -s)" > /dev/null
+trap 'ssh-agent -k > /dev/null' EXIT
+ssh-add -q "$KEY"
+
+remoto() {  # remoto <host> <orden...>
+    ssh -o BatchMode=yes -- "${SSH_H[$1]}" "${@:2}"
+}
+
+# ---------------------------------------------------------- estado remoto ------
+declare -A JSON COMMIT
+jv() { sed -n "s/^ *\"$1\": *\"\\([^\"]*\\)\".*/\\1/p" <<< "$2" | head -n1; }
+# addons: "<id> <instalado> <activo> <gestionado> <deps_ok> <faltan>"
+filas_addons() {
+    sed -n 's/^ *{"id":"\([^"]*\)","instalado":\([a-z]*\),"activo":\([a-z]*\),"gestionado":\([a-z]*\),"deps_ok":\([a-z]*\),"faltan":\[\([^]]*\)\]}.*/\1 \2 \3 \4 \5 \6/p' <<< "$1"
+}
+
+leer_estado() {  # llena JSON[h] y COMMIT[h]; no aborta si un host no contesta
+    local h out
+    for h in "${hosts[@]}"; do
+        if out=$(remoto "$h" estado 2>&1) && grep -q '"formato"' <<< "$out"; then
+            JSON[$h]=$out
+            COMMIT[$h]=$(jv commit "$out")
+        else
+            JSON[$h]=""
+            COMMIT[$h]="?"
+            echo "$h: sin estado utilizable (¿falta sentinux-install?): $(head -c 200 <<< "$out")" >&2
+        fi
+    done
+}
+
+mostrar_deriva() {  # devuelve 0 si no hay deriva, 3 si la hay
+    local objetivo=$1 h deriva=0 j c id inst act gest deps falt deseado quedan sobran faltan_l
+    printf '%-8s %-14s %-12s %s\n' HOST COMMIT VERSION ESTADO
+    for h in "${hosts[@]}"; do
+        j=${JSON[$h]}
+        if [ -z "$j" ]; then printf '%-8s %-14s %-12s %s\n' "$h" "?" "?" "SIN ACCESO / SIN sentinux-install"; deriva=3; continue; fi
+        c=${COMMIT[$h]}
+        local notas=()
+        if [ -n "$objetivo" ] && [ "${c:0:12}" != "${objetivo:0:12}" ]; then notas+=("commit distinto (objetivo ${objetivo:0:12})"); fi
+        [ -n "$c" ] || notas+=("sin VERSION (instalación manual)")
+        # Agente que debería arrancar con el sistema pero no está "enabled" (sobrevive a un reinicio solo si lo está)
+        if [[ ",${ROLES_H[$h]}," == *",agent,"* ]]; then
+            local hab
+            hab=$(sed -n 's/^ *"habilitadas": *{.*"sentinux-agent":"\([^"]*\)".*/\1/p' <<< "$j" | head -n1)
+            if [ -n "$hab" ] && [ "$hab" != enabled ]; then notas+=("sentinux-agent no está enabled en el arranque ($hab)"); fi
+        fi
+        deseado=",${ADDONS_H[$h]},"
+        sobran=() faltan_l=() quedan=()
+        while read -r id inst act gest deps falt; do
+            [ -n "$id" ] || continue
+            if [ "$act" = true ] && [[ $deseado != *",$id,"* ]]; then
+                sobran+=("$id$([ "$gest" = true ] || echo ' (manual)')")
+            fi
+            if [ "$act" = true ] && [ "$deps" = false ]; then quedan+=("$id: faltan ${falt//\"/}"); fi
+            if [ "$inst" = false ] && [ "$act" = true ]; then notas+=("addon activo $id sin paquete"); fi
+        done < <(filas_addons "$j")
+        local activos
+        activos=$(filas_addons "$j" | awk '$3 == "true" {print $1}')
+        for id in ${ADDONS_H[$h]//,/ }; do
+            grep -qx "$id" <<< "$activos" || faltan_l+=("$id")
+        done
+        [ ${#sobran[@]} -eq 0 ] || notas+=("addons de más: ${sobran[*]}")
+        [ ${#faltan_l[@]} -eq 0 ] || notas+=("addons de menos: ${faltan_l[*]}")
+        [ ${#quedan[@]} -eq 0 ] || notas+=("deps faltantes: ${quedan[*]}")
+        printf '%-8s %-14s %-12s ' "$h" "${c:0:12}" "$(jv version "$j" | cut -c1-12)"
+        if [ ${#notas[@]} -eq 0 ]; then echo "OK"; else echo "DERIVA"; printf '           - %s\n' "${notas[@]}"; deriva=3; fi
+    done
+    return $deriva
+}
+
+lista_addons() { local l=${ADDONS_H[$1]}; [ -n "$l" ] && printf '%s' "$l" || printf -- '-'; }
+
+case $accion in
+estado)
+    objetivo=$(git -C "$REPO" rev-parse --verify "$ref^{commit}" 2> /dev/null || true)
+    leer_estado
+    mostrar_deriva "$objetivo" && exit 0 || exit 3
+    ;;
+revertir)
+    for h in "${hosts[@]}"; do
+        echo "== $h"
+        remoto "$h" revertir
+    done
+    exit 0
+    ;;
+esac
+
+commit=$(git -C "$REPO" rev-parse --verify "$ref^{commit}")
+corto=${commit:0:12}
+echo "Sentinux $ref = $corto ($(git -C "$REPO" log -1 --format=%s "$commit"))"
+echo "Estado actual:"
+leer_estado
+mostrar_deriva "$commit" || true
+
+pendientes=(); alday=()
+for h in "${hosts[@]}"; do
+    if [ -z "${JSON[$h]}" ]; then
+        echo "$h: sin estado utilizable: no lo despliego (instala sentinux-install primero)" >&2
+        exit 1
+    fi
+    if [ $forzar = 0 ] && [ "${COMMIT[$h]:0:12}" = "$corto" ]; then
+        echo "$h ya tiene $corto"; alday+=("$h")
+    else
+        pendientes+=("$h")
+    fi
+done
+
+# Canario primero
+if [ -n "$canario" ] && [ ${#pendientes[@]} -gt 1 ]; then
+    orden=(); resto=()
+    for h in "${pendientes[@]}"; do if [ "$h" = "$canario" ]; then orden=("$h"); else resto+=("$h"); fi; done
+    pendientes=("${orden[@]}" "${resto[@]}")
+fi
+
+if [ ${#pendientes[@]} -gt 0 ]; then
+    archs=()
+    for h in "${pendientes[@]}"; do
+        a=${ARCH_H[$h]}
+        [[ " ${archs[*]:-} " == *" $a "* ]] || archs+=("$a")
+    done
+    construir "${archs[@]}"
+fi
+
+errores=0
+primero=1
+for h in "${pendientes[@]}"; do
+    a=${ARCH_H[$h]}
+    echo "== $h ← $corto (${SHA[$a]:0:12})"
+    opts=""
+    [ -z "${FIRMA[$a]}" ] || opts+=" --firma ${FIRMA[$a]}"
+    [ $deps = 0 ] || opts+=" --instalar-deps"
+    [ $sin_unidades = 0 ] || opts+=" --sin-unidades"
+    opts+=" --host $h"
+    if remoto "$h" "instalar ${SHA[$a]} $commit$opts" < "${PAQ[$a]}"; then
+        git -C "$REPO" tag -f "deploy/$h" "$commit" > /dev/null 2>&1 || true
+    else
+        echo "$h: el despliegue falló (si un servicio no arrancó, el servidor ya volvió a la versión anterior)" >&2
+        errores=1
+        if [ $primero = 1 ] && [ $sin_canario = 0 ] && [ ${#pendientes[@]} -gt 1 ]; then
+            echo "El primer host ($h) falló: no sigo con el resto (usa --sin-canario para ignorarlo)." >&2
+            exit 1
+        fi
+    fi
+    primero=0
+done
+
+# Activación de addons (también en los hosts al día, para corregir deriva)
+if [ $sin_addons = 0 ]; then
+    for h in "${hosts[@]}"; do
+        echo "== addons $h: $(lista_addons "$h")"
+        remoto "$h" "addons-sync $(lista_addons "$h")$([ $deps = 0 ] || echo ' --instalar-deps')" || errores=1
+    done
+fi
+
+# Archivos por host (hosts/<host>/etc/* -> /etc y retirar), solo los marcados "gestionado-por"
+if [ $sin_config = 0 ]; then
+    for h in "${hosts[@]}"; do
+        echo "== config-sync $h"
+        remoto "$h" "config-sync --host $h" || errores=1
+    done
+fi
+
+# Commit esperado para sentinux-drift-check (solo si todo salió bien)
+DRIFT_HOST=${SENTINUX_DRIFT_HOST:-nodo4}
+if [ $errores = 0 ] && [ -n "${SSH_H[$DRIFT_HOST]:-}" ]; then
+    echo "== commit esperado en $DRIFT_HOST: $corto"
+    remoto "$DRIFT_HOST" "esperado $commit" || echo "AVISO: no pude escribir commit-esperado en $DRIFT_HOST" >&2
+fi
+
+echo "Estado final:"
+leer_estado
+mostrar_deriva "$commit" || true
+exit $errores

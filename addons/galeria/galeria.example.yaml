@@ -1,0 +1,35 @@
+# Configuracion de la galeria. Copiar a (en este orden de busqueda):
+#   $GALERIA_CONFIG, $SENTINUX_CONFIG_DIR/galeria.yaml, /etc/sentinux/galeria.yaml,
+#   $SENTINUX_STATE_DIR/../galeria.yaml (legado), ~/.config/sentinux/galeria.yaml
+# Todos los campos son opcionales; estos son los valores por defecto.
+
+# Raices permitidas: la galeria no puede salir de ellas (se resuelven symlinks).
+roots: ["/srv/pantalla", "/mnt"]
+# Carpeta inicial si no hay "ultima carpeta" guardada (debe estar dentro de una raiz).
+default_dir: "/srv/pantalla"
+
+# Estrategia de reproduccion:
+#  vt      -> mpv en otra VT con `openvt -s -w -c <vt> -- mpv ...` (kmscon conserva el DRM master de tty1)
+#  directo -> mpv en la misma TTY (solo si kmscon libera el DRM)
+strategy: vt
+vt: 2            # VT donde se reproduce (estrategia vt)
+return_vt: 1     # VT a la que se vuelve al terminar (chvt)
+
+# Salida de video de mpv (--vo=<vo>); solo [a-z0-9_-]. "drm" por defecto.
+# Usar "sdl" en GPUs sin DRM atomic (p.ej. Intel Pineview / Atom).
+vo: drm
+image_duration: 5          # segundos por imagen en presentacion
+drm_connector: null        # p.ej. "VGA-1" (--drm-connector); null = automatico
+mpv_bin: mpv
+mpv_extra: []              # p.ej. ["--hwdec=no", "--audio-device=alsa"]
+extensions: [jpg, jpeg, png, gif, webp, bmp, mp4, mkv, webm, mov, avi, m4v]
+
+preview: true              # vista previa con chafa si esta instalado
+poll_secs: 3               # sondeo del mtime de la carpeta
+
+# Avisos de rendimiento (necesitan ffprobe). Por defecto apagados (null = sin aviso).
+# Si se define, al reproducir un video se comprueba su codec y altura y, si la altura
+# supera este valor o el codec esta en warn_codecs, se muestra "puede verse a tirones en
+# este equipo" y se reproduce igual. En nodo2 (Atom, sin decodificacion por hardware): 720.
+sw_decode_max_height: null
+warn_codecs: [hevc, av1, vp9]

@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""Addon v1 "restic": estado de los respaldos (restic/rclone) a partir de systemd.
+
+NO ejecuta restic ni toca los repositorios (requiere contraseñas y es lento): lee
+los servicios y timers con `systemctl show` y, si existe, el resumen JSON que nodo3
+genera para el respaldo en la nube. Imprime UN JSON (contrato v1).
+
+Unidades por defecto (nombres reales de nodo3):
+  respaldo:  respaldo-local, respaldo-nube, restic-backup      (diarios)
+  checks:    respaldo-local-check, respaldo-nube-check, restic-check (semanales)
+Las que no existen en el host se ignoran sin ruido.
+
+Entorno (todo opcional):
+  RESTIC_UNITS         respaldos (sin .service), separados por espacios
+  RESTIC_CHECK_UNITS   verificaciones semanales
+  RESTIC_MAX_AGE_H     horas desde el último éxito para avisar (26)
+  RESTIC_CHECK_AGE_H   idem para verificaciones (216 = 9 días)
+  RESTIC_NUBE_JSON     resumen de respaldo-nube
+                       (/srv/disco1/medios/.sentinux/respaldo-nube.json)
+  RESTIC_FIXTURE       archivo con la salida de `systemctl show --timestamp=unix
+                       -p ... <unidades>` en lugar de ejecutarlo (pruebas)
+  RESTIC_NOW           epoch fijo para pruebas
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+
+TITLE = "Respaldos"
+DEFAULT_UNITS = "respaldo-local respaldo-nube restic-backup"
+DEFAULT_CHECKS = "respaldo-local-check respaldo-nube-check restic-check"
+DEFAULT_NUBE = "/srv/disco1/medios/.sentinux/respaldo-nube.json"
+PROPS = ("Id,LoadState,ActiveState,SubState,Result,ExecMainStatus,ExecMainStartTimestamp,"
+         "ExecMainExitTimestamp,LastTriggerUSec,NextElapseUSecRealtime")
+RANK = {"ok": 0, "info": 0, "warning": 1, "critical": 2}
+
+
+def env_num(name, default):
+    try:
+        return float(os.environ.get(name, default))
+    except ValueError:
+        return float(default)
+
+
+def now():
+    try:
+        return int(os.environ["RESTIC_NOW"])
+    except (KeyError, ValueError):
+        return int(time.time())
+
+
+def parse_show(text):
+    """Salida de `systemctl show` con varias unidades -> {Id: {prop: valor}}."""
+    units, cur = {}, {}
+    for line in text.splitlines() + [""]:
+        if not line.strip():
+            if cur.get("Id"):
+                units[cur["Id"]] = cur
+            cur = {}
+        elif "=" in line:
+            k, v = line.split("=", 1)
+            cur[k] = v.strip()
+    return units
+
+
+def ts(value):
+    """'@1794338016' (systemctl --timestamp=unix) -> epoch; vacío/'n/a'/'0' -> None."""
+    v = (value or "").strip().lstrip("@")
+    try:
+        n = int(v)
+    except ValueError:
+        return None
+    return n if n > 0 else None
+
+
+def trigger_ts(value):
+    """LastTriggerUSec de un timer: '@epoch' o 'Tue 2026-11-10 00:39:21 -03'."""
+    v = (value or "").strip()
+    if not v or v in ("n/a", "0"):
+        return None
+    if v.startswith("@") or v.isdigit():
+        return ts(v)
+    from datetime import datetime
+    for fmt, text in (("%a %Y-%m-%d %H:%M:%S %z", v), ("%a %Y-%m-%d %H:%M:%S", v.rsplit(" ", 1)[0])):
+        try:
+            d = datetime.strptime(text, fmt)
+            return int(d.timestamp())
+        except (ValueError, IndexError):
+            continue
+    return None
+
+
+def age_text(sec):
+    sec = max(0, int(sec))
+    if sec < 90:
+        return "hace instantes"
+    if sec < 5400:
+        return f"hace {sec // 60} min"
+    if sec < 2 * 86400:
+        return f"hace {sec // 3600} h"
+    return f"hace {sec // 86400} d"
+
+
+def read_systemd(units):
+    fixture = os.environ.get("RESTIC_FIXTURE")
+    if fixture:
+        with open(fixture, encoding="utf-8") as f:
+            return parse_show(f.read())
+    names = [u + s for u in units for s in (".service", ".timer")]
+    p = subprocess.run(["systemctl", "show", "--timestamp=unix", "-p", PROPS] + names,
+                       capture_output=True, text=True, timeout=8, stdin=subprocess.DEVNULL)
+    return parse_show(p.stdout)
+
+
+def unit_status(name, show, t, max_age_h, metrics, alerts):
+    """Añade la métrica (y alertas) de un respaldo; devuelve el peor estado."""
+    svc = show.get(name + ".service")
+    tmr = show.get(name + ".timer", {})
+    if not svc or svc.get("LoadState") == "not-found":
+        return "ok"
+    result, active = svc.get("Result", ""), svc.get("ActiveState", "")
+    status_code = svc.get("ExecMainStatus", "0")
+    last_end = ts(svc.get("ExecMainExitTimestamp"))
+    last_start = ts(svc.get("ExecMainStartTimestamp"))
+    st, value = "ok", ""
+    if active in ("active", "activating") and svc.get("SubState") not in ("exited",):
+        since = last_start or t
+        value = f"En curso desde {age_text(t - since)}"
+        st = "info"
+    elif active == "failed" or (result not in ("success", "") and last_end):
+        st = "critical"
+        value = f"FALLÓ {age_text(t - last_end) if last_end else ''}".strip()
+        alerts.append({"key": f"fallo_{name}", "severity": "critical",
+                       "title": f"Falló {name}",
+                       "message": f"{name}.service terminó con Result={result or active}, "
+                                  f"código {status_code}. Ver: journalctl -u {name}.service"})
+    elif last_end is None and trigger_ts(tmr.get("LastTriggerUSec")) is None:
+        st, value = "info", "Sin ejecuciones aún"
+    else:
+        # Tras un reinicio el servicio pierde sus marcas, pero el timer (Persistent)
+        # recuerda cuándo lo lanzó: sin resultado conocido
+        known = last_end is not None
+        age = t - (last_end if known else trigger_ts(tmr.get("LastTriggerUSec")))
+        value = f"OK {age_text(age)}" if known else f"Lanzado {age_text(age)}"
+        if age > max_age_h * 3600:
+            st = "critical" if age > 3 * max_age_h * 3600 else "warning"
+            alerts.append({"key": f"antiguo_{name}", "severity": st,
+                           "title": f"Respaldo atrasado: {name}",
+                           "message": f"Último éxito {age_text(age)} (límite {int(max_age_h)} h). "
+                                      f"Revisar {name}.timer."})
+    if tmr and tmr.get("ActiveState") not in ("active", "") and active not in ("active", "activating"):
+        if RANK["warning"] > RANK[st]:
+            st = "warning"
+        alerts.append({"key": f"timer_{name}", "severity": "warning",
+                       "title": f"Timer inactivo: {name}",
+                       "message": f"{name}.timer está {tmr.get('ActiveState')}; el respaldo no se disparará."})
+        value += " · timer inactivo"
+    metrics.append({"label": name[:32], "value": value[:64], "status": st})
+    return st
+
+
+def nube_summary(path, t, metrics, alerts):
+    """Resumen JSON de respaldo-nube (si existe y no es demasiado viejo)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            j = json.load(f)
+    except (OSError, ValueError):
+        return "ok"
+    worst = "ok"
+    gen = j.get("generado")
+    if isinstance(gen, (int, float)) and t - gen > 900:
+        alerts.append({"key": "nube_sin_datos", "severity": "warning",
+                       "title": "Resumen de la nube desactualizado",
+                       "message": f"respaldo-nube-estado no actualiza el JSON ({age_text(t - gen)}); "
+                                  "revisar respaldo-nube-estado.timer."})
+        metrics.append({"label": "Nube (resumen)", "value": f"Obsoleto {age_text(t - gen)}", "status": "warning"})
+        return "warning"
+    wanted = {"Repo en Drive": "Drive", "Token Google": "Token Google", "Drive usado": "Drive usado"}
+    for m in j.get("metrics", []):
+        label = wanted.get(m.get("label"))
+        if label and m.get("value"):
+            st = m.get("status", "info")
+            st = st if st in RANK else "info"
+            item = {"label": label, "value": str(m["value"])[:64], "status": st}
+            if isinstance(m.get("progress_percent"), (int, float)):
+                item["progress_percent"] = m["progress_percent"]
+            metrics.append(item)
+            if RANK[st] > RANK[worst]:
+                worst = st
+    if j.get("status") in ("warning", "critical"):
+        sev = j["status"]
+        alerts.append({"key": "nube_estado", "severity": sev,
+                       "title": "Respaldo en la nube: " + sev,
+                       "message": "; ".join(f"{m.get('label')}: {m.get('value')}" for m in j.get("metrics", [])
+                                            if m.get("status") in ("warning", "critical"))[:280]
+                                  or "El resumen de nodo3 marca problemas."})
+        if RANK[sev] > RANK[worst]:
+            worst = sev
+    return worst
+
+
+def emit(status, metrics, alerts=()):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except (AttributeError, ValueError):
+        pass
+    print(json.dumps({"api": 1, "title": TITLE, "status": status, "metrics": metrics,
+                      "alerts": list(alerts)}, ensure_ascii=False))
+
+
+def main():
+    units = os.environ.get("RESTIC_UNITS", DEFAULT_UNITS).split()
+    checks = os.environ.get("RESTIC_CHECK_UNITS", DEFAULT_CHECKS).split()
+    t = now()
+    try:
+        show = read_systemd(units + checks)
+    except (OSError, subprocess.TimeoutExpired):
+        emit("warning", [{"label": "Respaldos", "value": "systemctl no disponible", "status": "warning"}])
+        return
+    metrics, alerts, worst = [], [], "ok"
+    for name in units:
+        st = unit_status(name, show, t, env_num("RESTIC_MAX_AGE_H", 26), metrics, alerts)
+        worst = max(worst, st, key=RANK.get)
+    for name in checks:
+        st = unit_status(name, show, t, env_num("RESTIC_CHECK_AGE_H", 216), metrics, alerts)
+        worst = max(worst, st, key=RANK.get)
+    worst = max(worst, nube_summary(os.environ.get("RESTIC_NUBE_JSON", DEFAULT_NUBE), t, metrics, alerts),
+                key=RANK.get)
+    if not metrics:
+        emit("info", [{"label": "Respaldos", "value": "Sin unidades de respaldo en este host", "status": "info"}])
+        return
+    emit(worst, metrics, alerts)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:  # nunca romper el contrato
+        emit("warning", [{"label": "Respaldos", "value": f"Error: {e}"[:64], "status": "warning"}])
+    sys.exit(0)

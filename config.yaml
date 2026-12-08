@@ -1,0 +1,275 @@
+# ==============================================================================
+# Sentinux main configuration (commented example)
+# ==============================================================================
+# Security: when Sentinux runs as root this file must be owned by root and not
+# writable by group/others (install.sh creates it with mode 0600). It may hold
+# tokens and commands (custom_addons).
+
+# Interface language: "en" (English) or "es" (Español)
+language: "en"
+
+# Idle time in seconds before the ambient screensaver starts (300 = 5 min)
+screensaver_timeout_seconds: 300
+
+# Nerd Fonts icons (requires a patched font in the terminal).
+# On a plain Linux console (TTY) leave this false; with kmscon and a Nerd Font you can enable it.
+use_nerd_fonts: false
+
+# Color theme. DENNŌ system (own background, retro HUD):
+#   "sec9" (default, green phosphor), "neotokyo" (red), "wired" (light),
+#   "bebop" (amber), "valkyrie" (lime/magenta)
+# Classic themes (use the terminal background): "mocha" (Catppuccin), "nord",
+# "cyberpunk", "monochrome"
+theme: "sec9"
+
+# ==============================================================================
+# Look and typography
+# ==============================================================================
+ui:
+  # Icon style:
+  # - "nerd_fonts": real PUA icons. Requires a Nerd Font in the terminal.
+  # - "unicode": standard UTF-8 symbols (☀, ☁, ⚡, 💾, 🌐).
+  # - "ascii": plain text only ([Sun], [CPU], [DISK]). Works everywhere, no special fonts.
+  icon_style: "unicode"
+
+  # Clock size in screensaver / standby mode:
+  # - "large": giant block digits (readable from 3 meters).
+  # - "small": a single line of text.
+  clock_size: "large"
+
+  # Box border style:
+  # - "rounded": rounded corners (╭──╮ ╰──╯)
+  # - "plain": square corners (┌──┐ └──┘)
+  # - "double": double lines (╔══╗ ╚══╝)
+  # - "thick": thick lines (┏━━┓ ┗━━┛)
+  border_style: "rounded"
+
+  # Maximum screensaver box width in columns (avoids over-stretching on 16:9
+  # monitors; e.g. 80, 88, 100, or 0 to use the whole width).
+  standby_max_width: 88
+
+  # Show or hide modules on the screensaver:
+  standby_show_weather: true
+  standby_show_calendar: true
+
+  # Seconds each screensaver page is shown before moving to the next one
+  # (clock and weather, nodes, assistant). 0 = always stay on the clock.
+  standby_rotate_seconds: 15
+
+  # Japanese echoes next to labels (e.g. "SYSTEM 電源"). Needs a font with
+  # kanji/kana: kmscon with JetBrainsMono Nerd Font does NOT have them and they
+  # would show as empty boxes. Default false.
+  jp_echo: false
+
+  # CRT effect: alternate rows one step darker. 24-bit color only.
+  # Reduces legibility on small screens. Default false.
+  scanlines: false
+
+  # Paint the theme background (bg/panel) instead of using the terminal's.
+  # Classic themes (mocha, nord, cyberpunk, monochrome) always use the terminal's.
+  paint_background: true
+
+  # Color depth:
+  # - "auto": detect from COLORTERM/TERM (truecolor -> 24 bits, *-256color -> 256,
+  #   TERM=linux -> 16). If NO_COLOR is set and non-empty, monochrome is used.
+  # - "truecolor", "256" or "16": force that mode (ignores NO_COLOR).
+  color_mode: "auto"
+
+  # q / Esc close the program. For a kiosk under systemd set this to false
+  # (otherwise every q exits and systemd starts it again).
+  allow_quit: true
+
+# Optional file where the kiosk logs runtime notices (weather without network,
+# keyboard failures, config reloads). If unset, nothing is written.
+# log_file: "/var/log/sentinux/kiosk.log"
+
+# ------------------------------------------------------------------------------
+# Weather (Open-Meteo API). DISABLED by default.
+# ------------------------------------------------------------------------------
+# When enabled, Sentinux sends the coordinates below to api.open-meteo.com every
+# update_interval_sec (and Open-Meteo sees your IP address). The free API is for
+# NON-COMMERCIAL use only; weather data is licensed CC BY 4.0 and the card shows
+# the attribution "Weather data: Open-Meteo.com (CC BY 4.0)".
+# The coordinates are a neutral example (Royal Observatory, Greenwich): set your own.
+weather:
+  enabled: false
+  city_name: "Greenwich"
+  latitude: 51.4779
+  longitude: 0.0
+  # Refresh interval in seconds (1800 s = 30 minutes)
+  update_interval_sec: 1800
+  # Units: "celsius" or "fahrenheit"
+  temperature_unit: "celsius"
+
+# ------------------------------------------------------------------------------
+# Local calendar / agenda
+# ------------------------------------------------------------------------------
+calendar:
+  enabled: true
+  # Path to the local events file (YAML or .ics)
+  events_file: "events.yaml"
+  # How often the events file is read, in seconds (600 s = 10 minutes)
+  update_interval_sec: 600
+
+# ------------------------------------------------------------------------------
+# Storage (local disks and network mounts)
+# ------------------------------------------------------------------------------
+storage:
+  # Disk space refresh interval (seconds)
+  update_interval_sec: 30
+  # Strict timeout in milliseconds for network mounts (keeps the UI responsive if the NAS hangs)
+  network_timeout_ms: 600
+  # Disk usage warning threshold (percent)
+  alert_disk_used_percent: 85.0
+  # Mount points to monitor
+  mounts:
+    - path: "/"
+      label: "System"
+      is_network: false
+    # Example network mount (NFS/SMB):
+    # - path: "/mnt/nas"
+    #   label: "NAS"
+    #   is_network: true
+
+# ------------------------------------------------------------------------------
+# Network
+# ------------------------------------------------------------------------------
+network:
+  # Live traffic refresh interval (seconds)
+  update_interval_sec: 1
+  # Preferred interface (empty = auto-detect the busiest one)
+  preferred_interface: ""
+  # IP or host used to measure latency
+  ping_target: "1.1.1.1"
+
+# ------------------------------------------------------------------------------
+# Hardware and system resources (CPU, RAM)
+# ------------------------------------------------------------------------------
+system:
+  # CPU/RAM refresh interval (seconds)
+  update_interval_sec: 1
+  # Critical alert thresholds (shown on the dashboard and the screensaver)
+  alert_cpu_temp_celsius: 75.0
+  alert_cpu_used_percent: 90.0
+  alert_ram_used_percent: 90.0
+  alert_hdd_temp_celsius: 50.0
+
+# ------------------------------------------------------------------------------
+# Screen brightness control (/sys/class/backlight)
+# ------------------------------------------------------------------------------
+brightness:
+  # Enable brightness control
+  enabled: true
+  # Device path (empty = auto-detect under /sys/class/backlight/*)
+  device_path: ""
+  # Normal brightness in percent (1-100). Adjustable live with '+' and '-'
+  active_percent: 80
+  # Dimmed brightness in screensaver / standby mode (1-100)
+  standby_percent: 20
+  # Dim the screen automatically when entering standby
+  auto_dim_in_standby: true
+
+# ------------------------------------------------------------------------------
+# Docker and Docker Compose
+# ------------------------------------------------------------------------------
+docker:
+  enabled: true
+  update_interval_sec: 5
+  socket_path: "/var/run/docker.sock"
+
+# ==============================================================================
+# Remote nodes (multi-server monitoring through `sentinux --agent`)
+# ==============================================================================
+remote_nodes:
+  # Collect metrics from other servers on the local network
+  # (disabled in the example: enable it once you set your own addresses)
+  enabled: false
+  # Refresh interval in seconds (5 s recommended)
+  update_interval_sec: 5
+  # Strict per-server timeout in milliseconds
+  timeout_ms: 1200
+  # Servers to monitor:
+  servers:
+    - id: "server-b"
+      # Name shown in the tab bar and cards
+      name: "Server B"
+      # Agent URL with its port (9095 recommended). 192.0.2.0/24 is a documentation range.
+      address: "http://192.0.2.20:9095"
+      # Raise an alarm if the server disconnects or stops responding
+      alert_on_disconnect: true
+      # Bearer token if that agent sets `agent.api_token` (optional)
+      # token: "change-me-to-a-long-token"
+
+# ==============================================================================
+# Addons (see ADDONS_GUIDE.en.md). Without activations, custom_addons or
+# addons.d/ nothing is shown.
+# ==============================================================================
+addons:
+  # Global addon switch
+  enabled: true
+  # Host activations (<id>.yaml) and v1 addon catalog (<id>/addon.yaml)
+  enabled_dir: "/etc/sentinux/addons.enabled.d"
+  catalog_dir: "/opt/sentinux/addons"
+  # Legacy mode: loose scripts with chmod +x (kiosk only)
+  directory: "addons.d"
+  # Default interval in seconds, also how often new addons are discovered
+  update_interval_sec: 10
+  # Addons running at the same time
+  max_concurrency: 2
+  # (Linux) user to run addons as; it must exist on the host
+  # run_as: sentinux-addon
+  # Addons defined here: command string or array, kind data|view.
+  # They run with the privileges of the Sentinux process. When running as root,
+  # this file must be owned by root and not writable by group/others, or it is
+  # not loaded.
+  custom_addons: []
+
+# ==============================================================================
+# Agent mode (`sentinux --agent`)
+# ==============================================================================
+agent:
+  # HTTP port this server listens on when running as an agent
+  # 9095 avoids collisions with Cockpit and other services on 9090
+  port: 9095
+  # Bind address ("0.0.0.0" accepts connections from the local network)
+  bind_address: "0.0.0.0"
+  # Bearer token: when set, /api/status and /api/feed require
+  # "Authorization: Bearer <token>" and answer 401 without it (/health stays open).
+  # Generate one with: openssl rand -hex 32
+  # api_token: "change-me-to-a-long-token"
+  # Without api_token the agent ONLY starts with a loopback bind_address (127.0.0.1).
+  # To expose it without a token (not recommended): allow_insecure_no_token: true
+  # Assistant feed JSON file served at /api/feed (optional)
+  # feed_file: "/var/lib/sentinux/feed.json"
+  # WRITE token, different from the read token: required by POST /api/action and /api/ask.
+  # The read api_token does NOT authorize writes. Without write_token those routes
+  # answer 403 (disabled). Generate one with: openssl rand -hex 32
+  # write_token: "another-long-token-different-from-the-read-one"
+  # Enables POST /api/action (ack/done from the kiosk). Requires write_token.
+  # Each action is appended as a JSONL line (file 0600, max 1 MB; symlinks are not
+  # followed) and repeated actions within 10 min are dropped.
+  # actions_file: "/var/lib/sentinux/actions.jsonl"
+  # Enables POST /api/ask: forwards the question to a local OpenAI-compatible chat
+  # gateway. Requires write_token. The url can ONLY be loopback (127.0.0.1, ::1,
+  # localhost). Whatever the gateway does next (cloud LLM, tools) is up to it: use a
+  # profile without tools or with tightly scoped tools (see SECURITY.md).
+  # ask:
+  #   url: "http://127.0.0.1:18789/v1/chat/completions"
+  #   token: "gateway-token"
+  #   model: "assistant"
+  #   timeout_sec: 90
+  #   system_prompt: "Answer briefly (max 12 lines), plain text without markdown."
+
+# ==============================================================================
+# Assistant view: reads the feed (/api/feed) from the agent of one remote node
+# ==============================================================================
+assistant:
+  enabled: false
+  # `id` of the server in remote_nodes.servers that serves the feed (uses its address and token)
+  node_id: "server-b"
+  # How often to fetch the feed, in seconds
+  update_interval_sec: 60
+  # Write token (that node's `agent.write_token`) to acknowledge/mark done and ask
+  # the assistant. Without it the kiosk is read-only and shows
+  # "actions disabled: assistant.write_token missing".
+  # write_token: "another-long-token-different-from-the-read-one"

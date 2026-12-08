@@ -1,0 +1,248 @@
+# Temas incluidos en el binario (mismo formato que los temas de usuario de
+# `themes/*.yaml`). Se parsean una sola vez al arrancar.
+#
+# Slots que se pueden omitir (se derivan):
+#   *_soft          = mezcla 82% del acento hacia el fondo (negro si el tema usa el del terminal)
+#   on_caution/alert = on_signal
+#   focus           = signal
+#   selection       = mezcla 78% de signal hacia panel
+#   stale           = ink_dim
+#   series          = [signal, signal, data, data, nominal, caution]  (CPU RAM RX TX disco extra)
+#   ramp            = [nominal, signal, caution, alert, alert]       (bajo..crítico)
+
+# --- DENNŌ ------------------------------------------------------------------
+- id: sec9
+  colors:
+    bg: "#050c0b"
+    panel: "#0a1715"
+    panel2: "#020706"
+    line: "#1a3631"
+    line_strong: "#3f8073"
+    tick: "#24504a"
+    ink: "#d4f4e8"
+    ink_muted: "#94c4b5"
+    ink_dim: "#6f9f91"
+    signal: "#45f5a0"
+    signal_soft: "#0c2a20"
+    on_signal: "#02140b"
+    data: "#5fdcff"
+    data_soft: "#082630"
+    caution: "#ffb83a"
+    caution_soft: "#2d1f05"
+    on_caution: "#1a1000"
+    alert: "#f43f2f"
+    alert_soft: "#300c09"
+    on_alert: "#1a0402"
+    nominal: "#bdffde"
+    focus: "#5fdcff"
+    selection: "#164a3a"
+
+- id: neotokyo
+  colors:
+    bg: "#0a0607"
+    panel: "#140c0d"
+    panel2: "#040203"
+    line: "#36201f"
+    line_strong: "#ae5654"
+    tick: "#4c2a29"
+    ink: "#f5eee8"
+    ink_muted: "#c7b6af"
+    ink_dim: "#a08c86"
+    signal: "#ff2e40"
+    signal_soft: "#33090e"
+    on_signal: "#0a0607"
+    data: "#3fd6ff"
+    data_soft: "#06242c"
+    caution: "#ffd23f"
+    caution_soft: "#2b2304"
+    on_caution: "#1a1400"
+    alert: "#ff7a1f"
+    alert_soft: "#301405"
+    on_alert: "#1a0a00"
+    nominal: "#7fd8ff"
+    focus: "#ffd23f"
+    selection: "#3a0e15"   # era #5a1520: signal/selection 3,66 -> AA
+
+- id: wired
+  scheme: light
+  colors:
+    bg: "#e6dfcf"
+    panel: "#f3eee2"
+    panel2: "#d8cfba"
+    line: "#bdb29a"
+    line_strong: "#7a6e57"
+    tick: "#a59a80"
+    ink: "#1c1914"
+    ink_muted: "#4a4236"
+    ink_dim: "#5a5040"     # era #625846: ink_dim/panel2 4,51 -> >= 5
+    signal: "#1e3fa6"
+    signal_soft: "#d3d9ea"
+    on_signal: "#f7f3ea"
+    data: "#085a4f"
+    data_soft: "#cfe0d8"
+    caution: "#784500"
+    caution_soft: "#ecdcb8"
+    on_caution: "#fbf6ec"
+    alert: "#ad1420"
+    alert_soft: "#efd0cc"
+    on_alert: "#fbf6ec"
+    nominal: "#14598a"
+    focus: "#1e3fa6"
+    selection: "#b9c4e6"
+
+- id: bebop
+  colors:
+    bg: "#0e0b08"
+    panel: "#19130d"
+    panel2: "#080604"
+    line: "#382a1b"
+    line_strong: "#8f6d3f"
+    tick: "#4a3823"
+    ink: "#ffe3bd"
+    ink_muted: "#d6ad78"
+    ink_dim: "#ad885a"
+    signal: "#ffa632"
+    signal_soft: "#2f1f0b"
+    on_signal: "#1a0f02"
+    data: "#79c7da"
+    data_soft: "#11262c"
+    caution: "#ffe17a"
+    caution_soft: "#2c2408"
+    on_caution: "#1a1500"
+    alert: "#ff5f4d"
+    alert_soft: "#311009"
+    on_alert: "#1a0603"
+    nominal: "#a9dcff"
+    focus: "#79c7da"
+    selection: "#4d3311"
+
+- id: valkyrie
+  colors:
+    bg: "#060913"
+    panel: "#0c1222"
+    panel2: "#03050b"
+    line: "#1c2541"
+    line_strong: "#5d74b6"
+    tick: "#26325a"
+    ink: "#e3ebff"
+    ink_muted: "#a4b2d8"
+    ink_dim: "#8190ba"
+    signal: "#c6ff3a"
+    signal_soft: "#1c2a08"
+    on_signal: "#0a1200"
+    data: "#ff6ccb"
+    data_soft: "#33102a"
+    caution: "#ffb22e"
+    caution_soft: "#2c1e05"
+    on_caution: "#1a1000"
+    alert: "#ff4f5e"
+    alert_soft: "#320c12"
+    on_alert: "#1a0306"
+    nominal: "#7fdcff"
+    focus: "#ff6ccb"
+    selection: "#3a4d10"
+
+# Apto para daltonismo (Okabe-Ito): azul -> amarillo -> naranja en vez de
+# verde/ámbar/rojo. La palabra y el glifo siguen siendo obligatorios.
+- id: claro
+  colors:
+    bg: "#0b0f14"
+    panel: "#121923"
+    panel2: "#070a0e"
+    line: "#222e3b"
+    line_strong: "#5f7085"
+    tick: "#34414f"
+    ink: "#e8eef5"
+    ink_muted: "#aab6c4"
+    ink_dim: "#8593a3"
+    signal: "#56b4e9"
+    on_signal: "#06121c"
+    data: "#cc79a7"
+    nominal: "#9ad8f5"
+    caution: "#f0e442"
+    alert: "#ff7a45"
+    focus: "#ffffff"
+    selection: "#1c3550"
+  series: ["#56b4e9", "#e69f00", "#cc79a7", "#009e73", "#f0e442", "#d55e00"]
+  ramp: ["#1b4f72", "#56b4e9", "#f0e442", "#ff7a45", "#ff2d55"]
+
+# --- Clásicos (fondo del terminal) -----------------------------------------
+# Catppuccin Mocha
+- id: mocha
+  paint_background: false
+  colors:
+    line: [69, 71, 90]          # Surface1
+    line_strong: [88, 91, 112]  # Surface2
+    tick: [49, 50, 68]          # Surface0
+    ink: [205, 214, 244]        # Text
+    ink_muted: [166, 173, 200]  # Subtext0
+    ink_dim: [108, 112, 134]    # Overlay0
+    signal: [137, 180, 250]     # Blue
+    data: [203, 166, 247]       # Mauve
+    caution: [249, 226, 175]    # Yellow
+    alert: [243, 139, 168]      # Red
+    on_signal: [17, 17, 27]     # Crust
+    nominal: [166, 227, 161]    # Green
+    focus: [180, 190, 254]      # Lavender
+    selection: [69, 71, 90]     # Surface1
+
+- id: nord
+  paint_background: false
+  colors:
+    line: [67, 76, 94]          # nord2
+    line_strong: [94, 129, 172] # nord10
+    tick: [59, 66, 82]          # nord1
+    ink: [216, 222, 233]
+    ink_muted: [170, 178, 194]
+    ink_dim: [76, 86, 106]
+    signal: [136, 192, 208]
+    data: [129, 161, 193]
+    caution: [235, 203, 139]
+    alert: [191, 97, 106]
+    on_signal: [46, 52, 64]     # nord0
+    nominal: [163, 190, 140]
+    focus: [143, 188, 187]
+    selection: [67, 76, 94]
+
+- id: cyberpunk
+  paint_background: false
+  colors:
+    line: [60, 60, 80]
+    line_strong: [0, 255, 200]
+    tick: [40, 40, 55]
+    ink: [240, 240, 240]
+    ink_muted: [180, 180, 195]
+    ink_dim: [100, 100, 120]
+    signal: [0, 255, 200]
+    data: [255, 0, 128]
+    caution: [255, 215, 0]
+    alert: [255, 49, 49]
+    on_signal: [10, 10, 20]
+    nominal: [57, 255, 20]
+    focus: [255, 0, 128]
+    selection: [60, 20, 60]
+
+# Solo colores ANSI con nombre; la jerarquía sale de BOLD/REVERSED.
+- id: monochrome
+  paint_background: false
+  colors:
+    line: darkgray
+    line_strong: gray
+    tick: darkgray
+    ink: white
+    ink_muted: gray
+    ink_dim: darkgray
+    signal: white
+    signal_soft: reset
+    on_signal: black
+    data: gray
+    data_soft: reset
+    caution: white
+    caution_soft: reset
+    on_caution: black
+    alert: white
+    alert_soft: reset
+    on_alert: black
+    nominal: white
+    focus: white
+    selection: darkgray

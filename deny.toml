@@ -1,0 +1,39 @@
+# cargo-deny: avisos de seguridad, licencias, duplicados y origen de las dependencias.
+# Uso: cargo deny check          (y en addons/galeria: cargo deny --manifest-path addons/galeria/Cargo.toml check)
+
+[advisories]
+# Avisos aceptados, con motivo. Ninguno es explotable en Sentinux tal como se usa cada crate;
+# se quitan de aquí cuando se suba la dependencia que los arrastra.
+ignore = [
+    { id = "RUSTSEC-2024-0436", reason = "paste (sin mantenimiento) es una macro de compilacion que llega por ratatui 0.29." },
+    { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml (sin mantenimiento) llega por serde_yaml 0.9; solo se parsean archivos de configuracion locales. Pendiente: migrar de serde_yaml." },
+    { id = "RUSTSEC-2026-0543", reason = "chrono sin mantenimiento (aviso informativo, sin vulnerabilidad conocida ni version corregida). Se usa en ~30 modulos para fechas locales y formato; migrar a jiff/time es un cambio amplio que queda en la hoja de ruta." },
+]
+# Los avisos unsound de lru 0.12 (RUSTSEC-2026-0002, RUSTSEC-2026-0253, via ratatui 0.29) no los
+# reporta cargo-deny para dependencias transitivas; se aceptan para `cargo audit` en .cargo/audit.toml.
+
+[licenses]
+# Sentinux es MIT OR Apache-2.0: solo se admiten licencias permisivas compatibles.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "BSL-1.0",
+    "Unlicense",
+    "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.8
+unused-allowed-license = "allow"
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

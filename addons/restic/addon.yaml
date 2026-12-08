@@ -1,0 +1,17 @@
+# Addon de datos: estado de los respaldos (restic/rclone) leído de systemd.
+# No ejecuta restic ni abre los repositorios: solo `systemctl show` de los
+# servicios/timers y, si existe, el resumen JSON de respaldo-nube.
+# Pensado para nodo3. Activar:  touch /etc/sentinux/addons.enabled.d/restic.yaml
+# Unidades distintas (otro host): en la activación
+#   env: { RESTIC_UNITS: "respaldo-diario", RESTIC_CHECK_UNITS: "" }
+id: restic
+name: Respaldos
+version: 1.0.0
+api: 1
+kind: data
+command: ["./run"]
+interval_sec: 120
+timeout_ms: 10000
+max_output_bytes: 16384
+env: [RESTIC_UNITS, RESTIC_CHECK_UNITS, RESTIC_MAX_AGE_H, RESTIC_CHECK_AGE_H, RESTIC_NUBE_JSON]
+requires: { bins: [python3, systemctl], apt: [python3, systemd] }

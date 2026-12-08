@@ -1,0 +1,38 @@
+[Unit]
+Description=Sentinux Dashboard Kiosk
+After=network-online.target
+Wants=network-online.target
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/sentinux
+ExecStart=/opt/sentinux/sentinux
+StandardInput=tty
+StandardOutput=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+Restart=always
+RestartSec=2
+
+RuntimeDirectory=sentinux
+RuntimeDirectoryPreserve=yes
+
+# Endurecimiento moderado. NO se activan ProtectKernelTunables/ProtectSystem: el kiosk escribe el
+# brillo en /sys/class/backlight y los addons pueden necesitar escribir en el sistema.
+# Probar primero en un host con el addon más pesado activo (docs/dev/despliegue.md).
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+ProtectKernelModules=yes
+ProtectClock=yes
+LockPersonality=yes
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+MemoryMax=384M
+
+[Install]
+WantedBy=multi-user.target

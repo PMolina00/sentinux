@@ -1,0 +1,25 @@
+# Unidad gestionada por sentinux-deploy (deploy/units/). El hardening va en
+# sentinux-agent.service.d/hardening.conf y lo específico de cada host en deploy/hosts/<host>/units/.
+# No la edites en el host: el próximo despliegue la sustituye (la anterior queda en releases/<c>/units/).
+[Unit]
+Description=Sentinux Metrics Agent Daemon (Ultra-Lightweight)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/sentinux
+ExecStart=/opt/sentinux/sentinux --agent --port 9095
+Restart=always
+RestartSec=3
+
+# /run/sentinux (SENTINUX_STATE_DIR y runtime de los addons: /run/sentinux/addons). Preserve: si coexiste
+# con otro servicio sentinux (nodo2: agente + kiosk), parar uno no borra el directorio del otro.
+RuntimeDirectory=sentinux
+RuntimeDirectoryPreserve=yes
+# /var/lib/sentinux (drift.json, estado persistente); systemd lo crea y lo deja escribible.
+StateDirectory=sentinux
+
+[Install]
+WantedBy=multi-user.target

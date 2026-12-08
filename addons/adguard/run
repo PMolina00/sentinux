@@ -1,0 +1,77 @@
+#!/bin/sh
+# Addon v1 "adguard": imprime UN JSON por stdout (contrato v1, ver ADDONS_GUIDE.md).
+# El núcleo lo ejecuta cada 60 s (interval_sec), así que no hace falta caché.
+# Credenciales (primera que exista):
+#   1. $ADGUARD_ENV (ruta explícita, p. ej. en la activación del host)
+#   2. $SENTINUX_CONFIG_DIR/adguard.env  (normalmente /etc/sentinux/adguard.env)
+#   3. /opt/sentinux/adguard.env         (ubicación del addon legado; se sigue admitiendo)
+CONFIG_DIR="${SENTINUX_CONFIG_DIR:-/etc/sentinux}"
+if [ -n "$ADGUARD_ENV" ]; then
+    ENV_FILE="$ADGUARD_ENV"
+elif [ -f "$CONFIG_DIR/adguard.env" ]; then
+    ENV_FILE="$CONFIG_DIR/adguard.env"
+elif [ -f /opt/sentinux/adguard.env ]; then
+    ENV_FILE=/opt/sentinux/adguard.env
+else
+    ENV_FILE="$CONFIG_DIR/adguard.env"
+fi
+export ENV_FILE
+
+exec python3 - <<'EOF'
+import base64, json, os, urllib.request
+
+def fmt(n):
+    return f"{n:,}".replace(",", ".")
+
+def emit(status, metrics, alerts=()):
+    print(json.dumps({"api": 1, "title": "AdGuard Home", "status": status,
+                      "metrics": metrics, "alerts": list(alerts)}, ensure_ascii=False))
+
+env = {}
+try:
+    with open(os.environ["ENV_FILE"]) as f:
+        for line in f:
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, v = line.strip().split("=", 1)
+                env[k] = v
+except OSError:
+    emit("warning", [{"label": "Config", "value": "Falta " + os.path.basename(os.environ["ENV_FILE"]),
+                      "status": "warning"}])
+    raise SystemExit(0)
+
+base = env.get("ADGUARD_URL", "http://127.0.0.1:3000").rstrip("/")
+auth = base64.b64encode(f"{env.get('ADGUARD_USER', '')}:{env.get('ADGUARD_PASS', '')}".encode()).decode()
+
+def get(path):
+    req = urllib.request.Request(base + path, headers={"Authorization": "Basic " + auth})
+    with urllib.request.urlopen(req, timeout=2) as r:
+        return json.load(r)
+
+try:
+    status = get("/control/status")
+    stats = get("/control/stats")
+except Exception as e:
+    emit("critical",
+         [{"label": "Estado", "value": "Sin respuesta", "status": "critical"}],
+         [{"key": "caido", "title": "AdGuard caído",
+           "message": f"El DNS no responde: {e}"[:200], "severity": "critical"}])
+    raise SystemExit(0)
+
+queries = stats.get("num_dns_queries", 0)
+blocked = stats.get("num_blocked_filtering", 0)
+pct = blocked * 100 / queries if queries else 0.0
+top = stats.get("top_blocked_domains") or []
+top_domain, top_count = next(iter(top[0].items())) if top else ("-", 0)
+clients = len(stats.get("top_clients") or [])
+protected = status.get("protection_enabled", False) and status.get("running", False)
+
+emit("ok" if protected else "warning", [
+    {"label": "Protección", "value": "Activa" if protected else "Pausada",
+     "status": "ok" if protected else "warning"},
+    {"label": "Consultas 24 h", "value": fmt(queries), "status": "info"},
+    {"label": "Bloqueadas", "value": f"{fmt(blocked)} ({pct:.1f}%)", "status": "ok",
+     "progress_percent": round(pct, 1)},
+    {"label": "Más bloqueado", "value": f"{top_domain} ({fmt(top_count)})"[:40], "status": "info"},
+    {"label": "Clientes", "value": str(clients), "status": "info"},
+])
+EOF

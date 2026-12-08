@@ -1,0 +1,36 @@
+# Los patrones llevan "/" inicial (anclados a la raíz) salvo que deban valer en cualquier carpeta:
+# un patrón sin ancla como "sentinux" oculta también archivos y carpetas con ese nombre más adentro.
+
+# Artefactos de compilación
+/target/
+/addons/galeria/target/
+
+# Cachés y registros en tiempo de ejecución
+/weather_cache.json
+*.log
+
+# Binarios compilados a mano en la raíz
+/sentinux
+/sentinux.exe
+
+# Paquetes de distribución y carpetas de armado
+*.tar.gz
+/sentinux-paquete/
+/package_staging/
+/staging/
+/dist/
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+/.vscode/
+/.idea/
+
+# Estado local de Claude Code (worktrees)
+/.claude/
+
+# Material interno (no se publica)
+/_privado/
+
+# Avisos de terceros: se generan en la CI del release (scripts/third-party-licenses.sh)
+/THIRD-PARTY-LICENSES.md

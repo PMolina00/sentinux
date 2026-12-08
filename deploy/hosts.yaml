@@ -1,0 +1,37 @@
+# Inventario de despliegue de Sentinux (O3). SIN SECRETOS: aquí no van tokens, claves ni IP privadas.
+#
+# EJEMPLO: los cuatro hosts de abajo (nodo1..nodo4) y los archivos de deploy/hosts/<host>/ son una flota
+# de muestra. Sustitúyelos por los tuyos; los alias `ssh:` son entradas de tu ~/.ssh/config.
+#
+# Es la FUENTE de qué nodos existen: la leen sentinux-deploy (build) y sentinux-drift-check (nodo4,
+# la copia viaja en el paquete como /opt/sentinux/hosts.yaml). Formato deliberadamente simple, leído con
+# awk, no con una librería YAML. SOLO se admite esto (cualquier otra cosa hace fallar la validación, que
+# se puede lanzar sola con `sentinux-deploy --validar-hosts deploy/hosts.yaml`):
+#
+#   canario: <host>                  # opcional, una línea
+#   hosts:                           # obligatoria, sin sangría
+#     <nombre>: { arch: x86_64|aarch64, ssh: <alias en ~/.ssh/config de build>,
+#                 roles: [kiosk, agent], addons: [<id>, ...] }     # TODO en UNA línea, 2 espacios de sangría
+#
+# - Claves permitidas por host: arch, ssh (obligatorias), roles, addons. Valores: una palabra o una lista [a, b].
+# - Sin anclas, sin multilínea, sin comillas, sin claves repetidas, sin hosts duplicados.
+# - Comentarios con # al principio de línea o al final.
+#
+# - arch    arquitectura del host (decide qué binario musl se construye).
+# - ssh     alias con la llave de despliegue y el forced command (ver INSTALAR-LADO-SERVIDOR.md).
+# - roles   kiosk = pantalla física (kmscon en tty1); agent = sentinux-agent en :9095.
+#           Informativo para el deploy (sentinux-install detecta el rol real), pero drift-check solo
+#           vigila los hosts con rol agent.
+# - addons  addons que deben estar ACTIVOS en ese host. El paquete lleva todos; el deploy solo
+#           crea/borra activaciones marcadas "# gestionado-por: sentinux-deploy" en
+#           /etc/sentinux/addons.enabled.d/. Las activaciones hechas a mano no se tocan.
+#           Un id que no exista en el paquete hace fallar addons-sync (exit 1) para ese host.
+#
+# canario: host que se despliega primero; si falla, no se toca el resto.
+canario: nodo3
+
+hosts:
+  nodo1:  { arch: x86_64,  ssh: sx-nodo1,  roles: [kiosk, agent], addons: [adguard, respaldo-nube] }
+  nodo2:  { arch: x86_64,  ssh: sx-nodo2,  roles: [kiosk, agent], addons: [galeria] }
+  nodo3:  { arch: x86_64,  ssh: sx-nodo3,  roles: [agent],        addons: [smart, restic] }
+  nodo4: { arch: aarch64, ssh: sx-nodo4, roles: [agent],        addons: [] }
