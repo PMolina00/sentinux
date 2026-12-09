@@ -72,7 +72,7 @@ fn default_theme() -> String {
     "sec9".to_string()
 }
 fn default_language() -> String {
-    "es".to_string()
+    "en".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -181,18 +181,11 @@ fn default_disk_alert() -> f64 {
     85.0
 }
 fn default_mounts() -> Vec<MountConfig> {
-    vec![
-        MountConfig {
-            path: "/".to_string(),
-            label: "OS (Local)".to_string(),
-            is_network: false,
-        },
-        MountConfig {
-            path: "/mnt/storage".to_string(),
-            label: "NAS Storage (Network)".to_string(),
-            is_network: true,
-        },
-    ]
+    vec![MountConfig {
+        path: "/".to_string(),
+        label: "OS (Local)".to_string(),
+        is_network: false,
+    }]
 }
 
 impl Default for StorageConfig {
@@ -1072,6 +1065,15 @@ assistant:
             assert_eq!(mode, 0o600);
         }
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn defaults_are_english_and_have_no_site_specific_mounts() {
+        let c = AppConfig::default();
+        assert_eq!(c.language, "en");
+        assert_eq!(c.storage.mounts.len(), 1);
+        assert_eq!(c.storage.mounts[0].path, "/");
+        assert!(!c.storage.mounts[0].is_network);
     }
 
     #[test]
