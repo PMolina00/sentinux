@@ -1,31 +1,31 @@
-# Arquitectura del Sistema: Sentinux
+# System Architecture: Sentinux
 
-[English](ARCHITECTURE.en.md) | **Español**
+**English** | [Español](ARCHITECTURE.es.md)
 
-Este documento detalla la arquitectura técnica, los principios de diseño y los componentes internos de **Sentinux**, un monitor gráfico de terminal (TUI) y kiosk ambiental para servidores Linux diseñado bajo estrictos requisitos de robustez, no intrusión, bajo consumo (<15MB RAM) y extensibilidad. Está dirigido a quien quiera entender o modificar el código; describe el estado de la versión 0.3.0.
-
----
-
-## 1. Principios Fundamentales del Diseño
-
-1. **No Intrusividad y Control de Terminal:**
-   - A diferencia de los entornos kiosk que se apropian permanentemente de `/dev/tty1`, `sentinux` funciona como una herramienta de consola estándar (similar a `htop`, `btop` o `ncdu`).
-   - Al iniciarse, entra en la pantalla alternativa (`EnterAlternateScreen`) y activa el modo raw. Al presionar `q` o `Esc` (o ante una señal SIGINT o panic), la terminal restaura automáticamente su estado original de inmediato sin dejar caracteres basura ni alterar la sesión de bash del usuario.
-
-2. **Ultra Bajo Consumo (< 15 MB RAM, ~0% CPU):**
-   - El ciclo de dibujo y renderizado no es un bucle continuo de 60 FPS; solo se redibuja ante eventos reales (pulsaciones de teclas, ticks temporizados de actualización o cambios de tamaño de la ventana).
-   - Recolección asíncrona no bloqueante: la recolección de disco, red, docker o nodos remotos se ejecuta en hilos asíncronos mediante `tokio`, evitando retrasos en la interfaz de usuario.
-
-3. **Portabilidad y Binario 100% Estático (`musl`):**
-   - Los binarios de release se compilan contra los targets `x86_64-unknown-linux-musl` y `aarch64-unknown-linux-musl`.
-   - Cero dependencias dinámicas con `glibc`. Funciona idénticamente en cualquier distribución Linux moderna (Debian 11/12, Ubuntu 20.04/22.04/24.04, Alpine, Arch, Rocky Linux, etc.) sin sufrir incompatibilidades de versión de GLIBC (`GLIBC_2.36`, `GLIBC_2.39`).
-
-4. **Extensibilidad desacoplada (Sistema de Addons):**
-   - El núcleo de la aplicación no necesita ser recompilado para admitir nuevos dispositivos o servicios. Admite tanto scripts locales externos (`addons.d/`) como nodos remotos conectados por red HTTP (`sentinux --agent`).
+This document details the technical architecture, design principles and internal components of **Sentinux**, a terminal graphical monitor (TUI) and ambient kiosk for Linux servers, designed under strict requirements of robustness, non-intrusiveness, low resource use (<15MB RAM) and extensibility. It is aimed at anyone who wants to understand or modify the code; it describes the state of version 0.3.0.
 
 ---
 
-## 2. Diagrama de Arquitectura de Capas
+## 1. Core Design Principles
+
+1. **Non-Intrusiveness and Terminal Control:**
+   - Unlike kiosk environments that permanently take over `/dev/tty1`, `sentinux` works as a standard console tool (similar to `htop`, `btop` or `ncdu`).
+   - On startup, it enters the alternate screen (`EnterAlternateScreen`) and enables raw mode. When `q` or `Esc` is pressed (or on a SIGINT signal or a panic), the terminal automatically restores its original state immediately, leaving no garbage characters and without altering the user's bash session.
+
+2. **Ultra Low Resource Use (< 15 MB RAM, ~0% CPU):**
+   - The drawing and rendering cycle is not a continuous 60 FPS loop; it redraws only on real events (key presses, timed update ticks or window resizes).
+   - Asynchronous non-blocking collection: the collection of disk, network, docker or remote node data runs in asynchronous threads through `tokio`, avoiding delays in the user interface.
+
+3. **Portability and 100% Static Binary (`musl`):**
+   - Release binaries are compiled against the `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` targets.
+   - Zero dynamic dependencies on `glibc`. It works identically on any modern Linux distribution (Debian 11/12, Ubuntu 20.04/22.04/24.04, Alpine, Arch, Rocky Linux, etc.) without suffering GLIBC version incompatibilities (`GLIBC_2.36`, `GLIBC_2.39`).
+
+4. **Decoupled Extensibility (Addon System):**
+   - The application core does not need to be recompiled to support new devices or services. It supports both external local scripts (`addons.d/`) and remote nodes connected over HTTP (`sentinux --agent`).
+
+---
+
+## 2. Layered Architecture Diagram
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -57,20 +57,20 @@ Este documento detalla la arquitectura técnica, los principios de diseño y los
                                       │ Eventos (`AppEvent`)
                                       │
 ┌─────────────────────────────────────┴──────────────────────────────────┐
-│                   BUS REACTIVO ASÍNCRONO (`events.rs`)                 │
+│                   ASYNC REACTIVE BUS (`events.rs`)                     │
 │                                                                        │
-│  - `Key(KeyEvent)`           -> Teclado (lector que se recupera solo)  │
-│  - `Tick` (250 ms)           -> Render UI, inactividad, anti-burnin    │
-│  - `Data{generation,update}` -> Resultado de un colector (ver abajo)   │
-│  - `InputError/Recovered`    -> Fallo / vuelta del lector de teclado   │
+│  - `Key(KeyEvent)`           -> Keyboard (self-recovering reader)      │
+│  - `Tick` (250 ms)           -> UI render, idle, anti-burn-in          │
+│  - `Data{generation,update}` -> Result of a collector (see below)      │
+│  - `InputError/Recovered`    -> Keyboard reader failure / recovery     │
 │  - `Shutdown`                -> SIGTERM/SIGINT/SIGHUP                  │
 └─────────────────────────────────────▲──────────────────────────────────┘
-                                      │ `AppEvent::Data` (una tarea por colector,
-                                      │  timer Skip, nunca dentro del bucle)
+                                      │ `AppEvent::Data` (one task per collector,
+                                      │  Skip timer, never inside the loop)
 ┌─────────────────────────────────────┴──────────────────────────────────┐
-│             SUPERVISOR DE COLECTORES (`runtime.rs`)                    │
-│  sistema 1s · red 1s · discos 30s · nodos 5s · addons 10s · feed 60s   │
-│  calendario 10m · clima 30m. Se reconstruye al aplicar una config.     │
+│             COLLECTOR SUPERVISOR (`runtime.rs`)                        │
+│  system 1s · net 1s · disks 30s · nodes 5s · addons 10s · feed 60s     │
+│  calendar 10m · weather 30m. Rebuilt when a config is applied.         │
 └─────────────────────────────────────▲──────────────────────────────────┘
                                       │
 ┌─────────────────────────────────────┴──────────────────────────────────┐
@@ -89,72 +89,72 @@ Este documento detalla la arquitectura técnica, los principios de diseño y los
 
 ---
 
-## 3. Estructura de Directorios del Código Fuente
+## 3. Source Code Directory Structure
 
-- `src/main.rs`: Punto de entrada, configuración de raw mode y salvaguarda de limpieza de terminal (`TerminalCleanup`).
-- `src/cli.rs`: Parsing de argumentos (`--agent`, `--port`, `--config`, `--check-config`, `--help`, `--version`, `--json`) y texto de ayuda.
-- `src/version.rs`: Versión y trazabilidad del binario (`--version` muestra `<versión>+<sha12>`; `build.rs` fija el commit y la fecha de compilación).
-- `src/app.rs`: Estado global (`App`), enum `ViewMode` (`Dashboard`, `Standby`, `Config`), pestañas (`Tab`: `Local`, `Remote(n)`, `Nodes`, `Assistant`), páginas rotativas del salvapantallas (`StandbyPage`), historial para sparklines, overlay de ayuda, navegación por teclado, ajuste de configuración y verificación de inactividad.
-- `src/config.rs`: Estructura fuertemente tipada de configuración deserializable/serializable desde `config.yaml` (`AppConfig`, `AddonsConfig`, `RemoteNodesConfig`, `BrightnessConfig`, etc.), con soporte para guardado en caliente (`save`).
-- `src/events.rs`: Bus de eventos (canal tokio MPSC): lector de teclado con reintento y `InputHandle` (pausar/reanudar), tick coalescido de 250 ms, señales y los tipos `AppEvent`/`DataUpdate`.
-- `src/runtime.rs`: Bucle principal (`run_loop`, testeable con `TestBackend` y `tokio::time::pause`) y supervisor de colectores: cada colector es una tarea de fondo con `MissedTickBehavior::Skip` y guarda "resultado sin aplicar"; al aplicar una config nueva se aborta el juego y se lanza otro con una generación nueva. Detalle en `docs/dev/kiosk-runtime.md`.
-- `src/agent.rs`: Servidor HTTP mínimo sobre `tokio::net::TcpListener` (sin Hyper) para ejecutarse como demonio en nodos secundarios. Endpoints: `GET /health` (abierto), `GET /api/status` (métricas JSON, con `protocol` y `agent_version`), `GET /api/version` (`{protocol, agent_version}`), `GET /api/feed` (feed leído de `agent.feed_file`), `POST /api/action` (ack/done a `agent.actions_file`) y `POST /api/ask` (proxy al gateway loopback `agent.ask`). Las GET exigen `Authorization: Bearer <agent.api_token>` si está definido; las POST exigen SIEMPRE `agent.write_token` (distinto del de lectura; sin él responden `403`). Todas las respuestas llevan `X-Sentinux-Protocol` (versión del protocolo, hoy 1; cambiarla solo ante rupturas, los campos nuevos son opcionales con `serde(default)`). Si `bind_address` no es loopback y no hay `api_token` el agente NO arranca (salvo `agent.allow_insecure_no_token: true`). Defensas: accept + `try_acquire` con 503 inmediato, 8 conexiones por IP, timeout de cabeceras 2 s, límite de POST global y por IP, refresco de métricas single-flight en `spawn_blocking`, log limitado de 401/403/429/503 con IP. Detalle en `docs/dev/agente-protocolo.md`.
-- `src/console_inhibit.rs`: Driver de bajo nivel para prevenir el apagado del monitor físico o suspensión en Linux Virtual Consoles (TTYs), emulando actividad e interactuando con sysfs y secuencias de escape ANSI.
-- `src/self_metrics.rs` y `src/proc_util.rs`: Métricas propias del kiosk (RSS, CPU del proceso, retraso del bucle) y ejecución de subprocesos auxiliares (`setterm`, `brightnessctl`) con plazo máximo.
-- `src/i18n.rs`: Motor de internacionalización bilingüe (Español / Inglés).
-- `src/models/`: Modelos de datos del dominio:
-  - `system.rs`: Métricas de CPU, RAM, Swap, temperatura y contenedores Docker.
-  - `storage.rs`: Particiones de disco, almacenamiento libre/usado y detección de desconexión en red.
-  - `network.rs`: Interfaces activas, ancho de banda (Rx/Tx) y ping.
-  - `remote_node.rs`: Estado y métricas recibidas de otros servidores de la red; sanitiza los textos recibidos (`strip_control`).
-  - `feed.rs`: Contrato del feed del asistente (`AssistantFeed`: briefing, clima, agenda, tareas, notificaciones), parseo tolerante y fechas RFC 3339 con o sin segundos, o fecha sola.
-  - `history.rs`: Ring buffer en memoria (`History`) para las sparklines de 15 minutos.
-  - `addon.rs`: Contrato de datos v1 de los addons (`AddonPayload` con `id`/`api` opcionales, `alert` y `alerts[]`, `key` estable), saneado de textos y estado (`AddonData`: obsoleto, fallos seguidos, rechazado).
-  - `alerts.rs`: Cola priorizada y evaluación de incidentes.
-  - `brightness.rs`: Estado del brillo de la pantalla.
-  - `weather.rs` y `calendar.rs`: Clima y agenda local.
+- `src/main.rs`: Entry point, raw mode setup and terminal cleanup safeguard (`TerminalCleanup`).
+- `src/cli.rs`: Argument parsing (`--agent`, `--port`, `--config`, `--check-config`, `--help`, `--version`, `--json`) and help text.
+- `src/version.rs`: Binary version and traceability (`--version` shows `<version>+<sha12>`; `build.rs` fixes the commit and the build date).
+- `src/app.rs`: Global state (`App`), the `ViewMode` enum (`Dashboard`, `Standby`, `Config`), tabs (`Tab`: `Local`, `Remote(n)`, `Nodes`, `Assistant`), rotating screensaver pages (`StandbyPage`), history for sparklines, help overlay, keyboard navigation, configuration adjustment and inactivity checking.
+- `src/config.rs`: Strongly typed configuration structure that can be deserialized/serialized from `config.yaml` (`AppConfig`, `AddonsConfig`, `RemoteNodesConfig`, `BrightnessConfig`, etc.), with support for hot saving (`save`).
+- `src/events.rs`: Event bus (tokio MPSC channel): keyboard reader with retry and `InputHandle` (pause/resume), coalesced 250 ms tick, signals and the `AppEvent`/`DataUpdate` types.
+- `src/runtime.rs`: Main loop (`run_loop`, testable with `TestBackend` and `tokio::time::pause`) and collector supervisor: each collector is a background task with `MissedTickBehavior::Skip` and keeps an "unapplied result"; when a new config is applied, the set is aborted and another one is launched with a new generation. Details in `docs/dev/kiosk-runtime.md`.
+- `src/agent.rs`: Minimal HTTP server over `tokio::net::TcpListener` (no Hyper) to run as a daemon on secondary nodes. Endpoints: `GET /health` (open), `GET /api/status` (JSON metrics, with `protocol` and `agent_version`), `GET /api/version` (`{protocol, agent_version}`), `GET /api/feed` (feed read from `agent.feed_file`), `POST /api/action` (ack/done to `agent.actions_file`) and `POST /api/ask` (proxy to the loopback gateway `agent.ask`). GET requests require `Authorization: Bearer <agent.api_token>` if it is defined; POST requests ALWAYS require `agent.write_token` (different from the read token; without it they respond `403`). All responses carry `X-Sentinux-Protocol` (the protocol version, currently 1; change it only on breaking changes, new fields are optional with `serde(default)`). If `bind_address` is not loopback and there is no `api_token`, the agent does NOT start (unless `agent.allow_insecure_no_token: true`). Defenses: accept + `try_acquire` with an immediate 503, 8 connections per IP, 2 s header timeout, global and per-IP POST limit, single-flight metrics refresh in `spawn_blocking`, rate-limited logging of 401/403/429/503 with the IP. Details in `docs/dev/agente-protocolo.md`.
+- `src/console_inhibit.rs`: Low-level driver to prevent the physical monitor from powering off or suspending on Linux Virtual Consoles (TTYs), emulating activity and interacting with sysfs and ANSI escape sequences.
+- `src/self_metrics.rs` and `src/proc_util.rs`: The kiosk's own metrics (RSS, process CPU, loop delay) and execution of helper subprocesses (`setterm`, `brightnessctl`) with a maximum deadline.
+- `src/i18n.rs`: Bilingual internationalization engine (Spanish / English).
+- `src/models/`: Domain data models:
+  - `system.rs`: CPU, RAM, Swap, temperature and Docker container metrics.
+  - `storage.rs`: Disk partitions, free/used storage and detection of network disconnection.
+  - `network.rs`: Active interfaces, bandwidth (Rx/Tx) and ping.
+  - `remote_node.rs`: State and metrics received from other servers on the network; sanitizes the received texts (`strip_control`).
+  - `feed.rs`: Contract of the assistant feed (`AssistantFeed`: briefing, weather, agenda, tasks, notifications), tolerant parsing and RFC 3339 dates with or without seconds, or a date alone.
+  - `history.rs`: In-memory ring buffer (`History`) for the 15-minute sparklines.
+  - `addon.rs`: Addon data contract v1 (`AddonPayload` with optional `id`/`api`, `alert` and `alerts[]`, stable `key`), text sanitization and state (`AddonData`: stale, consecutive failures, rejected).
+  - `alerts.rs`: Prioritized queue and incident evaluation.
+  - `brightness.rs`: Screen brightness state.
+  - `weather.rs` and `calendar.rs`: Local weather and agenda.
 - `src/collectors/`:
-  - Colectores especializados para cada subsistema con aislamiento contra fallos.
-  - `addon_collector.rs`: Planificador de addons (kiosk y agente): redescubre cada `addons.update_interval_sec`, lanza cada addon a su intervalo en su propia tarea (nunca dos a la vez del mismo) y emite una instantánea solo cuando algo cambia.
-- `src/addons/` (sistema de addons v1, ver `ADDONS_GUIDE.md` y `docs/dev/addons.md`):
-  - `mod.rs`: tipos del manifiesto (`CommandSpec`, `EnvSpec`, `ViewKey`, `AddonSpec`), límites del núcleo y teclas reservadas.
-  - `discover.rs`: activaciones del host (`/etc/sentinux/addons.enabled.d/<id>.yaml`) → catálogo (`/opt/sentinux/addons/<id>/addon.yaml`), `custom_addons` y `addons.d/` legado; validación (api, permisos, bit +x, ids y teclas únicos) con rechazos visibles.
-  - `exec.rs`: ejecución acotada: `env_clear` + lista blanca, stdin nulo, tope de stdout/stderr, timeout que mata el grupo de procesos, `kill_on_drop`, semáforo, `run_as`, carpeta de estado.
-  - `view.rs`: `kind: view`, "ceder la pantalla" detrás del trait `TerminalHandoff` (crossterm en producción, falso en tests).
-  - `alert_evaluator.rs`: Motor de reglas que analiza umbrales y dispara alertas con tres niveles de severidad (`Info`, `Warning`, `Critical`).
-  - `remote_node_collector.rs`: Cliente HTTP de los agentes, con token bearer opcional por servidor, respuesta acotada a 256 KB, concurrencia máxima 8, backoff exponencial con jitter para nodos caídos (muestra "reintento en N s") y conservación de las últimas métricas como obsoletas.
-  - `feed_collector.rs`: Pide `/api/feed` al nodo configurado en `assistant.node_id`; ante un error conserva el último feed válido.
+  - Specialized collectors for each subsystem with isolation against failures.
+  - `addon_collector.rs`: Addon scheduler (kiosk and agent): rediscovers every `addons.update_interval_sec`, launches each addon at its interval in its own task (never two at once of the same one) and emits a snapshot only when something changes.
+- `src/addons/` (addon system v1, see `ADDONS_GUIDE.md` and `docs/dev/addons.md`):
+  - `mod.rs`: manifest types (`CommandSpec`, `EnvSpec`, `ViewKey`, `AddonSpec`), core limits and reserved keys.
+  - `discover.rs`: host activations (`/etc/sentinux/addons.enabled.d/<id>.yaml`) → catalog (`/opt/sentinux/addons/<id>/addon.yaml`), `custom_addons` and legacy `addons.d/`; validation (api, permissions, +x bit, unique ids and keys) with visible rejections.
+  - `exec.rs`: bounded execution: `env_clear` + allowlist, null stdin, stdout/stderr cap, timeout that kills the process group, `kill_on_drop`, semaphore, `run_as`, state directory.
+  - `view.rs`: `kind: view`, "yielding the screen" behind the `TerminalHandoff` trait (crossterm in production, a fake in tests).
+  - `alert_evaluator.rs`: Rules engine that analyzes thresholds and triggers alerts with three severity levels (`Info`, `Warning`, `Critical`).
+  - `remote_node_collector.rs`: HTTP client for the agents, with an optional bearer token per server, response capped at 256 KB, maximum concurrency of 8, exponential backoff with jitter for down nodes (shows "reintento en N s", i.e. retry in N s) and retention of the last metrics as stale.
+  - `feed_collector.rs`: Requests `/api/feed` from the node configured in `assistant.node_id`; on an error it keeps the last valid feed.
 - `src/ui/`:
-  - `theme/`: Sistema de temas (`def.rs`, `registry.rs`, reglas de contraste y los temas incorporados en `builtin.yaml`: `sec9` por defecto, `neotokyo`, `wired`, `bebop`, `valkyrie`, `claro`, `mocha`, `nord`, `cyberpunk`, `monochrome`) y estilos de borde.
-  - `widgets/`: Componentes gráficos primitivos (reloj gigante de 7 segmentos con fuentes ASCII seguras, barras de progreso, iconos Unicode o Nerd Fonts).
-  - `mod.rs`: Despacho de vistas según la pestaña, `Ctx` (tema, iconos, idioma y bordes), barra inferior y overlay de ayuda.
-  - `components/`: Tarjetas reutilizables (`system_card`, `storage_card`, `network_card`, `trends_card`, `addons_card`, `remote_nodes_card`, `weather_card`, `calendar_card`, `alerts_banner`, `critical_banner`, `header`, `footer`, `help_overlay`, `ask_modal`, `history_overlay`, `status_line`, `freshness`).
-  - `config_form.rs`: Formulario del editor de configuración.
+  - `theme/`: Theme system (`def.rs`, `registry.rs`, contrast rules and the built-in themes in `builtin.yaml`: `sec9` by default, `neotokyo`, `wired`, `bebop`, `valkyrie`, `claro`, `mocha`, `nord`, `cyberpunk`, `monochrome`) and border styles.
+  - `widgets/`: Primitive graphical components (giant 7-segment clock with ASCII-safe fonts, progress bars, Unicode or Nerd Fonts icons).
+  - `mod.rs`: View dispatch according to the tab, `Ctx` (theme, icons, language and borders), bottom bar and help overlay.
+  - `components/`: Reusable cards (`system_card`, `storage_card`, `network_card`, `trends_card`, `addons_card`, `remote_nodes_card`, `weather_card`, `calendar_card`, `alerts_banner`, `critical_banner`, `header`, `footer`, `help_overlay`, `ask_modal`, `history_overlay`, `status_line`, `freshness`).
+  - `config_form.rs`: Form of the configuration editor.
   - `views/`:
-    - `dashboard_view.rs`: Vista principal adaptativa: 3 columnas desde 180 columnas de ancho, 2 columnas en pantallas medianas y una sola columna compacta en 80x24.
-    - `nodes_view.rs`: Grilla con el servidor local y todos los remotos lado a lado (también es página del salvapantallas).
-    - `assistant_view.rs`: Vista del asistente: resumen, notificaciones, agenda, tareas (vencidas marcadas) y clima del feed.
-    - `remote_node_view.rs`: Vista detallada centrada en un servidor remoto específico.
-    - `wall_view.rs`: Vista de pared (tecla `w`), pensada para leerse a distancia: un mosaico con una tarjeta por nodo.
-    - `standby_view.rs`: Modo salvapantalla ambiental con páginas rotativas (reloj y clima, nodos, asistente; cada `ui.standby_rotate_seconds`), anti-burnin y alertas.
-    - `config_view.rs`: Editor interactivo de ajustes con guardado directo en `config.yaml`.
-  - `tests.rs`: Tests de layout con `TestBackend` en 80x24, 120x40 y 227x54.
+    - `dashboard_view.rs`: Adaptive main view: 3 columns from 180 columns wide, 2 columns on medium screens and a single compact column at 80x24.
+    - `nodes_view.rs`: Grid with the local server and all the remote ones side by side (it is also a screensaver page).
+    - `assistant_view.rs`: Assistant view: summary, notifications, agenda, tasks (overdue ones marked) and weather from the feed.
+    - `remote_node_view.rs`: Detailed view centered on a specific remote server.
+    - `wall_view.rs`: Wall view (key `w`), meant to be read from a distance: a mosaic with one card per node.
+    - `standby_view.rs`: Ambient screensaver mode with rotating pages (clock and weather, nodes, assistant; every `ui.standby_rotate_seconds`), anti-burn-in and alerts.
+    - `config_view.rs`: Interactive settings editor with direct saving to `config.yaml`.
+  - `tests.rs`: Layout tests with `TestBackend` at 80x24, 120x40 and 227x54.
 
 ---
 
-## 4. Gestión de Concurrencia y Resiliencia
+## 4. Concurrency and Resilience Management
 
-1. **Aislamiento de Fallos en Subprocesos:**
-   - Cada addon corre en su tarea de fondo con su timeout (por defecto 2 s, máximo 30 s); al vencer se mata su grupo de procesos entero. La salida está acotada (16 KiB por defecto) y el entorno es una lista blanca.
-   - Si un addon imprime un JSON mal formado, devuelve un código de error o tiene un manifiesto roto, no afecta al resto: se marca individualmente en la tarjeta (el último dato bueno queda atenuado con "hace N s") y el dashboard sigue funcionando normalmente.
-   - Un addon de vista toma la terminal mientras dura; los colectores siguen en segundo plano y al volver se redibuja todo.
+1. **Failure Isolation in Subprocesses:**
+   - Each addon runs in its own background task with its own timeout (2 s by default, 30 s maximum); when it expires, its entire process group is killed. The output is capped (16 KiB by default) and the environment is an allowlist.
+   - If an addon prints malformed JSON, returns an error code or has a broken manifest, it does not affect the rest: it is flagged individually on the card (the last good data stays dimmed with "hace N s", i.e. N s ago) and the dashboard keeps working normally.
+   - A view addon takes over the terminal for as long as it runs; the collectors keep going in the background and when it returns everything is redrawn.
 
-2. **Aislamiento de Red:**
-   - La recolección de nodos remotos y del clima tiene timeouts cortos (1.5s y 5s respectivamente). Si un servidor remoto se apaga o la conexión a internet cae, se registra como offline o se muestran los últimos datos en caché sin degradar la tasa de refresco de la TUI.
+2. **Network Isolation:**
+   - The collection of remote nodes and weather has short timeouts (1.5s and 5s respectively). If a remote server shuts down or the internet connection drops, it is recorded as offline or the last cached data is shown without degrading the refresh rate of the TUI.
 
-3. **Garantía de Restauración de Terminal:**
-   - La estructura `TerminalCleanup` implementa el trait `Drop`. Tanto en caso de salida normal (`q`/`Esc`), como en retorno de error (`?`) o cierre inesperado, crossterm deshabilita el modo raw y abandona la pantalla alternativa, devolviendo al usuario exactamente a su cursor y prompt de bash.
+3. **Terminal Restoration Guarantee:**
+   - The `TerminalCleanup` structure implements the `Drop` trait. Whether on a normal exit (`q`/`Esc`), on an error return (`?`) or on an unexpected shutdown, crossterm disables raw mode and leaves the alternate screen, returning the user to exactly their cursor and bash prompt.
 
-## Seguridad del agente (resumen)
+## Agent Security (summary)
 
-Ver `docs/dev/agente-protocolo.md#modelo-de-amenazas-del-agente`: HTTP plano solo para LAN/WireGuard (riesgo aceptado), tokens separados de lectura y escritura, comparación en tiempo constante, límites por IP (conexiones, POST, fallos de auth en GET y POST) y `/api/action` limitado a ack/done sin ejecución.
+See `docs/dev/agente-protocolo.md#modelo-de-amenazas-del-agente`: plain HTTP only for LAN/WireGuard (accepted risk), separate read and write tokens, constant-time comparison, per-IP limits (connections, POST, auth failures on GET and POST) and `/api/action` limited to ack/done without execution.

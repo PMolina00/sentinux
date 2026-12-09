@@ -1,67 +1,67 @@
-# Agente y protocolo
+# Agent and protocol
 
-[English](agente-protocolo.en.md) | **Español**
+**English** | [Español](agente-protocolo.es.md)
 
-Nota de desarrollo dirigida a quien mantenga el agente HTTP (`sentinux --agent`) y el cliente de nodos remotos. Resume los cambios ya hechos en el protocolo del agente (puntos A1 a A10), sus decisiones, una propuesta de hardening de systemd que luego se aplicó con ajustes, los pendientes del proyecto y el modelo de amenazas. Los ejemplos usan una flota de hosts de ejemplo (`nodo1` a `nodo4`); `nodo2` y `nodo3` ejecutan agente.
+Development note for anyone who maintains the HTTP agent (`sentinux --agent`) and the remote-node client. It summarizes the changes already made to the agent protocol (items A1 to A10), their decisions, a systemd hardening proposal that was later applied with adjustments, the project's pending items and the threat model. The examples use a fleet of example hosts (`nodo1` to `nodo4`); `nodo2` and `nodo3` run an agent.
 
-Área: `src/agent.rs`, `src/models/remote_node.rs`, `src/collectors/remote_node_collector.rs`,
-parte HTTP de `feed_collector.rs`, sección agent de `config.rs`.
+Area: `src/agent.rs`, `src/models/remote_node.rs`, `src/collectors/remote_node_collector.rs`,
+the HTTP part of `feed_collector.rs`, the agent section of `config.rs`.
 
-## Qué se hizo
+## What was done
 
-| Punto | Cambio |
+| Item | Change |
 |---|---|
-| A1 | `AgentStatusPayload` con `protocol` (=1) y `agent_version`; `GET /api/version`; cabecera `X-Sentinux-Protocol` en toda respuesta; aviso de desajuste en el nodo (`version_warning`) |
-| A2 | Agente no arranca con bind no loopback sin `api_token` (`agent.allow_insecure_no_token`); puerto por defecto 9095 |
-| A3 | accept + `try_acquire` + 503 inmediato; cabeceras 2 s; 8 conex./IP; 20 POST/min/IP |
-| A4 | Tope 256 KB por trozos en `/api/status` y `/api/feed` del kiosk |
-| A6 | Single-flight del refresco de métricas; `collect()` en `spawn_blocking` |
-| A8 | `buffer_unordered(8)`, backoff exponencial con jitter, `no_proxy`, métricas obsoletas, `connect_timeout` en feed |
-| A9 | Log a stderr de 401/403/429/503 con IP, máx. 10 líneas por 10 s (+ aviso de omitidas) |
-| A10 | ARCHITECTURE.md (sección agente) |
+| A1 | `AgentStatusPayload` with `protocol` (=1) and `agent_version`; `GET /api/version`; `X-Sentinux-Protocol` header on every response; mismatch warning on the node (`version_warning`) |
+| A2 | Agent does not start with a non-loopback bind without `api_token` (`agent.allow_insecure_no_token`); default port 9095 |
+| A3 | accept + `try_acquire` + immediate 503; 2 s headers; 8 conn./IP; 20 POST/min/IP |
+| A4 | 256 KB cap, read in chunks, on the kiosk's `/api/status` and `/api/feed` |
+| A6 | Single-flight metrics refresh; `collect()` in `spawn_blocking` |
+| A8 | `buffer_unordered(8)`, exponential backoff with jitter, `no_proxy`, stale metrics, `connect_timeout` in feed |
+| A9 | stderr log of 401/403/429/503 with IP, max. 10 lines per 10 s (+ notice of omitted ones) |
+| A10 | ARCHITECTURE.md (agent section) |
 
-## Decisiones
+## Decisions
 
-- **Un solo punto de versión**: `models/remote_node.rs::agent_version()` (devuelve `crate::version::version_string()`).
-  Hoy devuelve `<versión>+<sha12>` (vía `build.rs` y `src/version.rs`).
-- **Aviso de versión**: protocolo distinto (incluido 0 = agente anterior al versionado) o `agent_version`
-  distinta. Un agente viejo siempre avisa "agente sin versión de protocolo" hasta actualizarlo; es esperado.
-  Se muestra en `remote_nodes_card` (línea 1, color `caution`) y `nodes_view` (fila 0 si cabe).
-  Lo compone `RemoteNodeMetrics::note()` (aviso + "reintento en N s").
-- **Obsoletas**: un nodo caído mantiene `system`/`disks` pero con `is_online=false`; las vistas ya
-  filtran por `is_online`, así que visualmente no cambia nada salvo que el dato sigue en el modelo
-  (`is_stale()`). Mostrarlas atenuadas en las vistas queda pendiente (no se tocaron).
-- **Backoff**: 2 fallos seguidos reintentan en cada tick; desde el 3.º espera `2^(n-2)·update_interval_sec`
-  hasta 120 s, ±20 % de jitter. Un éxito reinicia. La cuenta atrás se refresca en cada tick.
-- **Límite de POST por IP** se aplica antes de la autenticación, para frenar adivinar `write_token`.
-  Las GET con token malo solo se registran (401), no se limitan.
-- **Serde**: `#[serde(default)]` a nivel de contenedor en `SystemMetrics`, `CpuCoreInfo`,
-  `ProcessInfo`, `DockerContainerInfo`, `DiskMetrics` (tocados en `models/system.rs` y `storage.rs`;
-  `DiskMetrics` ganó `Default`).
-- Tests de contrato: `src/models/fixtures/status_f421217.json` (respuesta congelada de una versión anterior del agente,
-  reconstruida a mano a partir de los structs de esa versión, que eran idénticos) y un struct
-  `LegacyPayload` que replica el modelo viejo.
+- **A single version point**: `models/remote_node.rs::agent_version()` (returns `crate::version::version_string()`).
+  Today it returns `<version>+<sha12>` (via `build.rs` and `src/version.rs`).
+- **Version warning**: different protocol (including 0 = agent older than versioning) or different `agent_version`.
+  An old agent always warns "agente sin versión de protocolo" ("agent without protocol version") until it is updated; this is expected.
+  It is shown in `remote_nodes_card` (line 1, color `caution`) and `nodes_view` (row 0 if it fits).
+  It is composed by `RemoteNodeMetrics::note()` (warning + "reintento en N s", i.e. "retry in N s").
+- **Stale**: a node that is down keeps `system`/`disks` but with `is_online=false`; the views already
+  filter by `is_online`, so visually nothing changes except that the data stays in the model
+  (`is_stale()`). Showing them dimmed in the views is pending (they were not touched).
+- **Backoff**: 2 consecutive failures retry on every tick; from the 3rd on it waits `2^(n-2)·update_interval_sec`
+  up to 120 s, ±20 % jitter. A success resets it. The countdown is refreshed on every tick.
+- **POST limit per IP** is applied before authentication, to hinder guessing `write_token`.
+  GETs with a bad token are only logged (401), not limited.
+- **Serde**: container-level `#[serde(default)]` on `SystemMetrics`, `CpuCoreInfo`,
+  `ProcessInfo`, `DockerContainerInfo`, `DiskMetrics` (touched in `models/system.rs` and `storage.rs`;
+  `DiskMetrics` gained `Default`).
+- Contract tests: `src/models/fixtures/status_f421217.json` (frozen response from an earlier agent version,
+  reconstructed by hand from the structs of that version, which were identical) and a
+  `LegacyPayload` struct that replicates the old model.
 
-## Cómo probar
+## How to test
 
-- `cargo test --release`. Smoke manual:
+- `cargo test --release`. Manual smoke test:
   `printf 'agent:\n  port: 19095\n  bind_address: "127.0.0.1"\n' > t.yaml; sentinux --agent --config t.yaml`
-  y `curl -si localhost:19095/api/version`. Con `bind_address` por defecto y sin token debe negarse a arrancar.
-- Los tests corren en Windows y en Linux; el smoke manual requiere un entorno donde se pueda abrir el puerto.
+  and `curl -si localhost:19095/api/version`. With the default `bind_address` and no token it must refuse to start.
+- The tests run on Windows and Linux; the manual smoke test requires an environment where the port can be opened.
 
-## Requisito de despliegue (incompatible)
+## Deployment requirement (incompatible)
 
-nodo3 y nodo2 (y cualquier otro nodo con agente) deben tener `agent.api_token` ANTES de actualizar el binario, y el mismo valor en
-`remote_nodes.servers[].token` del kiosk. Si no, el servicio sale con error y systemd lo reinicia en bucle.
+nodo3 and nodo2 (and any other node with an agent) must have `agent.api_token` BEFORE updating the binary, and the same value in
+the kiosk's `remote_nodes.servers[].token`. Otherwise the service exits with an error and systemd restarts it in a loop.
 
-## A7: propuesta de hardening systemd
+## A7: systemd hardening proposal
 
-Esta fue la propuesta original. Una versión ajustada ya está aplicada en `deploy/units/sentinux-agent.service.d/hardening.conf` (por ejemplo, con otro conjunto de capacidades); lo que sigue se conserva como razonamiento de partida.
+This was the original proposal. An adjusted version is already applied in `deploy/units/sentinux-agent.service.d/hardening.conf` (for example, with a different set of capabilities); what follows is kept as the starting reasoning.
 
-Qué necesita el agente de verdad: leer `/proc` y `/sys` (sysinfo, temperaturas), el socket Docker
-(`/var/run/docker.sock`) para listar contenedores, sockets TCP entrantes (IPv4/IPv6) y salientes a
-127.0.0.1 (gateway `agent.ask`), `statvfs` de los puntos de montaje, y escribir en `/var/lib/sentinux`
-(actions_file). No necesita capacidades, ni raw sockets, ni módulos.
+What the agent really needs: to read `/proc` and `/sys` (sysinfo, temperatures), the Docker socket
+(`/var/run/docker.sock`) to list containers, incoming TCP sockets (IPv4/IPv6) and outgoing ones to
+127.0.0.1 (`agent.ask` gateway), `statvfs` of the mount points, and to write to `/var/lib/sentinux`
+(actions_file). It does not need capabilities, raw sockets or modules.
 
 ```ini
 # Añadir a [Service] de sentinux-agent.service
@@ -89,40 +89,40 @@ UMask=0077
 # SupplementaryGroups=docker
 ```
 
-Notas y riesgos (pendiente de verificar en servidores reales):
-- `CapabilityBoundingSet=` vacío con `User=root` quita CAP_DAC_OVERRIDE: root ya no leería archivos de
-  otros usuarios con permisos cerrados. Para `/proc/<pid>` de otros procesos hace falta
-  `CAP_SYS_PTRACE` (nombres/cmdline de procesos ajenos) o `hidepid` sin restringir. Probar con
-  `CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE` si faltan procesos en `top_processes`.
-- Mejor aún: `User=sentinux` + `SupplementaryGroups=docker` (acceso al socket) y sin capacidades; el
-  grupo docker equivale a root sobre el host, así que no mejora tanto como parece: valorar un proxy de
-  solo lectura del socket Docker.
-- `MemoryDenyWriteExecute` es seguro con Rust/musl; quitarlo si algún addon futuro usa JIT.
-- `PrivateDevices=yes` oculta `/dev` real: si se leen temperaturas por `/sys` no afecta; si se usa
-  `/dev/sd*` para SMART, quitarlo.
-- Validar con `systemd-analyze security sentinux-agent` antes y después y probar `/api/status`.
-- `ProtectSystem=strict` y `ReadWritePaths` ya existentes se mantienen.
+Notes and risks (still to be verified on real servers):
+- An empty `CapabilityBoundingSet=` with `User=root` removes CAP_DAC_OVERRIDE: root would no longer read files of
+  other users with closed permissions. For `/proc/<pid>` of other processes, `CAP_SYS_PTRACE` is needed
+  (names/cmdline of foreign processes) or `hidepid` without restriction. Try
+  `CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE` if processes are missing from `top_processes`.
+- Even better: `User=sentinux` + `SupplementaryGroups=docker` (socket access) and no capabilities; the
+  docker group is equivalent to root on the host, so it does not improve things as much as it seems: consider a
+  read-only proxy for the Docker socket.
+- `MemoryDenyWriteExecute` is safe with Rust/musl; remove it if some future addon uses JIT.
+- `PrivateDevices=yes` hides the real `/dev`: if temperatures are read through `/sys` it has no effect; if `/dev/sd*`
+  is used for SMART, remove it.
+- Validate with `systemd-analyze security sentinux-agent` before and after, and test `/api/status`.
+- The existing `ProtectSystem=strict` and `ReadWritePaths` are kept.
 
-## Pendiente / ideas (pendientes del proyecto)
+## Pending / ideas (project pending items)
 
-- Mostrar métricas obsoletas atenuadas en las vistas (hoy se conservan en el modelo, no se pintan).
-- Textos nuevos ("reintento en N s", avisos de versión) están en español fijo, sin pasar por `i18n.rs`.
-- `X-Sentinux-Protocol` no se lee aún en el kiosk (se usa el campo del JSON); podría servir para
-  detectar desajuste incluso con respuestas no JSON.
-- Rate-limit de GET con token inválido por IP (hoy solo log).
-- La caché de status sigue compartida por todos los clientes con TTL 1,5 s; el cuerpo no se comprime.
-- `DiskCollector::collect` es `async` pero hace E/S bloqueante de `statvfs`; con un NFS caído podría
-  frenar un worker (no verificado).
-- Verificar que `to_canonical()` agrupa bien IPv4 mapeadas cuando el bind es `::`.
-- Aviso de versión puede ser ruidoso en el despliegue escalonado (versiones distintas); considerar
-  limitarlo a protocolo.
-- En `main.rs` el kiosk no usa `/api/version`; podría sondearlo al arrancar para un diagnóstico más claro.
+- Show stale metrics dimmed in the views (today they are kept in the model, not drawn).
+- New texts ("reintento en N s", version warnings) are in fixed Spanish, not going through `i18n.rs`.
+- `X-Sentinux-Protocol` is not yet read by the kiosk (the JSON field is used); it could be used to
+  detect a mismatch even with non-JSON responses.
+- Rate-limit GETs with an invalid token per IP (today only logged).
+- The status cache is still shared by all clients with a 1.5 s TTL; the body is not compressed.
+- `DiskCollector::collect` is `async` but does blocking `statvfs` I/O; with a downed NFS it could
+  stall a worker (not verified).
+- Verify that `to_canonical()` groups mapped IPv4 addresses correctly when the bind is `::`.
+- The version warning can be noisy during a staggered deployment (different versions); consider
+  limiting it to the protocol.
+- In `main.rs` the kiosk does not use `/api/version`; it could probe it at startup for clearer diagnostics.
 
-## Modelo de amenazas del agente
+## Agent threat model
 
-- **Transporte**: HTTP plano. Riesgo aceptado (S4): el agente debe escuchar solo en LAN de confianza o dentro de WireGuard; no exponer a Internet. Un bind no loopback sin token se rechaza al arrancar.
-- **Tokens**: `agent.api_token` (lectura: GET `/api/status`, `/metrics`, `/api/version`, `/api/feed`) y `agent.write_token` (escritura: POST). Son independientes: el de lectura no autoriza POST y viceversa. Sin `write_token` todo POST da 403. `/health` y `/ping` son abiertos y no cuentan para ningún límite.
-- **Comparación de token**: tiempo constante sobre max(len) con relleno de ceros; cabeceras `Authorization` duplicadas se rechazan.
-- **Límites**: conexiones totales y por IP, cabeceras (tiempo y tamaño), cuerpo según `Content-Length` validado antes de leer (sin `Transfer-Encoding`, sin valores negativos/no numéricos/duplicados), plazo total por conexión, POST por IP/min, y fallos de auth (401/403) por IP: 20 en 60 s dan 429 durante 5 min a esa IP, también en GET (tabla acotada a 4096 IPs, purga por tiempo).
-- **Rutas POST**: `/api/action` solo valida y registra (ack/done) una línea en el fichero de acciones; NO ejecuta comandos. `/api/ask` reenvía al gateway local configurado (solo loopback), un request a la vez.
-- **Contrato**: el kiosk tolera agentes viejos (sin `protocol`/`agent_version`/`addons`) y nuevos (campos extra) y muestra `version_warning`; hay tests de contrato con fixture real antiguo y payload actual serializado.
+- **Transport**: plain HTTP. Accepted risk (S4): the agent must listen only on a trusted LAN or inside WireGuard; do not expose it to the Internet. A non-loopback bind without a token is rejected at startup.
+- **Tokens**: `agent.api_token` (read: GET `/api/status`, `/metrics`, `/api/version`, `/api/feed`) and `agent.write_token` (write: POST). They are independent: the read token does not authorize POST and vice versa. Without `write_token`, every POST gets 403. `/health` and `/ping` are open and do not count toward any limit.
+- **Token comparison**: constant time over max(len) with zero padding; duplicate `Authorization` headers are rejected.
+- **Limits**: total and per-IP connections, headers (time and size), body according to `Content-Length` validated before reading (no `Transfer-Encoding`, no negative/non-numeric/duplicate values), total deadline per connection, POST per IP/min, and auth failures (401/403) per IP: 20 in 60 s give 429 for 5 min to that IP, also on GET (table bounded to 4096 IPs, purged by time).
+- **POST routes**: `/api/action` only validates and records (ack/done) one line in the actions file; it does NOT run commands. `/api/ask` forwards to the configured local gateway (loopback only), one request at a time.
+- **Contract**: the kiosk tolerates old agents (without `protocol`/`agent_version`/`addons`) and new ones (extra fields) and shows `version_warning`; there are contract tests with a real old fixture and the current serialized payload.

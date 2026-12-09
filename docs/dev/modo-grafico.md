@@ -1,79 +1,79 @@
-# Estudio: modo de vista gráfico (no TUI) en Rust
+# Study: graphical (non-TUI) view mode in Rust
 
-[English](modo-grafico.en.md) | **Español**
+**English** | [Español](modo-grafico.es.md)
 
-Este documento es un estudio de una posible evolución de Sentinux: un modo gráfico que dibuje la interfaz píxel a píxel, sin dejar de tener el TUI actual. **No está implementado**; no existe código ni una rama que lo haga. Reúne el análisis de opciones, las restricciones de hardware y un plan por fases para decidir si vale la pena avanzar, y qué se debería verificar antes de empezar.
+This document is a study of a possible evolution of Sentinux: a graphical mode that draws the interface pixel by pixel, while keeping the current TUI. **It is not implemented**; there is no code or branch that does it. It gathers the analysis of options, the hardware constraints and a phased plan to decide whether it is worth moving forward, and what should be verified before starting.
 
-> **Confianza.** Las cifras de CPU y RAM de las opciones, y el estado de las bibliotecas mencionadas, son **estimaciones** hechas sin compilar ni medir cada alternativa. Hay que confirmarlas con el prototipo de la Fase 0.
+> **Confidence.** The CPU and RAM figures for the options, and the state of the libraries mentioned, are **estimates** made without building or measuring each alternative. They must be confirmed with the Phase 0 prototype.
 
-## Pregunta
+## Question
 
-¿Se puede tener un modo gráfico que se renderice completo y con buen rendimiento en hardware débil, manteniendo el TUI como modo por defecto? Casos de uso: números grandes legibles desde lejos (una vista "pared" con varios nodos), gráficos suavizados y un salvapantallas con reloj gigante, en la pantalla física de un servidor.
+Can there be a graphical mode that renders fully and performs well on weak hardware, keeping the TUI as the default mode? Use cases: large numbers readable from a distance (a "wall" view with several nodes), smoothed charts and a screensaver with a giant clock, on a server's physical screen.
 
-## Hardware de referencia
+## Reference hardware
 
-El estudio parte de dos clases de equipos viejos, típicas de un kiosk casero:
+The study starts from two classes of old machines, typical of a home kiosk:
 
-| | Equipo tipo A | Equipo tipo B |
+| | Machine type A | Machine type B |
 |---|---|---|
-| CPU | x86 de bajo consumo, 2 núcleos | Atom antiguo, 2 núcleos con HT |
-| RAM | unos 3 GB | unos 3 GB |
-| GPU / driver | GPU integrada antigua, driver `radeon` | GPU integrada antigua, driver `i915` |
-| Modos | 1366x768, 1280x720 | 1366x768, 1024x768 |
-| Mesa / GL | **Sin Mesa DRI instalado**: no hay GL | Mesa reciente; la generación de GPU limita a GL 2.1 como máximo (estimado); sin GLES3 ni Vulkan |
-| DRM atomic | Probablemente parcial (a confirmar con `modetest`) | **No** (los reproductores con salida DRM o GPU fallan) |
-| Sentinux hoy | TUI ~10-12 MB de RSS + agente ~6-7 MB | ídem |
+| CPU | low-power x86, 2 cores | Old Atom, 2 cores with HT |
+| RAM | about 3 GB | about 3 GB |
+| GPU / driver | old integrated GPU, `radeon` driver | old integrated GPU, `i915` driver |
+| Modes | 1366x768, 1280x720 | 1366x768, 1024x768 |
+| Mesa / GL | **No Mesa DRI installed**: no GL | Recent Mesa; the GPU generation limits it to GL 2.1 at most (estimated); no GLES3 or Vulkan |
+| DRM atomic | Probably partial (to confirm with `modetest`) | **No** (players with DRM or GPU output fail) |
+| Sentinux today | TUI ~10-12 MB RSS + agent ~6-7 MB | same |
 
-**Conclusión:** el mínimo común realista es **renderizar con la CPU a un buffer de píxeles**. La GPU no cuenta.
+**Conclusion:** the realistic common minimum is **to render on the CPU into a pixel buffer**. The GPU does not count.
 
-## Opciones evaluadas
+## Options evaluated
 
-| Opción | Viable en A / B | CPU a 1 Hz (estimado, equipo B) | RSS (estimado) | Compilación cruzada musl | Dependencias | Veredicto |
+| Option | Viable on A / B | CPU at 1 Hz (estimated, machine B) | RSS (estimated) | musl cross-compilation | Dependencies | Verdict |
 |---|---|---|---|---|---|---|
-| **A. tiny-skia + dumb buffers DRM legacy** (`drm`, `tiny-skia`, `fontdue`) | Sí / Sí | 2-6 % | 25-45 MB | Excelente (Rust puro) | solo `/dev/dri` y una fuente empotrada | **Recomendada** |
-| B. SDL2 con KMSDRM (rust-sdl2) | Falta SDL2 en A / funciona en B | 3-8 % | 40-70 MB | Mala (libSDL2 dinámica) | libsdl2, libdrm, libgbm | Plan B para un prototipo rápido |
-| C. Slint con linuxkms y render por software | A verificar (¿exige atomic?) | 3-8 % | 40-60 MB | Difícil | libinput, xkbcommon, libseat | Alternativa si se quiere una UI declarativa |
-| D. iced (tiny-skia) | Sin backend KMS maduro | — | — | — | — | Descartada |
-| E. egui | Necesita GL o wgpu | — | — | — | — | Descartada |
-| F. wgpu, femtovg, Bevy, Makepad, libcosmic | Requieren GL 3+, Vulkan o Wayland | — | — | — | — | Descartadas |
-| G. Web (HTML servido por el agente) con navegador en modo kiosk | Pesado en el Atom (150-600 MB) | 15-35 % | 150-600 MB | trivial | navegador y compositor | Útil solo como **vista remota** (móvil o PC), no para el panel |
-| H. embedded-graphics, linuxfb, raqote | Sí, pero inferiores a A | — | — | — | — | Descartadas |
+| **A. tiny-skia + legacy DRM dumb buffers** (`drm`, `tiny-skia`, `fontdue`) | Yes / Yes | 2-6 % | 25-45 MB | Excellent (pure Rust) | only `/dev/dri` and an embedded font | **Recommended** |
+| B. SDL2 with KMSDRM (rust-sdl2) | SDL2 missing on A / works on B | 3-8 % | 40-70 MB | Poor (dynamic libSDL2) | libsdl2, libdrm, libgbm | Plan B for a quick prototype |
+| C. Slint with linuxkms and software rendering | To verify (does it require atomic?) | 3-8 % | 40-60 MB | Hard | libinput, xkbcommon, libseat | Alternative if a declarative UI is wanted |
+| D. iced (tiny-skia) | No mature KMS backend | — | — | — | — | Discarded |
+| E. egui | Needs GL or wgpu | — | — | — | — | Discarded |
+| F. wgpu, femtovg, Bevy, Makepad, libcosmic | Require GL 3+, Vulkan or Wayland | — | — | — | — | Discarded |
+| G. Web (HTML served by the agent) with a browser in kiosk mode | Heavy on the Atom (150-600 MB) | 15-35 % | 150-600 MB | trivial | browser and compositor | Useful only as a **remote view** (phone or PC), not for the panel |
+| H. embedded-graphics, linuxfb, raqote | Yes, but inferior to A | — | — | — | — | Discarded |
 
-## Recomendación
+## Recommendation
 
-**Opción A**: un frontend propio sobre `tiny-skia`, dibujando en dumb buffers DRM con modesetting legacy, detrás de una feature (`--features gui`) y con la fuente empotrada.
+**Option A**: a dedicated frontend on `tiny-skia`, drawing into DRM dumb buffers with legacy modesetting, behind a feature (`--features gui`) and with the font embedded.
 
-- Funciona en los dos tipos de equipo **sin GL, sin atomic y sin bibliotecas dinámicas**; es el mismo camino que ya usan las consolas de texto del kernel.
-- Se compila de forma cruzada con musl igual que hoy y da control total del diseño (números grandes, gráficos suavizados, antialiasing).
-- A 1 Hz, el doble buffer con `SetCrtc` o con page-flip legacy cuesta muy poco.
+- It works on both machine types **without GL, without atomic and without dynamic libraries**; it is the same path the kernel's text consoles already use.
+- It cross-compiles with musl just like today and gives full control of the design (large numbers, smoothed charts, antialiasing).
+- At 1 Hz, double buffering with `SetCrtc` or with legacy page-flip costs very little.
 
-## Arquitectura propuesta
+## Proposed architecture
 
-- Un trait `Frontend` con `TuiFrontend` (el actual) y `GuiFrontend`. Se elegiría con `ui.frontend: tui|gui` o con `--mode gui`. El TUI seguiría siendo el modo por defecto.
-- **Se reutilizan tal cual**: colectores, `models/*`, el estado `App`, las alertas, el feed del asistente, el clima, i18n, los temas (mapeados a RGB) y el teclado (evdev, o TTY en modo raw).
-- **Único refactor serio**: una capa *view-model* de funciones puras (`dashboard_vm(&App) -> DashboardVm`) que consuman los dos frontends. Conviene empezar por una sola vista.
-- Render: una `Scene` de primitivas (rectángulo, texto, polilínea, área) sobre un `Pixmap` de tiny-skia, copiada al dumb buffer, repintando solo las regiones que cambiaron.
-- Convivencia con la consola de texto y con los addons de vista (por ejemplo la galería, que reproduce con mpv): el modo gráfico tomaría el DRM master de la TTY en lugar del emulador de terminal. Para lanzar un reproductor lo liberaría (`drmDropMaster`), usaría `openvt` y, al volver, lo retomaría y repintaría todo.
-- Primeras vistas: la **vista pared** (varios nodos con números grandes y sparklines suaves), y el salvapantallas con reloj gigante y el feed del asistente en letra grande.
+- A `Frontend` trait with `TuiFrontend` (the current one) and `GuiFrontend`. It would be chosen with `ui.frontend: tui|gui` or with `--mode gui`. The TUI would remain the default mode.
+- **Reused as is**: collectors, `models/*`, the `App` state, alerts, the assistant feed, weather, i18n, themes (mapped to RGB) and the keyboard (evdev, or TTY in raw mode).
+- **The only serious refactor**: a *view-model* layer of pure functions (`dashboard_vm(&App) -> DashboardVm`) consumed by both frontends. It is best to start with a single view.
+- Rendering: a `Scene` of primitives (rectangle, text, polyline, area) on a tiny-skia `Pixmap`, copied to the dumb buffer, repainting only the regions that changed.
+- Coexistence with the text console and with view addons (for example the gallery, which plays with mpv): the graphical mode would take the TTY's DRM master in place of the terminal emulator. To launch a player it would release it (`drmDropMaster`), use `openvt` and, on return, take it back and repaint everything.
+- First views: the **wall view** (several nodes with large numbers and smooth sparklines), and the screensaver with a giant clock and the assistant feed in large type.
 
-## Plan por fases (estimado)
+## Phased plan (estimated)
 
-| Fase | Contenido | Esfuerzo | Criterio de éxito |
+| Phase | Content | Effort | Success criterion |
 |---|---|---|---|
-| 0 · Prototipo | Binario aparte: dumb buffer legacy que pinta un reloj y un gráfico y vuelve limpio a la TTY. Prueba paralela con SDL2 o Slint si hay dudas | 2-4 días | Imagen estable a 1366x768 en los dos tipos de equipo; menos de 3 % de CPU a 1 Hz; arranque en menos de 2 s |
-| 1 · MVP | Trait `Frontend` y view-model, vista pared, temas, alertas, salvapantallas, teclado, retorno desde el reproductor | 2-3 semanas | Menos de 5 % de CPU en el equipo B; menos de 60 MB de RSS; binario menos de 3 MB más grande; sin tearing; 7 días sin fallos |
-| 2 · Paridad | Procesos, Docker, nodos, configuración, feed, galería | 4-6 semanas | Todas las vistas; snapshots PNG en los tests; CI con compilación cruzada x86_64 y aarch64 musl |
+| 0 · Prototype | Separate binary: a legacy dumb buffer that paints a clock and a chart and returns cleanly to the TTY. Parallel test with SDL2 or Slint if in doubt | 2-4 days | Stable image at 1366x768 on both machine types; less than 3 % CPU at 1 Hz; startup in under 2 s |
+| 1 · MVP | `Frontend` trait and view-model, wall view, themes, alerts, screensaver, keyboard, return from the player | 2-3 weeks | Less than 5 % CPU on machine B; less than 60 MB RSS; binary less than 3 MB larger; no tearing; 7 days without failures |
+| 2 · Parity | Processes, Docker, nodes, configuration, feed, gallery | 4-6 weeks | All views; PNG snapshots in tests; CI with x86_64 and aarch64 musl cross-compilation |
 
-## Riesgos y preguntas abiertas
+## Risks and open questions
 
-- **Riesgo principal**: DRM master y cambio de VT (cambio de terminal virtual, DPMS, retorno desde el reproductor en GPUs antiguas). Se mitiga con la Fase 0.
-- Render por CPU en un Atom: hay que precachear glifos y repintar solo regiones.
-- Texto: `fontdue` no hace *shaping*. Si hacen falta alfabetos no latinos, habría que pasar a `cosmic-text`, que consume más RAM.
-- Mantener dos frontends: view-model compartido y tests de snapshot.
-- Preguntas para decidir:
-  - ¿Cuál es la resolución objetivo a largo plazo? ¿Siempre 1366x768?
-  - ¿Hace falta ratón o pantalla táctil?
-  - ¿Vale la pena una UI declarativa (Slint) a cambio de más dependencias? (Hoy la regla del proyecto es no sumar dependencias sin una decisión explícita; ver [docs/decisiones.md](../decisiones.md).)
-  - ¿Interesa además una vista web para el móvil (opción G)?
-- Para verificar antes de empezar: las versiones actuales de tiny-skia, drm-rs y Slint con linuxkms (¿exige atomic?), `modetest` en el equipo tipo A y `eglinfo` en el tipo B.
-- Si se eligiera una opción con GL (no es el caso de la recomendada), habría que instalar Mesa DRI en los equipos que hoy no lo tienen.
+- **Main risk**: DRM master and VT switching (virtual terminal switch, DPMS, return from the player on old GPUs). Mitigated by Phase 0.
+- CPU rendering on an Atom: glyphs must be precached and only regions repainted.
+- Text: `fontdue` does no *shaping*. If non-Latin scripts are needed, it would be necessary to move to `cosmic-text`, which uses more RAM.
+- Maintaining two frontends: shared view-model and snapshot tests.
+- Questions to decide:
+  - What is the long-term target resolution? Always 1366x768?
+  - Is a mouse or touchscreen needed?
+  - Is a declarative UI (Slint) worth the extra dependencies? (Today the project rule is not to add dependencies without an explicit decision; see [docs/decisiones.md](../decisiones.md).)
+  - Is a web view for the phone also of interest (option G)?
+- To verify before starting: the current versions of tiny-skia, drm-rs and Slint with linuxkms (does it require atomic?), `modetest` on machine type A and `eglinfo` on type B.
+- If an option with GL were chosen (not the case for the recommended one), Mesa DRI would have to be installed on the machines that do not have it today.

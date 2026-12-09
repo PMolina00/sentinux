@@ -101,11 +101,11 @@ El mantenedor planifica el trabajo como historias de usuario pequeñas: criterio
 
 No necesitas escribir una historia para contribuir. Ayuda que tu issue o pull request indique las mismas tres cosas: qué debe poder observarse cuando esté terminado, qué dejaste fuera deliberadamente y qué áreas del código toca.
 
-Parte del historial anterior al primer release público no siguió este proceso; [docs/decisiones.md](docs/decisiones.md) registra ese período.
+Parte del historial anterior al primer release público no siguió este proceso; [docs/decisiones.es.md](docs/decisiones.es.md) registra ese período.
 
 ## Escribir addons
 
-Los addons pueden escribirse en cualquier lenguaje. Lee [ADDONS_GUIDE.md](ADDONS_GUIDE.md) y luego:
+Los addons pueden escribirse en cualquier lenguaje. Lee [ADDONS_GUIDE.es.md](ADDONS_GUIDE.es.md) y luego:
 
 1. Crea `addons/<id>/` con un manifiesto `addon.yaml` y el programa.
 2. Imprime JSON válido dentro del tiempo límite y termina con estado 0 incluso cuando lo que monitoreas esté caído (repórtalo en `status` en su lugar).

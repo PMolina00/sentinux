@@ -1,143 +1,143 @@
-# Guía de addons de Sentinux (contrato v1)
+# Sentinux Addons Guide (contract v1)
 
-[English](ADDONS_GUIDE.en.md) | **Español**
+**English** | [Español](ADDONS_GUIDE.es.md)
 
-Esta guía está dirigida a quien quiera escribir, activar o desplegar addons. Describe el contrato v1 tal como lo implementa la versión 0.3.0. Los ejemplos usan una flota de cuatro hosts de ejemplo: `nodo1` (kiosk principal), `nodo2` (segundo kiosk, con la galería), `nodo3` (servidor de almacenamiento, solo agente) y `nodo4` (servidor remoto en la nube, solo agente).
+This guide is aimed at anyone who wants to write, activate or deploy addons. It describes contract v1 as implemented by version 0.3.0. The examples use a fleet of four example hosts: `nodo1` (main kiosk), `nodo2` (second kiosk, with the gallery), `nodo3` (storage server, agent only) and `nodo4` (remote cloud server, agent only).
 
-Un addon es un **programa externo** (bash, python, go, un binario...) que Sentinux ejecuta.
-Hay dos clases:
+An addon is an **external program** (bash, python, go, a binary...) that Sentinux runs.
+There are two kinds:
 
-- **`kind: data`**: imprime un JSON con métricas y alertas; se muestra en la tarjeta
-  *ADDONS Y SERVICIOS* del kiosk (y, si corre en un nodo con agente, en la vista de ese nodo).
-- **`kind: view`**: una tecla del dashboard le **cede la pantalla** (la TTY entera) hasta que
-  termina; luego el kiosk vuelve y redibuja.
+- **`kind: data`**: prints a JSON with metrics and alerts; it is shown in the
+  *ADDONS Y SERVICIOS* (addons and services) card of the kiosk (and, if it runs on a node with an agent, in that node's view).
+- **`kind: view`**: a dashboard key **yields the screen** (the entire TTY) to it until it
+  finishes; then the kiosk comes back and redraws.
 
-`kind: action` existe en el modelo pero **todavía no está soportado**: se rechaza con aviso.
+`kind: action` exists in the model but is **not supported yet**: it is rejected with a warning.
 
-> **Sin addons, Sentinux se comporta exactamente igual que antes.** Si no hay carpetas,
-> activaciones ni `custom_addons`, la tarjeta no aparece.
+> **Without addons, Sentinux behaves exactly as before.** If there are no directories,
+> activations or `custom_addons`, the card does not appear.
 
-> **Detalles del contrato que conviene tener presentes al escribir addons:**
-> 1. `env:` del manifiesto acepta **dos formas**: lista de nombres que se heredan del entorno
->    del kiosk (`env: [ADGUARD_ENV]`) **o** mapa `nombre: valor` (`env: {ADGUARD_ENV: /etc/sentinux/adguard.env}`).
->    El mapa sirve sobre todo en la activación del host.
-> 2. Nuevo campo opcional **`max_session_sec`** para vistas (cierra la vista al vencer).
-> 3. Una vista **no** recibe `SENTINUX_STATE_DIR` como `HOME` (conserva el HOME real) y
->    **sí** recibe `TERM`, `COLORTERM`, `USER`, `LOGNAME`. Los addons de datos reciben
->    `HOME=$SENTINUX_STATE_DIR` (ver Seguridad).
-> 4. Cada addon (datos **y** vista) corre en su **propio grupo de procesos**; una vista además
->    pasa a ser el grupo en primer plano de la TTY (y el kiosk la recupera al volver). Al vencer
->    `max_session_sec` se mata el grupo entero (SIGTERM, 2 s de margen, SIGKILL).
-> 5. Teclas: un solo carácter ASCII visible o `F2`..`F12`. La lista de teclas reservadas está
->    en [Vistas](#vistas-kind-view).
-> 6. La activación puede llevar `enabled: false` (equivale a no existir).
+> **Contract details worth keeping in mind when writing addons:**
+> 1. The manifest `env:` accepts **two forms**: a list of names inherited from the kiosk's environment
+>    (`env: [ADGUARD_ENV]`) **or** a `name: value` map (`env: {ADGUARD_ENV: /etc/sentinux/adguard.env}`).
+>    The map is mostly useful in the host activation.
+> 2. New optional field **`max_session_sec`** for views (closes the view when it expires).
+> 3. A view does **not** receive `SENTINUX_STATE_DIR` as `HOME` (it keeps the real HOME) and
+>    **does** receive `TERM`, `COLORTERM`, `USER`, `LOGNAME`. Data addons receive
+>    `HOME=$SENTINUX_STATE_DIR` (see Security).
+> 4. Each addon (data **and** view) runs in its **own process group**; a view also
+>    becomes the foreground group of the TTY (and the kiosk takes it back on return). When
+>    `max_session_sec` expires, the whole group is killed (SIGTERM, 2 s grace, SIGKILL).
+> 5. Keys: a single visible ASCII character or `F2`..`F12`. The list of reserved keys is
+>    in [Views](#views-kind-view).
+> 6. The activation may carry `enabled: false` (equivalent to not existing).
 
 ---
 
-## 1. Dónde viven y cómo se activan
+## 1. Where They Live and How They Are Activated
 
 ```
-/opt/sentinux/                         ← lo reemplaza el deploy (igual en todos los hosts)
-   addons/<id>/addon.yaml + ejecutable   (catálogo: TODOS los addons)
-   addons.d/                             (modo legado: scripts sueltos, api 0; solo kiosk)
-/etc/sentinux/                         ← propiedad del host; el deploy no lo pisa
+/opt/sentinux/                         <- replaced by the deploy (same on every host)
+   addons/<id>/addon.yaml + executable   (catalog: ALL addons)
+   addons.d/                             (legacy mode: loose scripts, api 0; kiosk only)
+/etc/sentinux/                         <- owned by the host; the deploy does not overwrite it
    addons.enabled.d/<id>.yaml            (activación + overrides)
 ```
 
-**La existencia de `/etc/sentinux/addons.enabled.d/<id>.yaml` activa el addon** `<id>` del
-catálogo. El archivo puede estar vacío o tener solo comentarios. Si empieza con
+**The existence of `/etc/sentinux/addons.enabled.d/<id>.yaml` activates the addon** `<id>` from the
+catalog. The file may be empty or contain only comments. If it starts with
 
 ```
 # gestionado-por: sentinux-deploy
 ```
 
-lo gestiona `sentinux-install addons-sync` (a partir de `deploy/hosts.yaml`) y puede borrarlo;
-los que no llevan esa línea son activaciones a mano y el deploy **no** los toca.
+it is managed by `sentinux-install addons-sync` (from `deploy/hosts.yaml`) and may be deleted by it;
+those without that line are manual activations and the deploy does **not** touch them.
 
-Overrides permitidos en la activación (todos opcionales):
+Overrides allowed in the activation (all optional):
 
 ```yaml
 # /etc/sentinux/addons.enabled.d/adguard.yaml
-enabled: true            # false = como si no existiera
+enabled: true            # false = as if it did not exist
 interval_sec: 120
 timeout_ms: 3000
-env: { ADGUARD_ENV: /etc/sentinux/adguard.env }   # o [NOMBRE, ...] para heredar
-key: g                   # solo vistas: cambiar la tecla
+env: { ADGUARD_ENV: /etc/sentinux/adguard.env }   # or [NAME, ...] to inherit
+key: g                   # views only: change the key
 run_as: sentinux-addon   # (Linux) usuario de ESTE addon; prevalece sobre addons.run_as (ver §6)
-max_memory_mb: 512       # datos: tope de memoria virtual (RLIMIT_AS); 0 = sin tope
-max_procs: 50            # datos: tope de procesos del usuario (RLIMIT_NPROC); 0/ausente = sin tope
+max_memory_mb: 512       # data: virtual memory cap (RLIMIT_AS); 0 = no cap
+max_procs: 50            # data: cap on the user's processes (RLIMIT_NPROC); 0/absent = no cap
 ```
 
-Las rutas son configurables en `config.yaml`:
+The paths are configurable in `config.yaml`:
 
 ```yaml
 addons:
   enabled: true                               # interruptor general (también en Config)
-  enabled_dir: /etc/sentinux/addons.enabled.d # activaciones del host
+  enabled_dir: /etc/sentinux/addons.enabled.d # host activations
   catalog_dir: /opt/sentinux/addons           # catálogo
-  directory: addons.d                         # modo legado (solo kiosk)
+  directory: addons.d                         # legacy mode (kiosk only)
   update_interval_sec: 10                     # intervalo por defecto y cada cuánto se redescubre
   max_concurrency: 2                          # addons ejecutándose a la vez
-  # run_as: sentinux-addon                    # (Linux) usuario para los addons; ver Seguridad
+  # run_as: sentinux-addon                    # (Linux) user for the addons; see Security
   custom_addons: []                           # ver §4
 ```
 
-Agregar o quitar una activación **no** requiere reiniciar: se redescubre cada
-`update_interval_sec` segundos.
+Adding or removing an activation does **not** require a restart: it is rediscovered every
+`update_interval_sec` seconds.
 
-Precedencia si dos fuentes usan el mismo id: activación/manifiesto > `custom_addons` > `addons.d/`.
-El perdedor se ignora con un aviso en el registro (útil al migrar: el `adguard.sh` viejo de
-`addons.d/` queda tapado por `addons/adguard`). Dos scripts de `addons.d/` con el mismo id
-(`foo.sh` y `foo.py`): gana el primero por nombre y el otro aparece **rechazado** en la tarjeta.
+Precedence if two sources use the same id: activation/manifest > `custom_addons` > `addons.d/`.
+The loser is ignored with a warning in the log (useful when migrating: the old `adguard.sh` in
+`addons.d/` is overridden by `addons/adguard`). Two scripts in `addons.d/` with the same id
+(`foo.sh` and `foo.py`): the first by name wins and the other appears **rejected** on the card.
 
-## 2. Manifiesto `addon.yaml`
+## 2. The `addon.yaml` Manifest
 
 ```yaml
-# addon de datos
-id: adguard              # [a-z0-9_-], igual al nombre de su carpeta
+# data addon
+id: adguard              # [a-z0-9_-], same as its folder name
 name: AdGuard Home
 version: 1.0.0
 api: 1                   # versión del contrato; otra => se ignora con aviso
 kind: data               # data | view | action (action: no soportado aún)
-command: ["./run"]       # array, sin shell. "./x" = relativo a la carpeta del addon
-interval_sec: 60         # 2 .. 86400 (por defecto addons.update_interval_sec)
-timeout_ms: 1500         # 100 .. 30000 (por defecto 2000)
-max_output_bytes: 16384  # 1024 .. 1048576 (por defecto 16 KiB)
-env: [ADGUARD_ENV]       # variables extra (lista = heredar; mapa = valor fijo)
-max_memory_mb: 1024      # datos: RLIMIT_AS en MiB (por defecto 1024; 0 = sin tope; 16..65536)
-max_procs: 0             # datos: RLIMIT_NPROC (por defecto sin tope; ojo: cuenta TODO el uid)
+command: ["./run"]       # array, no shell. "./x" = relative to the addon folder
+interval_sec: 60         # 2 .. 86400 (default addons.update_interval_sec)
+timeout_ms: 1500         # 100 .. 30000 (default 2000)
+max_output_bytes: 16384  # 1024 .. 1048576 (default 16 KiB)
+env: [ADGUARD_ENV]       # extra variables (list = inherit; map = fixed value)
+max_memory_mb: 1024      # data: RLIMIT_AS in MiB (default 1024; 0 = no cap; 16..65536)
+max_procs: 0             # data: RLIMIT_NPROC (default no cap; note: counts the WHOLE uid)
 requires: { bins: [curl], apt: [curl] }   # bins: el núcleo rechaza el addon si falta alguno en PATH
 ```
 
 ```yaml
-# addon de vista
+# view addon
 id: galeria
 name: Galería
 api: 1
 kind: view
 key: g                   # el núcleo rechaza las teclas suyas
 command: ["./sentinux-galeria"]
-max_session_sec: 3600    # opcional
+max_session_sec: 3600    # optional
 requires: { bins: [mpv, chafa] }
 ```
 
-Reglas de validación (si algo falla, **ese** addon se ignora y aparece en la tarjeta como
-`FALLO … rechazado: <motivo>`; el resto sigue funcionando):
+Validation rules (if anything fails, **that** addon is ignored and appears on the card as
+`FALLO … rechazado: <reason>`; the rest keep working):
 
-- YAML válido, `id` igual a la carpeta y al nombre del archivo de activación, `api: 1`.
-- El ejecutable relativo existe dentro de la carpeta (no puede usar `..`), tiene bit `+x` y
-  pasa la comprobación de permisos (abajo). Una ruta absoluta o un nombre suelto (`python3`)
-  se buscan en el `PATH` de la lista blanca.
-- Cada ejecutable de `requires.bins` existe en el `PATH` del proceso; si falta alguno el addon
-  se **rechaza** con un motivo accionable, p. ej. `falta en PATH: smartctl (instalar: apt install
-  smartmontools)` (sale de `requires.apt`). Los nombres con `/` se comprueban como ruta.
-- Nombres de `env` válidos (`[A-Za-z_][A-Za-z0-9_]*`) y sin el prefijo `SENTINUX_`.
-- Vista: `key` obligatoria, válida, no reservada y no usada por otra vista.
-- Los campos desconocidos se ignoran (compatibilidad hacia adelante).
+- Valid YAML, `id` equal to the folder and to the activation file name, `api: 1`.
+- The relative executable exists inside the folder (it cannot use `..`), has the `+x` bit and
+  passes the permissions check (below). An absolute path or a bare name (`python3`)
+  is looked up in the allowlisted `PATH`.
+- Every executable in `requires.bins` exists in the process `PATH`; if any is missing the addon
+  is **rejected** with an actionable reason, e.g. `falta en PATH: smartctl (instalar: apt install
+  smartmontools)` (taken from `requires.apt`). Names containing `/` are checked as a path.
+- Valid `env` names (`[A-Za-z_][A-Za-z0-9_]*`) without the `SENTINUX_` prefix.
+- View: `key` is mandatory, valid, not reserved and not used by another view.
+- Unknown fields are ignored (forward compatibility).
 
-## 3. Contrato de datos v1 (`kind: data`)
+## 3. Data Contract v1 (`kind: data`)
 
-El addon imprime **un único JSON** por stdout y termina con código 0:
+The addon prints **a single JSON** to stdout and exits with code 0:
 
 ```json
 {
@@ -154,65 +154,65 @@ El addon imprime **un único JSON** por stdout y termina con código 0:
 }
 ```
 
-| Campo | Obligatorio | Notas |
+| Field | Required | Notes |
 |---|---|---|
-| `title` | no (recomendado) | vacío ⇒ se muestra el `name` del manifiesto |
-| `status` | no | `ok` (defecto), `warning`, `critical`/`error`/`fail`; cualquier otro ⇒ precaución |
-| `metrics[]` | no | `label`, `value`, `status` (`ok`/`warning`/`critical`/`info`), `progress_percent` (0-100, dibuja un medidor) |
+| `title` | no (recommended) | empty ⇒ the manifest `name` is shown |
+| `status` | no | `ok` (default), `warning`, `critical`/`error`/`fail`; anything else ⇒ caution |
+| `metrics[]` | no | `label`, `value`, `status` (`ok`/`warning`/`critical`/`info`), `progress_percent` (0-100, draws a gauge) |
 | `alerts[]` | no | `title`, `message`, `severity` (`critical`/`warning`/`info`), `key` |
-| `alert` | no | una sola alerta (forma vieja); se acepta junto a `alerts[]` |
-| `id` | no | **lo manda el manifiesto** (o el nombre del archivo en `addons.d/`) |
-| `api` | no | informativo |
+| `alert` | no | a single alert (old form); accepted alongside `alerts[]` |
+| `id` | no | **comes from the manifest** (or the file name in `addons.d/`) |
+| `api` | no | informational |
 
-- **`key` da identidad estable a la alerta**: su id es `addon_<id>_<key>`. Sin `key` se usa el
-  título normalizado (`addon_<id>_<titulo_normalizado>`), así que un título que cambia
-  (`"Batería al 9 %"`) genera una alerta nueva en cada cambio: usa `key`. Por compatibilidad
-  `id` dentro de una alerta se acepta como sinónimo de `key`.
-- Límites de lo mostrado: título 64 caracteres, etiquetas 32, valores 64, mensaje 300;
-  hasta 16 métricas y 8 alertas. **Todo texto se sanea** (se quitan ESC, CR, BEL, caracteres
-  invisibles y de control bidi) antes de llegar a la pantalla.
-- Si el addon falla (código ≠ 0, timeout, JSON inválido, salida demasiado grande) se conserva
-  el último dato bueno **atenuado** con "hace N s" y sus alertas siguen vigentes; la tarjeta
-  vuelve a la normalidad con la siguiente ejecución correcta. Un addon que nunca funcionó
-  muestra `FALLO <motivo>`.
-- Si hay más addons de los que caben, la tarjeta rota por páginas cada 8 s (indicador `1/3`).
+- **`key` gives the alert a stable identity**: its id is `addon_<id>_<key>`. Without `key`, the
+  normalized title is used (`addon_<id>_<normalized_title>`), so a title that changes
+  (`"Batería al 9 %"`) generates a new alert on every change: use `key`. For compatibility,
+  `id` inside an alert is accepted as a synonym of `key`.
+- Limits on what is displayed: title 64 characters, labels 32, values 64, message 300;
+  up to 16 metrics and 8 alerts. **All text is sanitized** (ESC, CR, BEL, invisible
+  characters and bidi control characters are removed) before reaching the screen.
+- If the addon fails (code ≠ 0, timeout, invalid JSON, output too large) the last good data is
+  kept **dimmed** with "hace N s" (N s ago) and its alerts remain in force; the card
+  returns to normal with the next successful run. An addon that never worked
+  shows `FALLO <reason>`.
+- If there are more addons than fit, the card rotates through pages every 8 s (indicator `1/3`).
 
-Variables que recibe el addon:
+Variables the addon receives:
 
-| Variable | Valor |
+| Variable | Value |
 |---|---|
-| `SENTINUX_API` | versión del contrato del addon (`1`; `0` en `addons.d/`) |
-| `SENTINUX_ADDON_ID` | su id |
-| `SENTINUX_CONFIG_DIR` | carpeta de configuración **persistente** del host (la que contiene `addons.enabled.d`; normalmente `/etc/sentinux`). Ver más abajo |
-| `SENTINUX_STATE_DIR` | carpeta privada (0700) y persistente mientras dure el arranque: `/run/sentinux/addons/<id>`; si no se puede crear, `$TMPDIR/sentinux-addons-<uid>/<id>`. Úsala para cachés y locks |
-| `HOME` | igual a `SENTINUX_STATE_DIR` (datos) |
-| `PATH`, `LANG`, `LANGUAGE`, `LC_*` (ALL, CTYPE, MESSAGES, NUMERIC, TIME), `TZ` | heredadas si existen |
-| las de `env:` | según el manifiesto / la activación |
+| `SENTINUX_API` | version of the addon contract (`1`; `0` in `addons.d/`) |
+| `SENTINUX_ADDON_ID` | its id |
+| `SENTINUX_CONFIG_DIR` | **persistent** configuration directory of the host (the one containing `addons.enabled.d`; normally `/etc/sentinux`). See below |
+| `SENTINUX_STATE_DIR` | private (0700) directory, persistent for the duration of the boot: `/run/sentinux/addons/<id>`; if it cannot be created, `$TMPDIR/sentinux-addons-<uid>/<id>`. Use it for caches and locks |
+| `HOME` | equal to `SENTINUX_STATE_DIR` (data) |
+| `PATH`, `LANG`, `LANGUAGE`, `LC_*` (ALL, CTYPE, MESSAGES, NUMERIC, TIME), `TZ` | inherited if they exist |
+| those in `env:` | per the manifest / the activation |
 
-Nada más del entorno del kiosk llega al addon (`env_clear`).
+Nothing else from the kiosk's environment reaches the addon (`env_clear`).
 
-**Contrato de configuración y estado** (para que todos los addons coincidan):
+**Configuration and state contract** (so that all addons agree):
 
-- **Configuración persistente del host** (credenciales, rutas, umbrales): `$SENTINUX_CONFIG_DIR/<id>.yaml`
-  o `$SENTINUX_CONFIG_DIR/<id>.env` (`CLAVE=valor`, modo 600 si lleva secretos). Es de root y el
-  deploy no la pisa (los archivos por host van en `deploy/hosts/<host>/etc/sentinux/`). El addon la
-  **lee**, nunca la escribe. Ajustes pequeños que no son secretos pueden ir como `env:` en la
-  activación (`/etc/sentinux/addons.enabled.d/<id>.yaml`).
-- **Estado volátil** (cachés, locks, el último valor visto): `$SENTINUX_STATE_DIR` (0700, en `/run`:
-  no sobrevive a un reinicio). El addon debe funcionar si el estado está vacío.
-- Un addon que quiera credenciales en otra ruta la recibe por `env:` (como `ADGUARD_ENV`), y mantiene
-  un valor por defecto bajo `$SENTINUX_CONFIG_DIR` (con `/etc/sentinux` si la variable no está, por
-  si se ejecuta a mano).
+- **Persistent host configuration** (credentials, paths, thresholds): `$SENTINUX_CONFIG_DIR/<id>.yaml`
+  or `$SENTINUX_CONFIG_DIR/<id>.env` (`KEY=value`, mode 600 if it holds secrets). It belongs to root and the
+  deploy does not overwrite it (per-host files go in `deploy/hosts/<host>/etc/sentinux/`). The addon
+  **reads** it, never writes it. Small settings that are not secrets can go as `env:` in the
+  activation (`/etc/sentinux/addons.enabled.d/<id>.yaml`).
+- **Volatile state** (caches, locks, the last value seen): `$SENTINUX_STATE_DIR` (0700, under `/run`:
+  it does not survive a reboot). The addon must work if the state is empty.
+- An addon that wants credentials at another path receives it through `env:` (like `ADGUARD_ENV`), and keeps
+  a default value under `$SENTINUX_CONFIG_DIR` (with `/etc/sentinux` if the variable is not set, in
+  case it is run by hand).
 
-## 4. `custom_addons` (en config.yaml)
+## 4. `custom_addons` (in config.yaml)
 
 ```yaml
 addons:
   custom_addons:
     - id: gpu
       name: GPU
-      command: ["/usr/local/bin/gpu-status", "--json"]   # o el string viejo: "/usr/local/bin/gpu-status --json"
-      interval_sec: 30        # opcionales: interval_sec, timeout_ms, max_output_bytes, env
+      command: ["/usr/local/bin/gpu-status", "--json"]   # or the old string form: "/usr/local/bin/gpu-status --json"
+      interval_sec: 30        # optional: interval_sec, timeout_ms, max_output_bytes, env
       enabled: true
     - id: shell
       name: Consola
@@ -221,180 +221,180 @@ addons:
       command: ["/bin/bash", "-l"]
 ```
 
-El string viejo se parte por espacios (sin comillas); usa el array si un argumento lleva espacios.
+The old string form is split on spaces (no quoting); use the array if an argument contains spaces.
 
-## 5. Vistas (`kind: view`)
+## 5. Views (`kind: view`)
 
-Al pulsar la tecla en el dashboard (cualquier pestaña, sin la ayuda ni el cuadro de preguntas
-abiertos) el núcleo:
+When the key is pressed on the dashboard (any tab, with neither the help nor the question box
+open) the core:
 
-1. pausa el lector de teclado y espera a que suelte la terminal;
-2. sale del modo raw y de la pantalla alternativa y muestra el cursor;
-3. ejecuta el programa **heredando la TTY** (stdin/stdout/stderr) y espera;
-4. vuelve al modo raw y a la pantalla alternativa, borra y redibuja todo, y reanuda el teclado.
+1. pauses the keyboard reader and waits for it to release the terminal;
+2. leaves raw mode and the alternate screen and shows the cursor;
+3. runs the program **inheriting the TTY** (stdin/stdout/stderr) and waits;
+4. goes back to raw mode and the alternate screen, clears and redraws everything, and resumes the keyboard.
 
-Mientras tanto los colectores siguen midiendo en segundo plano (no se dibuja). Si el programa
-no existe, falla (código ≠ 0) o vence `max_session_sec`, el dashboard vuelve y muestra un aviso
-de error en la barra inferior. El tiempo pasado en la vista cuenta como actividad (no salta el
-salvapantallas al volver). Un Ctrl+C dentro de la vista no cierra el kiosk.
+Meanwhile the collectors keep measuring in the background (nothing is drawn). If the program
+does not exist, fails (code ≠ 0) or `max_session_sec` expires, the dashboard returns and shows an
+error notice in the bottom bar. Time spent in the view counts as activity (the
+screensaver does not kick in on return). A Ctrl+C inside the view does not close the kiosk.
 
-Las teclas registradas aparecen en la barra inferior (si caben) y en la ayuda (`?`, sección
-ADDONS).
+The registered keys appear in the bottom bar (if they fit) and in the help (`?`, ADDONS
+section).
 
-**Teclas reservadas** (del núcleo): `q Q c C s S k j a x p / ? + = - _ espacio 0-9 h l r R`,
-`F1`, y todas las no imprimibles (Tab, Esc, Enter, flechas...). Ctrl/Alt + tecla nunca activan
-una vista.
+**Reserved keys** (of the core): `q Q c C s S k j a x p / ? + = - _ space 0-9 h l r R`,
+`F1`, and all non-printable ones (Tab, Esc, Enter, arrows...). Ctrl/Alt + key never activate
+a view.
 
-Entorno de una vista: la lista blanca de datos + `TERM`, `COLORTERM`, `NO_COLOR`, `HOME`,
-`USER`, `LOGNAME` + `env:` + `SENTINUX_*`. `current_dir` = carpeta del addon.
+Environment of a view: the data allowlist + `TERM`, `COLORTERM`, `NO_COLOR`, `HOME`,
+`USER`, `LOGNAME` + `env:` + `SENTINUX_*`. `current_dir` = the addon's folder.
 
-Notas para kmscon / kiosk físico: la TTY es la del kiosk. Para reproducir vídeo en DRM conviene
-usar otra VT (`openvt`/`chvt`) y volver; **no está verificado todavía bajo kmscon**. Ctrl+Z en
-la vista detendría también al kiosk (la terminal está en modo cocido): evítalo en el programa.
+Notes for kmscon / physical kiosk: the TTY is the kiosk's. To play video on DRM it is advisable to
+use another VT (`openvt`/`chvt`) and come back; **it is not yet verified under kmscon**. Ctrl+Z in
+the view would also stop the kiosk (the terminal is in cooked mode): avoid it in the program.
 
-## 6. Seguridad
+## 6. Security
 
-Para **todos** los addons (también los de `addons.d/`):
+For **all** addons (including those in `addons.d/`):
 
-- `env_clear()` + lista blanca (§3); stdin nulo (datos); `current_dir` = carpeta del addon.
-- stdout acotado (`max_output_bytes`): se lee por partes y si se pasa se corta y se mata al
-  addon. stderr: se guardan 4 KiB (la primera línea aparece en la tarjeta si falla).
-- Timeout por addon; al vencer se mata **el grupo de procesos completo** (en Linux cada addon,
-  de datos o de vista, corre en su propio grupo, así que los procesos que lance en segundo plano
-  también mueren), y `kill_on_drop` por si se cancela la tarea (recarga de configuración).
-  Un proceso que se desvincule a propósito (`setsid`, p. ej. el hijo de `openvt -w`) escapa del
-  grupo: el addon debe esperarlo o limpiarlo él mismo.
-- **Límites de recursos** (Linux, addons de datos de manifiesto): `RLIMIT_AS` = `max_memory_mb`
-  (1024 MiB por defecto; un `python3` normal usa mucho menos) y `RLIMIT_NPROC` = `max_procs`
-  (sin tope por defecto: cuenta los procesos de todo el uid, así que solo es útil con un `run_as`
-  dedicado). Se fijan en el hijo antes del `exec`; si el addon los supera, falla (malloc/fork
-  devuelven error) y se muestra como un fallo más. Los `custom_addons` y el modo legado no llevan
-  límites. Sin `systemd-run`/cgroups: no hay límite de CPU.
-- Nunca hay dos ejecuciones del mismo addon a la vez, y como mucho `max_concurrency` en total.
-- **Permisos** (Linux): el archivo de activación, la carpeta de activaciones, el catálogo, la
-  carpeta del addon, su `addon.yaml` y su ejecutable, y en modo legado la carpeta `addons.d/` y
-  cada script, deben pertenecer a **root o al usuario del proceso** y **no** ser escribibles por
-  grupo ni otros. Si no, se rechazan con aviso visible (poder escribir ahí equivaldría a
-  ejecutar código como el kiosk). Corregir: `chown root: <ruta> && chmod go-w <ruta>`.
-- **`HOME` = carpeta de estado** para los addons de datos: así no leen los dotfiles del usuario
-  del kiosk (por ejemplo un `~/.netrc` con credenciales que `curl` usaría solo) ni ensucian /root.
-- **`addons.run_as: <usuario>`** (Linux, opcional): uid/gid de ese usuario para todos los
-  addons, **con sus grupos suplementarios** (`initgroups`: un usuario en `video`/`render` puede
-  abrir `/dev/dri`). Un addon concreto puede fijar otro
-  usuario con `run_as:` en **su archivo de activación**
-  (`/etc/sentinux/addons.enabled.d/<id>.yaml`), que prevalece sobre el global; si ese usuario no
-  existe solo ese addon se niega a arrancar (con el motivo en la tarjeta). Requiere crear el
-  usuario en el host:
+- `env_clear()` + allowlist (§3); null stdin (data); `current_dir` = the addon's folder.
+- Bounded stdout (`max_output_bytes`): it is read in chunks and if it goes over, it is cut and the
+  addon is killed. stderr: 4 KiB are kept (the first line appears on the card if it fails).
+- Per-addon timeout; when it expires the **entire process group** is killed (on Linux each addon,
+  data or view, runs in its own group, so processes it launches in the background
+  also die), and `kill_on_drop` in case the task is cancelled (configuration reload).
+  A process that deliberately detaches (`setsid`, e.g. the child of `openvt -w`) escapes the
+  group: the addon must wait for it or clean it up itself.
+- **Resource limits** (Linux, manifest data addons): `RLIMIT_AS` = `max_memory_mb`
+  (1024 MiB by default; a normal `python3` uses far less) and `RLIMIT_NPROC` = `max_procs`
+  (no cap by default: it counts the processes of the whole uid, so it is only useful with a
+  dedicated `run_as`). They are set in the child before the `exec`; if the addon exceeds them, it fails (malloc/fork
+  return an error) and is shown as one more failure. `custom_addons` and legacy mode carry no
+  limits. Without `systemd-run`/cgroups: there is no CPU limit.
+- There are never two runs of the same addon at once, and at most `max_concurrency` in total.
+- **Permissions** (Linux): the activation file, the activations directory, the catalog, the
+  addon folder, its `addon.yaml` and its executable, and in legacy mode the `addons.d/` directory and
+  each script, must belong to **root or the process user** and must **not** be writable by
+  group or others. Otherwise they are rejected with a visible warning (being able to write there would be equivalent to
+  running code as the kiosk). To fix: `chown root: <path> && chmod go-w <path>`.
+- **`HOME` = state directory** for data addons: this way they do not read the dotfiles of the kiosk
+  user (for example a `~/.netrc` with credentials that `curl` would use on its own) nor clutter /root.
+- **`addons.run_as: <user>`** (Linux, optional): uid/gid of that user for all
+  addons, **with its supplementary groups** (`initgroups`: a user in `video`/`render` can
+  open `/dev/dri`). A specific addon can set a different
+  user with `run_as:` in **its activation file**
+  (`/etc/sentinux/addons.enabled.d/<id>.yaml`), which takes precedence over the global one; if that user does not
+  exist only that addon refuses to start (with the reason on the card). It requires creating the
+  user on the host:
   ```sh
   useradd --system --no-create-home --shell /usr/sbin/nologin sentinux-addon
   ```
-  y que Sentinux corra como root (si no corre como root ni como ese usuario, no puede cambiar de usuario: el addon no se ejecuta y se muestra el aviso; `run_as` falla cerrado). Si el usuario no existe, **no se ejecuta ningún addon** y se avisa. Ojo: archivos
-  de credenciales en modo 600 de root (p. ej. `/etc/sentinux/adguard.env`) dejan de ser
-  legibles: dáselos al grupo del usuario (`chgrp sentinux-addon …; chmod 640 …`).
-- El **agente** (`--agent`) solo ejecuta addons `kind: data` activados en `/etc/sentinux` o en
-  `custom_addons`, **nunca** `addons.d/` ni vistas; los ejecuta por intervalo (nunca por
-  petición HTTP) y publica el último resultado en `/api/status`, campo opcional `addons`.
+  and Sentinux must run as root (if it runs neither as root nor as that user, it cannot switch user: the addon is not run and the warning is shown; `run_as` fails closed). If the user does not exist, **no addon is run** and a warning is shown. Note: credential
+  files in root's mode 600 (e.g. `/etc/sentinux/adguard.env`) stop being
+  readable: give them to the user's group (`chgrp sentinux-addon …; chmod 640 …`).
+- The **agent** (`--agent`) only runs `kind: data` addons activated in `/etc/sentinux` or in
+  `custom_addons`, **never** `addons.d/` or views; it runs them at an interval (never on
+  HTTP request) and publishes the latest result in `/api/status`, optional field `addons`.
 
-## 7. Addons en nodos remotos
+## 7. Addons on Remote Nodes
 
-Un nodo con `sentinux --agent` y addons de datos activados los incluye en `/api/status`
-(`"addons": [...]`, ausente si no hay; no cambia `protocol`). El kiosk:
+A node with `sentinux --agent` and data addons activated includes them in `/api/status`
+(`"addons": [...]`, absent if there are none; it does not change `protocol`). The kiosk:
 
-- los sanea (y acepta como mucho 16 por nodo) y los muestra en la vista del nodo (tarjeta
-  ADDONS bajo procesos y contenedores);
-- convierte sus alertas en alertas del kiosk con id `addon_<nodo>_<id>_<key>` y título
-  `[Nombre del nodo] …`.
+- sanitizes them (and accepts at most 16 per node) and shows them in the node view (ADDONS
+  card below processes and containers);
+- turns their alerts into kiosk alerts with id `addon_<node>_<id>_<key>` and title
+  `[Node name] …`.
 
-Un kiosk viejo ignora el campo; un kiosk nuevo con un agente viejo simplemente no ve addons.
+An old kiosk ignores the field; a new kiosk with an old agent simply sees no addons.
 
-## 8. Ejemplo completo
+## 8. Complete Example
 
-`addons/adguard/` en el repo:
+`addons/adguard/` in the repo:
 
 ```
 addons/adguard/addon.yaml   (manifiesto, ver §2)
-addons/adguard/run          (sh + python3; credenciales: $ADGUARD_ENV, $SENTINUX_CONFIG_DIR/adguard.env
-                             o, por compatibilidad con el legado, /opt/sentinux/adguard.env)
+addons/adguard/run          (sh + python3; credentials: $ADGUARD_ENV, $SENTINUX_CONFIG_DIR/adguard.env
+                             or, for legacy compatibility, /opt/sentinux/adguard.env)
 ```
 
-Activarlo a mano en un host:
+Activating it by hand on a host:
 
 ```sh
 sudo install -d -m 755 /etc/sentinux/addons.enabled.d
 echo 'env: { ADGUARD_ENV: /etc/sentinux/adguard.env }' | sudo tee /etc/sentinux/addons.enabled.d/adguard.yaml
 ```
 
-o con el deploy: añadir `adguard` a `addons:` del host en `deploy/hosts.yaml`.
+or with the deploy: add `adguard` to the host's `addons:` in `deploy/hosts.yaml`.
 
-Vista de prueba: `addons/demo-vista/` (tecla `v`) muestra el entorno y espera una tecla.
+Test view: `addons/demo-vista/` (key `v`) shows the environment and waits for a key.
 
-Probar un addon de datos a mano, con el mismo entorno mínimo:
+Testing a data addon by hand, with the same minimal environment:
 
 ```sh
 cd /opt/sentinux/addons/adguard
 env -i PATH=/usr/bin:/bin SENTINUX_API=1 SENTINUX_ADDON_ID=adguard ./run | python3 -m json.tool
 ```
 
-## 9. Modo legado (`addons.d/`, api 0) y compatibilidad
+## 9. Legacy Mode (`addons.d/`, api 0) and Compatibility
 
-Sigue funcionando para no romper instalaciones existentes, con estas reglas (**cambio
-incompatible**, ver CHANGELOG):
+It keeps working so as not to break existing installations, with these rules (**breaking
+change**, see CHANGELOG):
 
-- Solo se ejecutan archivos con **bit de ejecución** (`chmod +x`). Quitar el bit es la forma
-  de desactivar un script (se anota un aviso en el registro).
-- Se ignoran ocultos (`.x`), copias (`x~`) y las extensiones `.bak .md .env .json .yaml .yml
-  .txt .conf .old .orig .swp .tmp .disabled .dist .rej .log` y `*.dpkg-*`.
-- Permisos como en §6; orden determinista por id; id = nombre hasta el primer punto en
-  minúsculas.
-- Timeout 2 s, salida 16 KiB, intervalo `update_interval_sec`, entorno limpio (§3).
-- El payload se interpreta con el contrato v1 (así que `id` ya no es obligatorio y `alerts[]`
-  funciona: `ejemplo_ups.sh` y las alertas de `bateria.sh` vuelven a funcionar).
+- Only files with the **execute bit** (`chmod +x`) are run. Removing the bit is the way
+  to disable a script (a warning is noted in the log).
+- Hidden files (`.x`), copies (`x~`) and the extensions `.bak .md .env .json .yaml .yml
+  .txt .conf .old .orig .swp .tmp .disabled .dist .rej .log` and `*.dpkg-*` are ignored.
+- Permissions as in §6; deterministic order by id; id = name up to the first dot, in
+  lowercase.
+- Timeout 2 s, output 16 KiB, interval `update_interval_sec`, clean environment (§3).
+- The payload is interpreted with contract v1 (so `id` is no longer mandatory and `alerts[]`
+  works: `ejemplo_ups.sh` and the alerts of `bateria.sh` work again).
 
-### Migrar un script legado a manifiesto
+### Migrating a Legacy Script to a Manifest
 
-Los pasos son los mismos para cualquier host que tenga scripts sueltos en `addons.d/`:
+The steps are the same for any host that has loose scripts in `addons.d/`:
 
-1. Crear `addons/<id>/` con el script como `run` (`chmod +x`) y un `addon.yaml` (`api: 1`,
-   `command: ["./run"]`, el `interval_sec` que necesite, `env:` para lo que leía del entorno).
-2. Quitar la caché/`flock` manuales si solo servían para no correr cada 10 s: ahora el
-   intervalo es por addon y nunca se solapan dos ejecuciones. Guardar estado en
+1. Create `addons/<id>/` with the script as `run` (`chmod +x`) and an `addon.yaml` (`api: 1`,
+   `command: ["./run"]`, the `interval_sec` it needs, `env:` for whatever it read from the environment).
+2. Remove the manual cache/`flock` if they only served to avoid running every 10 s: now the
+   interval is per addon and two runs never overlap. Save state in
    `$SENTINUX_STATE_DIR`.
-3. Sacar las credenciales del script a un archivo del host en `/etc/sentinux/` y pasarlo por
-   `env:` en la activación.
-4. Activarlo (`hosts.yaml` o `/etc/sentinux/addons.enabled.d/<id>.yaml`) y borrar el script de
-   `addons.d/` (mientras exista, queda tapado con un aviso).
+3. Move the credentials out of the script into a host file in `/etc/sentinux/` and pass it through
+   `env:` in the activation.
+4. Activate it (`hosts.yaml` or `/etc/sentinux/addons.enabled.d/<id>.yaml`) and delete the script from
+   `addons.d/` (while it exists, it is overridden with a warning).
 
-**Ya migrados en el repo:** `adguard` y `respaldo-nube` (a partir de los scripts de ejemplo
-`addons.d/adguard.sh` y `addons.d/respaldo-nube.sh`). El id legado es el nombre de archivo hasta
-el primer punto, así que coincide con el del manifiesto y el v1 **tapa** al legado (aviso en el
-registro, sin fila roja). Diferencias respecto del legado:
+**Already migrated in the repo:** `adguard` and `respaldo-nube` (from the example scripts
+`addons.d/adguard.sh` and `addons.d/respaldo-nube.sh`). The legacy id is the file name up to
+the first dot, so it matches the manifest's and v1 **overrides** the legacy one (warning in the
+log, no red row). Differences compared to the legacy ones:
 
-| | legado | v1 |
+| | legacy | v1 |
 |---|---|---|
-| adguard: caché | `/run/sentinux-adguard.json` 60 s | ninguna: `interval_sec: 60` |
-| adguard: credenciales | `/opt/sentinux/adguard.env` | `$ADGUARD_ENV` > `$SENTINUX_CONFIG_DIR/adguard.env` > `/opt/sentinux/adguard.env` |
-| adguard: fallo | exit 3 (no cachear) + `alert` | exit 0 + `alerts[]` con `key: caido`; timeout HTTP 2 s |
-| respaldo-nube: caché y lock | `/run/sentinux-respaldo-nube.{json,lock}` | `$SENTINUX_STATE_DIR/respaldo-nube.{json,lock}` |
-| respaldo-nube: origen | fijo `/mnt/almacen/medios/.sentinux/respaldo-nube.json` | igual, o `$RESPALDO_NUBE_SRC` |
-| respaldo-nube: aviso de datos viejos | `alert` sin clave | `alerts[]` con `key: sin_datos` |
-| ambos | corren cada 10 s (sin intervalo propio) | `interval_sec` 60 / 30, `timeout_ms` 5000, `api: 1` |
+| adguard: cache | `/run/sentinux-adguard.json` 60 s | none: `interval_sec: 60` |
+| adguard: credentials | `/opt/sentinux/adguard.env` | `$ADGUARD_ENV` > `$SENTINUX_CONFIG_DIR/adguard.env` > `/opt/sentinux/adguard.env` |
+| adguard: failure | exit 3 (do not cache) + `alert` | exit 0 + `alerts[]` with `key: caido`; HTTP timeout 2 s |
+| respaldo-nube: cache and lock | `/run/sentinux-respaldo-nube.{json,lock}` | `$SENTINUX_STATE_DIR/respaldo-nube.{json,lock}` |
+| respaldo-nube: source | fixed `/mnt/storage/medios/.sentinux/respaldo-nube.json` | same, or `$RESPALDO_NUBE_SRC` |
+| respaldo-nube: stale data warning | `alert` without a key | `alerts[]` with `key: sin_datos` |
+| both | run every 10 s (no interval of their own) | `interval_sec` 60 / 30, `timeout_ms` 5000, `api: 1` |
 
-Tras activar el v1 (`addons: [adguard, respaldo-nube]` en `hosts.yaml` para ese host) basta borrar los
-`.sh` de `addons.d/` (y el `/opt/sentinux/adguard.env` puede moverse a `/etc/sentinux/`).
+After activating v1 (`addons: [adguard, respaldo-nube]` in `hosts.yaml` for that host) it is enough to delete the
+`.sh` files from `addons.d/` (and `/opt/sentinux/adguard.env` can be moved to `/etc/sentinux/`).
 
-## 10. Addons del repo (catálogo `addons/`)
+## 10. Repo Addons (`addons/` catalog)
 
-| id | clase | para qué | host(s) | requiere | configuración |
+| id | kind | purpose | host(s) | requires | configuration |
 |---|---|---|---|---|---|
-| `adguard` | datos | consultas DNS y bloqueos de AdGuard Home | nodo1 | `python3` | `adguard.env` (§8) |
-| `respaldo-nube` | datos | resumen del respaldo cifrado a Google Drive (lee el JSON de nodo3 por NFS) | nodo1 | `flock`, `timeout` | `RESPALDO_NUBE_SRC` |
-| `restic` | datos | estado de los respaldos de nodo3 (timers y servicios systemd) | nodo3 | `python3`, `systemctl` | `RESTIC_*` |
-| `smart` | datos | salud SMART por disco y uso de las ramas de almacenamiento | nodo3 (y cualquiera) | `python3`, `smartctl` (smartmontools), root | `SMART_*` |
-| `galeria` | vista (tecla `g`) | explorador de imágenes/vídeo que reproduce con `mpv` en DRM | nodo2 | `mpv`, `openvt` (`kbd`), opc. `chafa`, `ffprobe` | `/etc/sentinux/galeria.yaml` |
-| `demo-vista` | vista (tecla `v`) | prueba de "ceder la pantalla" | cualquiera | `bash`, `stty` | |
+| `adguard` | data | AdGuard Home DNS queries and blocks | nodo1 | `python3` | `adguard.env` (§8) |
+| `respaldo-nube` | data | summary of the encrypted backup to Google Drive (reads nodo3's JSON over NFS) | nodo1 | `flock`, `timeout` | `RESPALDO_NUBE_SRC` |
+| `restic` | data | status of nodo3's backups (systemd timers and services) | nodo3 | `python3`, `systemctl` | `RESTIC_*` |
+| `smart` | data | SMART health per disk and usage of the storage branches | nodo3 (and any) | `python3`, `smartctl` (smartmontools), root | `SMART_*` |
+| `galeria` | view (key `g`) | image/video browser that plays with `mpv` on DRM | nodo2 | `mpv`, `openvt` (`kbd`), opt. `chafa`, `ffprobe` | `/etc/sentinux/galeria.yaml` |
+| `demo-vista` | view (key `v`) | test of "yielding the screen" | any | `bash`, `stty` | |
 
-**Activar en cada host** (a mano o con `addons:` de `deploy/hosts.yaml`, que crea la activación
-marcada `# gestionado-por: sentinux-deploy`):
+**Activate on each host** (by hand or with `addons:` in `deploy/hosts.yaml`, which creates the activation
+marked `# gestionado-por: sentinux-deploy`):
 
 ```sh
 sudo install -d -m 755 /etc/sentinux/addons.enabled.d
@@ -403,5 +403,5 @@ sudo touch /etc/sentinux/addons.enabled.d/<id>.yaml      # nodo1: adguard, respa
                                                           # nodo2: galeria
 ```
 
-Las instrucciones de cada uno están en `addons/<id>/README.md`. Con el agente (nodo3, nodo2,
-nodo4) solo se ejecutan los de datos; las vistas solo existen en el kiosk.
+The instructions for each one are in `addons/<id>/README.md`. With the agent (nodo3, nodo2,
+nodo4) only the data addons run; views exist only in the kiosk.

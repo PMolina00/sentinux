@@ -91,7 +91,7 @@ The maintainer may use AI to help review, but approving and merging is always a 
 ## Branches, commits and merges
 
 - Work on a branch (in your fork if you are an external contributor) and open a pull request against `main`.
-- Commit messages are short and say what changed and why. When a change belongs to a tracked story, the subject starts with its identifier: `SNX-012: recortar nombres por ancho de celda`. Without a story, use the area as prefix: `agente: ...`, `deploy: ...`, `ui: ...`, `docs: ...`.
+- Commit messages are short and say what changed and why. When a change belongs to a tracked story, the subject starts with its identifier: `SNX-012: truncate names to the cell width`. Without a story, use the area as prefix: `agente: ...`, `deploy: ...`, `ui: ...`, `docs: ...`.
 - `main` receives merge commits (`--no-ff`), never fast-forwards or rebased history, so each change stays visible as a unit.
 - `main` must always pass the checks above.
 
@@ -101,11 +101,11 @@ The maintainer plans work as small user stories: observable acceptance criteria,
 
 You do not need to write a story to contribute. It helps if your issue or pull request states the same three things: what should be observable when it is done, what you deliberately left out, and which areas of the code it touches.
 
-Part of the history before the first public release did not follow this process; [docs/decisiones.en.md](docs/decisiones.en.md) records that period.
+Part of the history before the first public release did not follow this process; [docs/decisiones.md](docs/decisiones.md) records that period.
 
 ## Writing addons
 
-Addons can be written in any language. Read [ADDONS_GUIDE.en.md](ADDONS_GUIDE.en.md), then:
+Addons can be written in any language. Read [ADDONS_GUIDE.md](ADDONS_GUIDE.md), then:
 
 1. Create `addons/<id>/` with an `addon.yaml` manifest and the program.
 2. Print valid JSON within the timeout, and exit with status 0 even when the thing you monitor is down (report it in `status` instead).

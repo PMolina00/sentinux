@@ -1,192 +1,192 @@
-# Decisiones de diseño
+# Design decisions
 
-[English](decisiones.en.md) | **Español**
+**English** | [Español](decisiones.es.md)
 
-Este documento reúne las decisiones de diseño de Sentinux que más condicionan el código, con su contexto y sus consecuencias. Es un registro liviano, al estilo ADR: no pretende ser exhaustivo y se amplía cuando una decisión nueva afecta a quien contribuye. Las fechas salen del historial del proyecto y de las notas de diseño; cuando una decisión no tiene fecha precisa, se omite. Las cifras de consumo en hardware ajeno al proyecto son estimaciones, no mediciones.
+This document gathers the Sentinux design decisions that most shape the code, with their context and consequences. It is a lightweight record in the style of an ADR: it does not aim to be exhaustive, and it grows when a new decision affects contributors. Dates come from the project history and the design notes; when a decision has no precise date, it is omitted. Resource figures on hardware outside the project are estimates, not measurements.
 
-## TUI en terminal en lugar de navegador o entorno gráfico
+## A terminal TUI instead of a browser or graphical environment
 
-**Contexto.** Sentinux está pensado para pantallas físicas conectadas a servidores pequeños y viejos (un monitor sobrante, un panel en un rack), sin escritorio ni navegador instalados. El objetivo es usar menos de 15 MB de RAM y casi nada de CPU.
+**Context.** Sentinux is designed for physical screens attached to small, old servers (a spare monitor, a panel in a rack), with no desktop or browser installed. The goal is to use less than 15 MB of RAM and almost no CPU.
 
-**Decisión.** La interfaz es una aplicación de terminal ([Ratatui](https://github.com/ratatui/ratatui) y crossterm) que corre en la consola física (por ejemplo con kmscon) o en cualquier terminal. No hay servidor web ni navegador en el camino.
+**Decision.** The interface is a terminal application ([Ratatui](https://github.com/ratatui/ratatui) and crossterm) that runs on the physical console (for example with kmscon) or in any terminal. There is no web server or browser in the path.
 
-**Consecuencias.**
-- Funciona por SSH, en una TTY o en un kiosk, con el mismo código.
-- La interfaz queda limitada por lo que una consola puede dibujar (ver "Restricciones de la consola física").
-- Un navegador en modo kiosk se evaluó y se descartó para el panel: en un procesador Atom antiguo se estima entre 150 y 600 MB de RAM. Una vista web sigue siendo razonable como vista remota (móvil o PC), no como pantalla del servidor.
-- La posible evolución a un modo gráfico propio, sin navegador, está estudiada en [docs/dev/modo-grafico.md](dev/modo-grafico.md); no está implementada.
+**Consequences.**
+- It works over SSH, on a TTY or in a kiosk, with the same code.
+- The interface is limited to what a console can draw (see "Physical console constraints").
+- A browser in kiosk mode was evaluated and ruled out for the panel: on an old Atom processor it is estimated at 150 to 600 MB of RAM. A web view remains reasonable as a remote view (phone or PC), not as the server's own screen.
+- The possible evolution to a dedicated graphical mode, without a browser, is studied in [docs/dev/modo-grafico.md](dev/modo-grafico.md); it is not implemented.
 
-## Binario estático musl
+## Static musl binary
 
-**Contexto.** Los servidores a monitorear mezclan distribuciones y versiones (Debian, Ubuntu, Alpine, Arch) y arquitecturas (x86_64 y aarch64). Un binario enlazado contra glibc falla en cuanto la versión de la biblioteca no coincide.
+**Context.** The servers to monitor mix distributions and versions (Debian, Ubuntu, Alpine, Arch) and architectures (x86_64 and aarch64). A binary linked against glibc fails as soon as the library version does not match.
 
-**Decisión.** Los binarios de release se compilan contra `x86_64-unknown-linux-musl` y `aarch64-unknown-linux-musl`, sin dependencias dinámicas. (Septiembre de 2026, ya en las primeras versiones.)
+**Decision.** Release binaries are built against `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl`, with no dynamic dependencies. (September 2026, already in the first versions.)
 
-**Consecuencias.**
-- Un mismo archivo corre en cualquier distribución Linux moderna.
-- No se pueden cargar bibliotecas dinámicas: por eso los addons son procesos externos (ver más abajo) y un frontend gráfico que dependa de SDL o de GL queda fuera de lo razonable.
-- Compilar para aarch64 desde x86_64 requiere un enlazador cruzado; CI compila ambos destinos.
+**Consequences.**
+- A single file runs on any modern Linux distribution.
+- Dynamic libraries cannot be loaded: that is why addons are external processes (see below) and a graphical frontend that depends on SDL or GL is out of the question.
+- Building for aarch64 from x86_64 requires a cross linker; CI builds both targets.
 
-## Un solo binario para kiosk y agente
+## One binary for kiosk and agent
 
-**Contexto.** Hay dos papeles: el kiosk (la pantalla) y el agente (un servicio HTTP en cada servidor que se quiere ver). Mantenerlos como programas separados duplicaría los colectores de métricas y el modelo de datos.
+**Context.** There are two roles: the kiosk (the screen) and the agent (an HTTP service on each server to be viewed). Keeping them as separate programs would duplicate the metric collectors and the data model.
 
-**Decisión.** Es un único ejecutable. Sin argumentos arranca el kiosk; con `--agent` arranca el agente. Los colectores, los modelos y el esquema de configuración son los mismos. (Septiembre de 2026.)
+**Decision.** It is a single executable. With no arguments it starts the kiosk; with `--agent` it starts the agent. The collectors, the models and the configuration schema are the same. (September 2026.)
 
-**Consecuencias.**
-- Todos los nodos llevan el mismo paquete y la misma versión; qué papel cumple cada uno lo decide su configuración.
-- El agente hereda dependencias que solo necesita el kiosk (y al revés). A cambio, el despliegue es un solo artefacto.
-- Los datos que muestra el kiosk de otro nodo son exactamente los que produce el agente, lo que simplifica los tests de contrato.
+**Consequences.**
+- All nodes carry the same package and the same version; each node's configuration decides which role it plays.
+- The agent inherits dependencies that only the kiosk needs (and the other way around). In exchange, deployment is a single artifact.
+- The data the kiosk shows for another node is exactly what the agent produces, which simplifies contract tests.
 
-## HTTP plano con token bearer; por qué todavía no hay TLS
+## Plain HTTP with a bearer token; why there is no TLS yet
 
-**Contexto.** El agente se consulta desde el kiosk dentro de una red doméstica o de oficina. En la versión 0.2.0 (2026-10-25) se agregó autenticación con token bearer, pero el tráfico sigue siendo HTTP sin cifrar. La revisión del 2026-11-10 marcó esto como un riesgo conocido: el token de lectura viaja en claro por la red local.
+**Context.** The agent is queried from the kiosk inside a home or office network. Version 0.2.0 (2026-10-25) added bearer token authentication, but traffic is still unencrypted HTTP. The 2026-11-10 review flagged this as a known risk: the read token travels in the clear over the local network.
 
-**Decisión.** Se acepta el riesgo por ahora. Los agentes deben quedar en una red de confianza o detrás de una VPN, y el puerto no se expone a internet. No se implementa TLS en el binario todavía. Las dos alternativas consideradas son: (1) correr los agentes sobre una VPN como WireGuard, y (2) TLS opcional con un certificado propio; el esfuerzo estimado es alto.
+**Decision.** The risk is accepted for now. Agents must sit on a trusted network or behind a VPN, and the port is not exposed to the internet. TLS is not implemented in the binary yet. The two alternatives considered are: (1) run the agents over a VPN such as WireGuard, and (2) optional TLS with your own certificate; the estimated effort is high.
 
-**Consecuencias.**
-- Quien necesite cifrado hoy debe poner el agente detrás de una VPN o de un túnel (`agent.bind_address` permite atarlo a la interfaz de la VPN).
-- Desde 0.3.0 el agente se niega a arrancar si escucha en una dirección que no es loopback y no tiene `agent.api_token` (existe `agent.allow_insecure_no_token`, bajo la responsabilidad de quien lo use).
-- Un atacante en la misma red que pueda leer el tráfico puede reutilizar el token de lectura. Por eso el token de escritura se trata aparte (ver la decisión siguiente).
-- Queda en el [ROADMAP](../ROADMAP.md) como tema bajo estudio.
+**Consequences.**
+- Anyone who needs encryption today must put the agent behind a VPN or a tunnel (`agent.bind_address` allows binding it to the VPN interface).
+- Since 0.3.0 the agent refuses to start if it listens on a non-loopback address and has no `agent.api_token` (`agent.allow_insecure_no_token` exists, at the responsibility of whoever uses it).
+- An attacker on the same network who can read the traffic can reuse the read token. That is why the write token is treated separately (see the next decision).
+- It remains in the [ROADMAP](../ROADMAP.md) as a topic under study.
 
-## Dos tokens: lectura y escritura
+## Two tokens: read and write
 
-**Contexto.** El agente expone dos clases de operaciones: leer métricas y feed, y dos rutas POST (`/api/action` y `/api/ask`) que el asistente del kiosk usa. Un token único dejaría que quien solo puede leer también escriba.
+**Context.** The agent exposes two kinds of operations: reading metrics and the feed, and two POST routes (`/api/action` and `/api/ask`) that the kiosk assistant uses. A single token would let someone who can only read also write.
 
-**Decisión.** `agent.api_token` da acceso de lectura. Las rutas POST requieren un `write_token` distinto y están deshabilitadas si no existe. (2026-10-26.) Además:
-- `/api/action` solo acepta `ack` y `done` con un identificador validado, y se limita a anotar una línea en un archivo; el agente no ejecuta nada.
-- `/api/ask` solo reenvía a una URL de loopback, sin redirecciones ni proxy, con tope de tamaño y de frecuencia.
-- Los POST se limitan por IP antes de comprobar el token, para frenar los intentos de adivinar el de escritura.
+**Decision.** `agent.api_token` grants read access. The POST routes require a separate `write_token` and are disabled if it does not exist. (2026-10-26.) In addition:
+- `/api/action` only accepts `ack` and `done` with a validated identifier, and is limited to writing one line to a file; the agent executes nothing.
+- `/api/ask` only forwards to a loopback URL, with no redirects or proxy, and with caps on size and frequency.
+- POSTs are rate-limited per IP before the token is checked, to slow down attempts to guess the write token.
 
-**Consecuencias.**
-- El token de escritura debería circular solo por un canal cifrado (una VPN).
-- La superficie de ataque del agente queda acotada: no hay forma de que una petición HTTP lance comandos.
+**Consequences.**
+- The write token should only travel over an encrypted channel (a VPN).
+- The agent's attack surface stays bounded: there is no way for an HTTP request to launch commands.
 
-## Protocolo versionado
+## Versioned protocol
 
-**Contexto.** Los nodos de una flota no se actualizan todos a la vez. Hasta la versión 0.2.x `/api/status` no declaraba versión: un campo nuevo sin valor por defecto habría hecho que un kiosk nuevo mostrara errores de JSON frente a agentes viejos.
+**Context.** The nodes of a fleet are not all updated at the same time. Up to version 0.2.x `/api/status` did not declare a version: a new field without a default value would have made a new kiosk show JSON errors against old agents.
 
-**Decisión.** `/api/status` incluye `protocol` y `agent_version`, existe `GET /api/version` y las respuestas llevan la cabecera `X-Sentinux-Protocol`. Los campos nuevos se agregan con `#[serde(default)]` y hay tests de contrato con respuestas congeladas de versiones anteriores. El kiosk muestra un aviso discreto si el agente tiene otro protocolo o versión. (2026-11-09.)
+**Decision.** `/api/status` includes `protocol` and `agent_version`, `GET /api/version` exists, and responses carry the `X-Sentinux-Protocol` header. New fields are added with `#[serde(default)]`, and there are contract tests with frozen responses from earlier versions. The kiosk shows a discreet notice if the agent has a different protocol or version. (2026-11-09.)
 
-**Consecuencias.**
-- Se toleran flotas con versiones mezcladas; un agente anterior al versionado siempre avisará "sin versión de protocolo" hasta actualizarlo, y eso es lo esperado.
-- Los campos opcionales (por ejemplo `addons`) se pueden añadir sin subir `protocol`; un cambio incompatible sí lo sube.
-- Cada cambio del modelo exige pensar en la compatibilidad hacia atrás y mantener los fixtures.
+**Consequences.**
+- Fleets with mixed versions are tolerated; an agent older than the versioning will always warn "no protocol version" until it is updated, and that is expected.
+- Optional fields (for example `addons`) can be added without raising `protocol`; an incompatible change does raise it.
+- Every model change requires thinking about backward compatibility and maintaining the fixtures.
 
-## Addons como programas externos con manifiesto y contrato JSON
+## Addons as external programs with a manifest and a JSON contract
 
-**Contexto.** El núcleo no debería conocer servicios concretos (un gestor de copias, un servidor de medios), y Rust no tiene una ABI estable para bibliotecas dinámicas, además de que el binario es estático.
+**Context.** The core should not know about specific services (a backup manager, a media server), and Rust has no stable ABI for dynamic libraries, besides the binary being static.
 
-**Decisión.** Un addon es un programa externo, en cualquier lenguaje, descrito por un manifiesto `addon.yaml` (`id`, `api`, `kind`, `command` como lista sin shell, intervalo, tiempo máximo, tamaño máximo de salida, variables de entorno permitidas, binarios requeridos). Los de tipo `data` imprimen un único objeto JSON por la salida estándar. Todos los nodos llevan el mismo catálogo de addons; qué addon está activo en cada host lo decide ese host, en `/etc/sentinux/addons.enabled.d/`, y el despliegue no lo modifica. El manifiesto es YAML para no sumar una biblioteca de TOML. (2026-11-09.)
+**Decision.** An addon is an external program, in any language, described by an `addon.yaml` manifest (`id`, `api`, `kind`, `command` as a list with no shell, interval, timeout, maximum output size, allowed environment variables, required binaries). Those of kind `data` print a single JSON object to standard output. All nodes carry the same addon catalog; which addon is active on each host is decided by that host, in `/etc/sentinux/addons.enabled.d/`, and deployment does not modify it. The manifest is YAML so as not to add a TOML library. (2026-11-09.)
 
-**Consecuencias.**
-- Sin carpetas ni manifiestos, el comportamiento es idéntico al de antes de los addons.
-- El agente publica en `/api/status` los addons de datos de su host, de modo que el kiosk los muestra en la vista del nodo remoto.
-- Se mantiene un modo legado (scripts sueltos en `addons.d/`) con controles más estrictos; los manifiestos tienen prioridad sobre él. El agente nunca ejecuta `addons.d/`.
-- Escribir un addon no requiere recompilar Sentinux.
+**Consequences.**
+- With no folders or manifests, behavior is identical to what it was before addons.
+- The agent publishes its host's data addons in `/api/status`, so the kiosk shows them in the remote node view.
+- A legacy mode (loose scripts in `addons.d/`) is kept with stricter checks; manifests take priority over it. The agent never executes `addons.d/`.
+- Writing an addon does not require recompiling Sentinux.
 
-## Addons de vista que toman la terminal
+## View addons that take over the terminal
 
-**Contexto.** Algunas funciones (un explorador de archivos, una galería que reproduce video) necesitan la pantalla completa y un teclado propio, y no encajan en una tarjeta de datos.
+**Context.** Some features (a file explorer, a gallery that plays video) need the full screen and their own keyboard, and do not fit in a data card.
 
-**Decisión.** Un addon `kind: view` se activa con una tecla. El kiosk pausa el lector de teclado y el dibujo, sale de la pantalla alternativa, lanza el programa con la terminal heredada en su propio grupo de procesos, y al terminar restaura la pantalla y fuerza un redibujado completo. Las teclas del núcleo están reservadas y un test impide que una tecla nueva choque con un addon. (2026-11-09.)
+**Decision.** A `kind: view` addon is activated with a key. The kiosk pauses the keyboard reader and the drawing, leaves the alternate screen, launches the program with the terminal inherited in its own process group, and when it finishes restores the screen and forces a full redraw. The core keys are reserved, and a test prevents a new key from clashing with an addon. (2026-11-09.)
 
-**Consecuencias.**
-- Mientras la vista está abierta, los colectores siguen trabajando en segundo plano.
-- Las alertas críticas que lleguen en ese lapso no se pueden dibujar hasta que la vista termine.
-- El traspaso de la terminal está cubierto por tests, pero sigue pendiente de validar en una consola física real; el tipo `kind: action` (acción con confirmación, sin ceder la pantalla) está diseñado y no implementado.
+**Consequences.**
+- While the view is open, the collectors keep working in the background.
+- Critical alerts that arrive during that time cannot be drawn until the view ends.
+- The terminal hand-off is covered by tests but is still pending validation on a real physical console; the `kind: action` type (an action with confirmation, without yielding the screen) is designed and not implemented.
 
-## Ejecución acotada de los addons
+## Bounded addon execution
 
-**Contexto.** El kiosk suele correr con privilegios altos. Antes, cualquier archivo de la carpeta de addons se ejecutaba, un script colgado bloqueaba la pantalla y su salida podía inyectar secuencias de escape en la terminal.
+**Context.** The kiosk usually runs with high privileges. Previously, any file in the addons folder was executed, a hung script blocked the screen, and its output could inject escape sequences into the terminal.
 
-**Decisión.** Todo addon se ejecuta con límites: tiempo máximo por addon, que al vencer mata el grupo de procesos entero; `kill_on_drop`; entrada estándar nula; tope de salida (16 KiB por defecto); concurrencia limitada; entorno limpio con una lista blanca de variables; todo texto devuelto se sanea antes de llegar a la pantalla. Los scripts legados deben tener el bit de ejecución y no ser escribibles por grupo u otros. Se puede indicar `run_as` para ejecutar un addon con un usuario sin privilegios, y límites de recursos por addon. (2026-11-09 y 2026-11-10.)
+**Decision.** Every addon runs with limits: a maximum time per addon, which on expiry kills the entire process group; `kill_on_drop`; null standard input; an output cap (16 KiB by default); limited concurrency; a clean environment with an allowlist of variables; all returned text is sanitized before it reaches the screen. Legacy scripts must have the execute bit and must not be writable by group or others. `run_as` can be set to run an addon as an unprivileged user, along with per-addon resource limits. (2026-11-09 and 2026-11-10.)
 
-**Consecuencias.**
-- Un addon roto afecta solo a su propia tarjeta.
-- Los addons que dependen del entorno heredado deben pedir esas variables en el manifiesto.
-- Los límites de memoria por `RLIMIT_AS` pueden romper runtimes que reservan mucha memoria virtual (Go, JVM); se ajustan o se desactivan por addon.
-- Un addon que se desprenda de su grupo de procesos (por ejemplo con `setsid`) puede sobrevivir al tiempo máximo; es una limitación conocida.
+**Consequences.**
+- A broken addon only affects its own card.
+- Addons that depend on the inherited environment must request those variables in the manifest.
+- Memory limits via `RLIMIT_AS` can break runtimes that reserve a lot of virtual memory (Go, JVM); they are adjusted or disabled per addon.
+- An addon that detaches from its process group (for example with `setsid`) can outlive the timeout; this is a known limitation.
 
-## No sumar dependencias sin una decisión explícita
+## No new dependencies without an explicit decision
 
-**Contexto.** Se quiere un binario pequeño y auditable, y cada dependencia es superficie de ataque y de mantenimiento.
+**Context.** The goal is a small, auditable binary, and every dependency is attack surface and maintenance burden.
 
-**Decisión.** Toda dependencia nueva requiere abrir un issue y explicar qué reemplaza y qué cuesta. Por eso, por ejemplo, el manifiesto de addons es YAML (ya se usa `serde_yaml`) y la lectura de argumentos es propia. CI revisa avisos de seguridad, licencias y orígenes con `cargo deny`.
+**Decision.** Every new dependency requires opening an issue and explaining what it replaces and what it costs. That is why, for example, the addon manifest is YAML (`serde_yaml` is already used) and argument parsing is custom. CI checks security advisories, licenses and sources with `cargo deny`.
 
-**Consecuencias.**
-- Algunas funciones se escriben a mano en lugar de importar una biblioteca.
-- La dependencia `serde_yaml` figura como sin mantenimiento en un aviso de seguridad (RUSTSEC-2024-0449); se aceptó explícitamente en `deny.toml` porque solo se leen archivos de configuración locales, y su reemplazo está pendiente.
+**Consequences.**
+- Some features are written by hand instead of importing a library.
+- The `serde_yaml` dependency is listed as unmaintained in a security advisory (RUSTSEC-2024-0449); it was explicitly accepted in `deny.toml` because only local configuration files are read, and its replacement is pending.
 
-## Colectores en tareas propias
+## Collectors in their own tasks
 
-**Contexto.** En las primeras versiones el bucle principal esperaba a la red y a los subprocesos: con un nodo caído o un montaje de red colgado, la pantalla se congelaba durante segundos y las teclas se acumulaban.
+**Context.** In the first versions the main loop waited on the network and on subprocesses: with a dead node or a hung network mount, the screen froze for seconds and keystrokes piled up.
 
-**Decisión.** Cada colector (sistema, red, discos, clima, calendario, nodos remotos, addons, feed) corre en su propia tarea y entrega resultados por un canal. El bucle principal solo aplica resultados y dibuja. Los temporizadores saltan los ticks perdidos en lugar de acumularlos, un colector no lanza otra medición mientras la anterior no fue aplicada, y los montajes que no responden se marcan como colgados sin lanzar más hilos. El primer cuadro se dibuja de inmediato, con el estado vacío. (2026-11-09.)
+**Decision.** Each collector (system, network, disks, weather, calendar, remote nodes, addons, feed) runs in its own task and delivers results through a channel. The main loop only applies results and draws. Timers skip missed ticks instead of accumulating them, a collector does not start another measurement until the previous one has been applied, and mounts that do not respond are marked as hung without spawning more threads. The first frame is drawn immediately, with the empty state. (2026-11-09.)
 
-**Consecuencias.**
-- La interfaz sigue respondiendo con nodos caídos, discos colgados o addons lentos.
-- Los datos llegan con un orden y una latencia propios; el estado debe tolerar datos viejos (se marcan como obsoletos).
-- Probar el bucle requiere reloj pausado y colectores falsos.
+**Consequences.**
+- The interface keeps responding with dead nodes, hung disks or slow addons.
+- Data arrives with its own order and latency; the state must tolerate stale data (it is marked as obsolete).
+- Testing the loop requires a paused clock and fake collectors.
 
-## Redibujar solo ante cambios
+## Redraw only on change
 
-**Contexto.** En equipos modestos un redibujado continuo cuesta CPU y no aporta nada si nada cambió.
+**Context.** On modest machines a continuous redraw costs CPU and adds nothing if nothing changed.
 
-**Decisión.** El dibujo no es un bucle de cuadros por segundo: ocurre ante datos nuevos, pulsaciones, cambios de tamaño y el cambio de segundo del reloj. Hay un perfil `ui.low_power` con intervalos más largos.
+**Decision.** Drawing is not a frames-per-second loop: it happens on new data, key presses, size changes and the clock's change of second. There is a `ui.low_power` profile with longer intervals.
 
-**Consecuencias.**
-- No se agregan animaciones que fuercen un redibujado continuo, salvo mientras se espera una respuesta del asistente.
-- La actualización de procesos se espacia (cada pocos segundos) porque es la parte más cara de la recolección.
+**Consequences.**
+- No animations are added that force continuous redrawing, except while waiting for an assistant response.
+- The process refresh is spaced out (every few seconds) because it is the most expensive part of collection.
 
-## Restricciones de la consola física
+## Physical console constraints
 
-**Contexto.** La consola de texto de un servidor (kmscon o la TTY del kernel) tiene fuentes limitadas: no hay emoji, y algunos glifos se dibujan como rombos o no existen. En 2026-09-13 se corrigieron glifos que se veían mal y en 0.1.1 (2026-10-25) se reemplazaron los emoji por iconos de estado.
+**Context.** A server's text console (kmscon or the kernel TTY) has limited fonts: there is no emoji, and some glyphs are drawn as diamonds or do not exist. On 2026-09-13 glyphs that rendered badly were fixed, and in 0.1.1 (2026-10-25) emoji were replaced with status icons.
 
-**Decisión.** Los estilos por defecto no usan emoji; los iconos salen del juego de iconos del tema, que tiene variante ASCII (`icon_style: ascii`). Los glifos braille se limitan al historial de las tarjetas en pantallas altas y tienen alternativa ASCII. El estado importante no depende solo del color: los medidores avisan con palabras (ALTO, LÍMITE) y las lámparas de estado tienen texto fijo. Existe un perfil `ui.display: vga_ruidoso` con decoración mínima y más contraste para pantallas pobres.
+**Decision.** The default styles use no emoji; icons come from the theme's icon set, which has an ASCII variant (`icon_style: ascii`). Braille glyphs are limited to the card history on tall screens and have an ASCII fallback. Important state does not depend on color alone: the gauges warn with words (ALTO (HIGH), LÍMITE (LIMIT)) and the status lamps have fixed text. There is a `ui.display: vga_ruidoso` profile with minimal decoration and more contrast for poor displays.
 
-**Consecuencias.**
-- Los tests de render comprueban tamaños concretos de pantalla (80x24, 120x40 y 227x54).
-- Cualquier símbolo nuevo debe revisarse en una consola real, no solo en un emulador de terminal.
+**Consequences.**
+- Render tests check specific screen sizes (80x24, 120x40 and 227x54).
+- Any new symbol must be checked on a real console, not just in a terminal emulator.
 
-## Despliegue con paquete, manifiesto, rollback por salud y firma opcional
+## Deployment with a package, manifest, health-based rollback and optional signing
 
-**Contexto.** Copiar el binario a mano deja copias sueltas con nombres inconsistentes y no permite saber qué versión corre cada servidor. Una clave de despliegue que ejecuta cosas como root es, por sí sola, una puerta de entrada.
+**Context.** Copying the binary by hand leaves loose copies with inconsistent names and makes it impossible to know which version each server is running. A deployment key that runs things as root is, by itself, an entry point.
 
-**Decisión.** El despliegue se hace con un paquete (binario, addons, un manifiesto de versión y sumas de verificación) que instala un script del lado del servidor (`deploy/sentinux-install`). Este verifica la suma, guarda las versiones anteriores, reinicia el servicio y, si la comprobación de salud falla, vuelve a la versión previa. Un script de orquestación (`deploy/sentinux-deploy`) lee la lista de hosts, compila para cada arquitectura y puede desplegar primero a un nodo canario. Las firmas con minisign son opcionales; con una clave pública instalada pasan a ser obligatorias. Un verificador de deriva (`sentinux-drift-check`) compara la versión que corre cada agente. (2026-11-09.)
+**Decision.** Deployment is done with a package (binary, addons, a version manifest and checksums) installed by a server-side script (`deploy/sentinux-install`). It verifies the checksum, keeps previous versions, restarts the service and, if the health check fails, goes back to the previous version. An orchestration script (`deploy/sentinux-deploy`) reads the host list, builds for each architecture and can deploy to a canary node first. Minisign signatures are optional; once a public key is installed they become mandatory. A drift checker (`sentinux-drift-check`) compares the version each agent is running. (2026-11-09.)
 
-**Consecuencias.**
-- `--version` incluye el commit (`0.3.0+<sha12>`), de modo que se sabe qué corre en cada nodo.
-- Sin firma, la clave de despliegue equivale a acceso root en cada host; por eso se documenta la firma y una clave restringida.
-- Los archivos de configuración propios de cada host no los toca el despliegue, salvo los marcados explícitamente como gestionados.
+**Consequences.**
+- `--version` includes the commit (`0.3.0+<sha12>`), so it is known what runs on each node.
+- Without a signature, the deployment key is equivalent to root access on every host; that is why signing and a restricted key are documented.
+- Each host's own configuration files are not touched by deployment, except those explicitly marked as managed.
 
-## Textos remotos no confiables
+## Untrusted remote text
 
-**Contexto.** El kiosk muestra texto que viene de otros procesos y otras máquinas: agentes remotos, el feed del asistente, la salida de addons. Un agente falso o comprometido podría mandar secuencias de escape o respuestas gigantes.
+**Context.** The kiosk shows text that comes from other processes and other machines: remote agents, the assistant feed, addon output. A fake or compromised agent could send escape sequences or huge responses.
 
-**Decisión.** Todo texto externo se limpia de caracteres de control y se acota antes de llegar a la pantalla (`clean_text`). Las respuestas de los agentes y del feed se limitan a 256 KB. Nunca hay `unwrap()` ni `expect()` sobre datos que vengan de fuera del proceso: si el proceso del kiosk muere, la pantalla vuelve al inicio de sesión.
+**Decision.** All external text is stripped of control characters and bounded before it reaches the screen (`clean_text`). Responses from agents and the feed are capped at 256 KB. There is never an `unwrap()` or `expect()` on data coming from outside the process: if the kiosk process dies, the screen goes back to the login prompt.
 
-**Consecuencias.**
-- Los nombres de procesos y de nodos se recortan por ancho de celda y por grafema, no por bytes.
-- Todo parser nuevo debe tratar la entrada como hostil.
+**Consequences.**
+- Process and node names are trimmed by cell width and by grapheme, not by bytes.
+- Every new parser must treat its input as hostile.
 
-## Internacionalización: español e inglés
+## Internationalization: Spanish and English
 
-**Contexto.** El proyecto nació en español y se publica para una comunidad más amplia. La interfaz bilingüe existe desde septiembre de 2026.
+**Context.** The project was born in Spanish and is published for a wider community. The bilingual interface has existed since September 2026.
 
-**Decisión.** Todo texto de la interfaz vive en `src/i18n.rs`, en español y en inglés; no hay cadenas sueltas en las vistas. La documentación pública se publica en los dos idiomas. Los comentarios de código y los mensajes de commit están en español.
+**Decision.** All interface text lives in `src/i18n.rs`, in Spanish and in English; there are no loose strings in the views. Public documentation is published in both languages. Code comments and commit messages are in Spanish.
 
-**Consecuencias.**
-- Cada cambio de interfaz toca el catálogo de textos.
-- Si una traducción de la documentación difiere de su original, el español es la fuente.
+**Consequences.**
+- Every interface change touches the text catalog.
+- If a documentation translation differs from its original, Spanish is the source.
 
-## Sobre el proceso de desarrollo y el historial
+## About the development process and the history
 
-El proyecto se planifica con historias de usuario chicas, cada una con un identificador `SNX-NNN`: criterios de aceptación observables, una lista de lo que queda fuera de alcance y los archivos que se permite tocar. Los tests de aceptación se escriben antes de implementar, cada historia se entrega en su propia rama y se integra con un merge `--no-ff`, de modo que cada cambio queda visible como una unidad.
+The project is planned with small user stories, each with a `SNX-NNN` identifier: observable acceptance criteria, a list of what is out of scope and the files that may be touched. Acceptance tests are written before implementing, each story is delivered on its own branch and merged with a `--no-ff` merge, so that each change remains visible as a unit.
 
-Ese proceso completo se siguió solo en las primeras historias: SNX-001 a SNX-003 (fines de octubre de 2026). Después, entre fines de octubre y el 10 de noviembre de 2026, una revisión completa del proyecto se resolvió por fases de trabajo organizadas por área (núcleo, agente, despliegue, addons e interfaz). Esos cambios se integraron con commits que no llevan identificador de historia, y no existen historias retroactivas para ellos: este documento no inventa números que no existieron.
+That full process was followed only in the first stories: SNX-001 to SNX-003 (late October 2026). Afterwards, between late October and 10 November 2026, a full review of the project was resolved in work phases organized by area (core, agent, deployment, addons and interface). Those changes were integrated with commits that carry no story identifier, and no retroactive stories exist for them: this document does not invent numbers that never existed.
 
-Por eso el repositorio público empieza con un historial nuevo, en la versión 0.3.1, sobre el árbol ya revisado para su publicación. El historial anterior se conserva en privado.
+That is why the public repository starts with a new history, at version 0.3.1, on the tree already reviewed for publication. The earlier history is kept privately.
 
-De aquí en adelante, los cambios siguen las convenciones de [CONTRIBUTING.md](../CONTRIBUTING.md): ramas y pull requests contra `main`, merges `--no-ff`, el identificador de la historia al comienzo del asunto cuando la hay y, si no, el área como prefijo (`agente:`, `deploy:`, `ui:`, `docs:`).
+From here on, changes follow the conventions in [CONTRIBUTING.md](../CONTRIBUTING.md): branches and pull requests against `main`, `--no-ff` merges, the story identifier at the start of the subject when there is one and, if not, the area as a prefix (`agente:`, `deploy:`, `ui:`, `docs:`).

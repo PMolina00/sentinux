@@ -1,131 +1,131 @@
 # Changelog
 
-[English](CHANGELOG.en.md) | **Español**
+**English** | [Español](CHANGELOG.es.md)
 
-Todos los cambios notables de este proyecto se documentan en este archivo.
+All notable changes to this project are documented in this file.
 
-El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto sigue el [Versionado Semántico](https://semver.org/lang/es/).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/).
 
-Los nombres `nodo1` a `nodo4` que aparecen en las entradas son hosts de ejemplo de una flota de cuatro equipos.
+The names `nodo1` to `nodo4` that appear in the entries are example hosts of a fleet of four machines.
 
 ## [0.3.1] - 2026-12-08
 
-Primera versión pública. La 0.3.0 solo se usó internamente.
+First public release. 0.3.0 was only used internally.
 
-### Seguridad
+### Security
 
-- Cuando Sentinux se ejecuta como root, `config.yaml` solo se carga si es de root y no es escribible por grupo ni otros (comprobado sobre el archivo abierto). Antes, `sudo sentinux` en una carpeta escribible por otro usuario podía ejecutar como root los `custom_addons` de ese usuario. El agente no arranca; el kiosk arranca con valores por defecto y una alerta.
-- Dependencias actualizadas a versiones sin avisos conocidos: serde_json 1.0.157, url 2.5.9, quinn-udp 0.5.16, serde 1.0.230, pin-project-lite 0.2.19. `chrono` (sin mantenimiento, sin vulnerabilidad) queda como excepción aceptada en `deny.toml` y `.cargo/audit.toml`.
-- `SECURITY.md` describe el modelo de amenazas: agente HTTP sin cifrar solo para LAN/VPN, agente como root y sus capacidades, el proxy `ask` y las pasarelas con herramientas, acceso físico al kiosk.
+- When Sentinux runs as root, `config.yaml` is only loaded if it is owned by root and not writable by group or others (checked on the open file). Before, `sudo sentinux` in a directory writable by another user could run that user's `custom_addons` as root. The agent refuses to start; the kiosk starts with defaults and an alert.
+- Dependencies updated to versions without known advisories: serde_json 1.0.157, url 2.5.9, quinn-udp 0.5.16, serde 1.0.230, pin-project-lite 0.2.19. `chrono` (unmaintained, no vulnerability) is an accepted exception in `deny.toml` and `.cargo/audit.toml`.
+- `SECURITY.md` describes the threat model: plain-HTTP agent for LAN/VPN only, agent running as root and its capabilities, the `ask` proxy and gateways with tools, physical access to the kiosk.
 
-### Cambiado
+### Changed
 
-- **El clima viene desactivado por defecto** y no hay ciudad por defecto; las coordenadas de ejemplo son neutras. Con datos, la tarjeta muestra la atribución «Weather data: Open-Meteo.com (CC BY 4.0)» (el salvapantallas muestra «Open-Meteo» en su rótulo). El README avisa de que la API gratuita de Open-Meteo es para uso no comercial.
-- El `config.yaml` de ejemplo está en inglés, usa `language: en` e iconos Unicode (sin Nerd Fonts en una TTY) y no tiene rutas de la red del autor. `events.yaml` tiene fechas futuras.
-- El asistente dice «Preguntar al asistente» en lugar del nombre de un producto de terceros; el prompt de sistema por defecto de `ask` es neutro.
-- `install.sh` y `get-sentinux.sh` muestran sus mensajes en inglés.
-- Licencia: **MIT OR Apache-2.0** (`LICENSE-MIT`, `LICENSE-APACHE`).
-- Los paquetes de release incluyen `THIRD-PARTY-LICENSES.md` (generado con cargo-about) y los dos ficheros de licencia.
-- Jobs de CI con nombres estables: `fmt`, `clippy`, `tests`, `scripts`, `cargo-deny`, `gitleaks`, `dco`.
+- **Weather is disabled by default** and there is no default city; the example coordinates are neutral. When it has data, the card shows the attribution "Weather data: Open-Meteo.com (CC BY 4.0)" (the screensaver shows "Open-Meteo" in its label). The README notes that the free Open-Meteo API is for non-commercial use.
+- The example `config.yaml` is in English, uses `language: en` and Unicode icons (no Nerd Fonts needed on a TTY) and has no paths from the author's network. `events.yaml` has future dates.
+- The assistant prompt says "Ask the assistant" instead of a third-party product name; the default system prompt for `ask` is neutral.
+- `install.sh` and `get-sentinux.sh` print their messages in English.
+- License: **MIT OR Apache-2.0** (`LICENSE-MIT`, `LICENSE-APACHE`).
+- Release packages include `THIRD-PARTY-LICENSES.md` (generated with cargo-about) and both license files.
+- CI jobs with stable names: `fmt`, `clippy`, `tests`, `scripts`, `cargo-deny`, `gitleaks`, `dco`.
 
-### Añadido
+### Added
 
-- README: privacidad y conexiones salientes, política de IA, aviso de marcas y de no afiliación.
-- CONTRIBUTING: pull requests con aprobación del dueño, firma DCO obligatoria, política de IA. `.github/CODEOWNERS` y plantilla de pull request con declaración de IA, tests ejecutados y alcance.
+- README: privacy and outbound connections, AI policy, trademark and non-affiliation notice.
+- CONTRIBUTING: pull requests with owner approval, mandatory DCO sign-off, AI policy. `.github/CODEOWNERS` and a pull request template with AI declaration, tests run and scope.
 
 ## [0.3.0] - 2026-11-10
 
-### Añadido
+### Added
 
-- Manifiesto de addons `addon.yaml` (`id`, `api`, `kind: data|view`, `command` array, `interval_sec`, `timeout_ms`, `max_output_bytes`, `env`, `key`, `requires`) y activación por host en `/etc/sentinux/addons.enabled.d/<id>.yaml` (con overrides; la cabecera `# gestionado-por: sentinux-deploy` la usa el deploy). Config nueva: `addons.enabled_dir`, `addons.catalog_dir`, `addons.run_as`, `addons.max_concurrency`. Agregar o quitar addons no requiere reiniciar (addons v1, ver `ADDONS_GUIDE.md`).
-- Ejecución acotada para todos los addons: timeout por addon que mata el grupo de procesos, `kill_on_drop`, stdin nulo, tope de salida, semáforo de concurrencia (2), `SENTINUX_API`, `SENTINUX_ADDON_ID`, `SENTINUX_STATE_DIR`, y `addons.run_as` (requiere crear el usuario en el host).
-- Contrato v1 de addons: `id` opcional, `alerts[]` además de `alert`, `alert.key` para alertas con id estable (`addon_<id>_<key>`), saneado de todo texto. `ejemplo_ups.sh` y las alertas de `bateria.sh` vuelven a funcionar.
-- La tarjeta de addons muestra el dato obsoleto atenuado con "hace N s" y rota por páginas en lugar de cortar en 3; los addons rechazados aparecen con su motivo.
-- Addons de vista (`kind: view`): su tecla cede la pantalla al programa y al terminar se vuelve al dashboard; aparecen en la barra inferior y en la ayuda. Ejemplo `addons/demo-vista` (tecla `v`).
-- El agente ejecuta los addons de datos de su host (activados o `custom_addons`, nunca `addons.d/`) por intervalo y los publica en `/api/status` (`addons`, opcional, sin cambiar `protocol`); el kiosk los muestra en la vista del nodo y genera sus alertas.
-- `custom_addons[].command` acepta también un array (sin shell); se mantiene el string.
-- Addon `addons/adguard` (migrado de `addons.d/adguard.sh`, que queda obsoleto).
-- Versionado del protocolo del agente: `/api/status` incluye `protocol` y `agent_version`; nuevo `GET /api/version`; cabecera `X-Sentinux-Protocol`. El kiosk avisa de forma discreta si el agente tiene otro protocolo o versión.
-- El agente limita conexiones por IP (8), POST por IP (20/min) y responde 503 al instante si está saturado; registra en stderr los 401/403/429/503 con la IP (limitado a 10 líneas/10 s).
-- El kiosk acota a 256 KB las respuestas de `/api/status` y `/api/feed`, consulta hasta 8 nodos a la vez, espacia los reintentos de nodos caídos (backoff con jitter, "reintento en N s") y conserva sus últimas métricas.
-- Despliegue trazable (`deploy/`, ver `docs/dev/despliegue.md`): `sentinux-install` (lado servidor con verificación sha256/firma, releases, rollback automático por `/health`, `addons-sync`), nuevo `sentinux-deploy` con `deploy/hosts.yaml` (incluye nodo2), canario y deriva en `--estado`, `sentinux-drift-check`, plantillas sudoers/authorized_keys y runbook `deploy/INSTALAR-LADO-SERVIDOR.md`.
-- `--version` muestra `0.3.0+<sha12>` (`build.rs`, `src/version.rs`); `rust-toolchain.toml` fija Rust 1.99.1; `Cargo.lock` se versiona.
-- Perfil release con LTO thin y `strip` (binario ~42 % más pequeño); units systemd con hardening adicional; CI con `cargo audit` y builds musl x86_64+aarch64 en tags.
-- Temas `sec9` (por defecto), `neotokyo`, `wired` (claro), `bebop` y `valkyrie`. Los temas anteriores siguen disponibles.
-- `ui.color_mode` (`auto`, `truecolor`, `256`, `16`, `mono`); se respeta `NO_COLOR`.
-- `ui.jp_echo` (ecos en japonés, apagado: la fuente del kiosk no tiene kanji), `ui.scanlines` (líneas de barrido, apagado) y `ui.paint_background` (fondo del tema, encendido).
-- Temperatura de disco y medidor de progreso de addons cuando el dato existe.
-- `ui.allow_quit` (por defecto `true`): con `false`, `q`/`Esc` no cierran el kiosk.
-- `log_file` (opcional): archivo donde se anotan los avisos de ejecución.
-- Recarga de configuración en caliente: guardar en el editor (`c` → `s`) aplica **toda** la configuración (intervalos, nodos, clima, tema, idioma, addons, feed) sin reiniciar. En el editor, `R` relee `config.yaml` de disco y lo aplica; `Ctrl+R` reinicia el proceso (exec del mismo binario, solo Linux).
+- Addon manifest `addon.yaml` (`id`, `api`, `kind: data|view`, `command` array, `interval_sec`, `timeout_ms`, `max_output_bytes`, `env`, `key`, `requires`) and per-host activation in `/etc/sentinux/addons.enabled.d/<id>.yaml` (with overrides; the `# gestionado-por: sentinux-deploy` header is used by the deploy). New config: `addons.enabled_dir`, `addons.catalog_dir`, `addons.run_as`, `addons.max_concurrency`. Adding or removing addons does not require a restart (addons v1, see `ADDONS_GUIDE.md`).
+- Bounded execution for all addons: per-addon timeout that kills the process group, `kill_on_drop`, null stdin, output cap, concurrency semaphore (2), `SENTINUX_API`, `SENTINUX_ADDON_ID`, `SENTINUX_STATE_DIR`, and `addons.run_as` (requires creating the user on the host).
+- Addon contract v1: optional `id`, `alerts[]` in addition to `alert`, `alert.key` for alerts with a stable id (`addon_<id>_<key>`), sanitization of all text. `ejemplo_ups.sh` and the alerts of `bateria.sh` work again.
+- The addons card shows stale data dimmed with "hace N s" (N s ago) and rotates through pages instead of cutting off at 3; rejected addons appear with their reason.
+- View addons (`kind: view`): their key yields the screen to the program and when it finishes you return to the dashboard; they appear in the bottom bar and in the help. Example `addons/demo-vista` (key `v`).
+- The agent runs the data addons of its host (activated or `custom_addons`, never `addons.d/`) at their interval and publishes them in `/api/status` (`addons`, optional, without changing `protocol`); the kiosk shows them in the node view and generates their alerts.
+- `custom_addons[].command` also accepts an array (no shell); the string form is kept.
+- Addon `addons/adguard` (migrated from `addons.d/adguard.sh`, which becomes deprecated).
+- Agent protocol versioning: `/api/status` includes `protocol` and `agent_version`; new `GET /api/version`; `X-Sentinux-Protocol` header. The kiosk discreetly warns if the agent has a different protocol or version.
+- The agent limits connections per IP (8) and POST requests per IP (20/min), and responds 503 immediately when saturated; it logs 401/403/429/503 with the IP to stderr (limited to 10 lines/10 s).
+- The kiosk caps `/api/status` and `/api/feed` responses at 256 KB, queries up to 8 nodes at a time, spaces out retries for down nodes (backoff with jitter, "reintento en N s", i.e. retry in N s) and keeps their last metrics.
+- Traceable deployment (`deploy/`, see `docs/dev/despliegue.md`): `sentinux-install` (server side with sha256/signature verification, releases, automatic rollback via `/health`, `addons-sync`), new `sentinux-deploy` with `deploy/hosts.yaml` (includes nodo2), canary and drift in `--estado`, `sentinux-drift-check`, sudoers/authorized_keys templates and the runbook `deploy/INSTALAR-LADO-SERVIDOR.md`.
+- `--version` shows `0.3.0+<sha12>` (`build.rs`, `src/version.rs`); `rust-toolchain.toml` pins Rust 1.99.1; `Cargo.lock` is versioned.
+- Release profile with thin LTO and `strip` (binary ~42 % smaller); systemd units with additional hardening; CI with `cargo audit` and musl x86_64+aarch64 builds on tags.
+- Themes `sec9` (default), `neotokyo`, `wired` (light), `bebop` and `valkyrie`. The previous themes remain available.
+- `ui.color_mode` (`auto`, `truecolor`, `256`, `16`, `mono`); `NO_COLOR` is respected.
+- `ui.jp_echo` (Japanese echoes, off: the kiosk font has no kanji), `ui.scanlines` (scan lines, off) and `ui.paint_background` (theme background, on).
+- Disk temperature and addon progress gauge when the data exists.
+- `ui.allow_quit` (default `true`): with `false`, `q`/`Esc` do not close the kiosk.
+- `log_file` (optional): file where runtime warnings are recorded.
+- Hot configuration reload: saving in the editor (`c` → `s`) applies **all** the configuration (intervals, nodes, weather, theme, language, addons, feed) without restarting. In the editor, `R` rereads `config.yaml` from disk and applies it; `Ctrl+R` restarts the process (exec of the same binary, Linux only).
 
-### Cambiado
+### Changed
 
-- **Incompatible:** el agente (`sentinux --agent`) ya NO arranca si `agent.bind_address` no es loopback (por defecto `0.0.0.0`) y no hay `agent.api_token`. Requisito de despliegue: todos los nodos con agente deben tener `agent.api_token` configurado y el mismo token en `remote_nodes.servers[].token` del kiosk ANTES de actualizar el binario. Salida de emergencia, bajo tu propio riesgo: `agent.allow_insecure_no_token: true`.
-- **Incompatible:** puerto por defecto del agente 9090 -> 9095 cuando `agent.port` no está en el config (el `config.yaml` de ejemplo ya usaba 9095).
-- **Incompatible:** addons legados (`addons.d/`): en Linux solo se ejecutan los archivos con **bit de ejecución** (`chmod +x`); se ignoran las extensiones `.bak .md .env .json .yaml .yml .txt .conf .old .orig .swp .tmp .disabled .dist .rej .log` y `*.dpkg-*`; se rechazan (con aviso en la tarjeta) los scripts o la carpeta escribibles por grupo/otros o de un propietario distinto de root o del usuario del proceso. Además corren con entorno limpio (lista blanca: `PATH`, `LANG`, `LC_*`, `TZ`; `HOME` = carpeta de estado) y stdout limitado a 16 KiB. Antes de actualizar: `chmod +x` a los scripts que deban seguir corriendo, `chmod go-w` a la carpeta y a los scripts, y pasar por `env:` lo que leyeran del entorno.
-- Primera publicación como código abierto: los ejemplos, fixtures y documentos usan hosts y direcciones genéricas.
-- Interfaz rediseñada con el sistema visual DENNŌ (plan en `docs/PLAN_UI_DENNO.md`): paneles con esquineros, cabecera con código de canal (`SYS.01`, `NET`, `NOD.02`…) y regla; medidores segmentados que avisan con palabra (ALTO desde 75 %, LÍMITE desde 90 %); lámparas de estado con palabra fija (EN LÍNEA, ACTIVO, PROCESANDO, PRECAUCIÓN, FALLO, EN ESPERA); lecturas con ceros a la izquierda (`PING 0014 ms`); banner de peligro con franjas para alertas críticas.
-- Cabecera con pestañas numeradas (`01 LOCAL │ 02 NODO3 …`) y marca de nodo caído; barra de teclas con chips.
-- Asistente: la IA en el color de señal y el operador en el de texto; indicador PROCESANDO con escáner mientras espera; tareas con ATRASADA / VENCE HOY / MAÑANA; confirmación de tarea como banner (Esc la cancela sin salir).
-- Salvapantallas: reloj de bloques en señal con `:` que parpadea a 1 Hz y línea de sesión (`SESIÓN 304 · SÁBADO 31 OCT`); indicador de página.
-- Editor de configuración: interruptores `[ OFF │ ON ]`, listas `‹ valor ›` y muestra de colores del tema.
-- Un nodo caído dice FALLO (antes DESCONECTADO) en las tarjetas y vistas de nodos.
+- **Breaking:** the agent (`sentinux --agent`) no longer starts if `agent.bind_address` is not loopback (default `0.0.0.0`) and there is no `agent.api_token`. Deployment requirement: every node running an agent must have `agent.api_token` configured, and the same token in `remote_nodes.servers[].token` of the kiosk, BEFORE updating the binary. Emergency escape hatch, at your own risk: `agent.allow_insecure_no_token: true`.
+- **Breaking:** default agent port 9090 -> 9095 when `agent.port` is not in the config (the example `config.yaml` already used 9095).
+- **Breaking:** legacy addons (`addons.d/`): on Linux only files with the **execute bit** (`chmod +x`) are run; the extensions `.bak .md .env .json .yaml .yml .txt .conf .old .orig .swp .tmp .disabled .dist .rej .log` and `*.dpkg-*` are ignored; scripts or the directory that are group/other-writable or owned by someone other than root or the process user are rejected (with a warning on the card). They also run with a clean environment (allowlist: `PATH`, `LANG`, `LC_*`, `TZ`; `HOME` = state directory) and stdout limited to 16 KiB. Before updating: `chmod +x` the scripts that must keep running, `chmod go-w` the directory and the scripts, and pass through `env:` whatever they read from the environment.
+- First open source release: examples, fixtures and documents use generic hosts and addresses.
+- Interface redesigned with the DENNŌ visual system (plan in `docs/PLAN_UI_DENNO.md`): panels with corner marks, header with a channel code (`SYS.01`, `NET`, `NOD.02`…) and a rule; segmented gauges that warn with a word (ALTO from 75 %, LÍMITE from 90 %); status lamps with a fixed word (EN LÍNEA, ACTIVO, PROCESANDO, PRECAUCIÓN, FALLO, EN ESPERA); readings with leading zeros (`PING 0014 ms`); striped hazard banner for critical alerts.
+- Header with numbered tabs (`01 LOCAL │ 02 NODO3 …`) and a down-node marker; key bar with chips.
+- Assistant: the AI in the signal color and the operator in the text color; PROCESANDO indicator with a scanner while waiting; tasks with ATRASADA / VENCE HOY / MAÑANA; task confirmation as a banner (Esc cancels it without quitting).
+- Screensaver: block clock in the signal color with a `:` that blinks at 1 Hz and a session line (`SESIÓN 304 · SÁBADO 31 OCT`); page indicator.
+- Configuration editor: `[ OFF │ ON ]` switches, `‹ value ›` lists and a theme color swatch.
+- A down node now says FALLO (previously DESCONECTADO) in the cards and node views.
 
-### Corregido
+### Fixed
 
-- RAM caché lee `Cached`+`Buffers`+`SReclaimable` de /proc/meminfo (antes ~0); la temperatura de CPU elige el sensor correcto (coretemp Package, k10temp, x86_pkg_temp, cpu_thermal; luego acpitz; descarta batería, wifi y nvme) y ordena thermal_zone por número; se cuentan los contenedores Docker detenidos (`all=1`); la probabilidad de lluvia es la real de Open-Meteo (`precipitation_probability_max`) y no se deriva de los mm.
-- La pantalla ya no se congela con un nodo caído, un NFS colgado, el clima o un addon lento: todos los colectores corren en segundo plano y el primer frame se dibuja enseguida.
-- Un NFS colgado ya no acumula hilos: se marca "Colgado" y no se vuelve a consultar hasta que la lectura anterior termine. Los discos se leen con `statvfs` sobre la ruta configurada.
-- Docker se consulta solo por el socket, con plazo total; se quitó el respaldo `docker ps` sin timeout. `brightnessctl` y `setterm` tienen plazo y no frenan el bucle.
-- El lector de teclado se recupera de errores (reintento con espera creciente) y avisa en pantalla.
-- SIGTERM/SIGINT restauran la terminal, el brillo y la consola al salir.
-- El clima sin red ya no escribe sobre la pantalla.
-- La configuración se guarda en la ruta de `--config` y de forma atómica (temporal 0600 + fsync + rename). Si `config.yaml` no parsea: el kiosk arranca con valores por defecto, alerta crítica fija y guardado bloqueado (no pisa nodos ni tokens); el agente sale con código 2.
-- Los nombres de proceso, nodos y textos se recortan por ancho de celda y grafema: ideogramas y emoji ya no desbordan la columna.
-- Pegar texto en el cuadro de preguntas ya no lo envía al llegar un salto de línea (bracketed paste).
+- Cached RAM reads `Cached`+`Buffers`+`SReclaimable` from /proc/meminfo (previously ~0); the CPU temperature picks the right sensor (coretemp Package, k10temp, x86_pkg_temp, cpu_thermal; then acpitz; discards battery, wifi and nvme) and sorts thermal_zone by number; stopped Docker containers are counted (`all=1`); the rain probability is the real one from Open-Meteo (`precipitation_probability_max`) and is not derived from the mm.
+- The screen no longer freezes with a down node, a hung NFS, the weather or a slow addon: all collectors run in the background and the first frame is drawn right away.
+- A hung NFS no longer accumulates threads: it is marked "Colgado" (hung) and is not queried again until the previous read finishes. Disks are read with `statvfs` on the configured path.
+- Docker is queried only through the socket, with a total deadline; the `docker ps` fallback without a timeout was removed. `brightnessctl` and `setterm` have a deadline and do not stall the loop.
+- The keyboard reader recovers from errors (retry with increasing wait) and warns on screen.
+- SIGTERM/SIGINT restore the terminal, the brightness and the console on exit.
+- Weather without a network no longer writes over the screen.
+- The configuration is saved at the `--config` path and atomically (0600 temporary file + fsync + rename). If `config.yaml` does not parse: the kiosk starts with default values, a fixed critical alert and saving blocked (it does not overwrite nodes or tokens); the agent exits with code 2.
+- Process names, nodes and texts are truncated by cell width and grapheme: ideographs and emoji no longer overflow the column.
+- Pasting text into the question box no longer sends it when a line break arrives (bracketed paste).
 
-### Seguridad
+### Security
 
-- Dependencias con avisos de seguridad actualizadas (rustls, rustls-webpki, webpki-roots, quinn-proto, tokio).
-- `addons.run_as` falla cerrado: si Sentinux no corre como root ni como ese usuario, el addon no se ejecuta.
-- El `id` de un addon nunca se interpreta como ruta.
-- Los clientes HTTP hacia agentes y feed no siguen redirecciones.
-- `get-sentinux.sh` verifica el sha256 del paquete y permite fijar la versión con `SENTINUX_VERSION`.
-- `install.sh` copia los addons de ejemplo sin bit de ejecución.
-- `sentinux-drift-check` ya no pasa el token por la línea de órdenes.
-- Los releases publican `SHA256SUMS` y una atestación de procedencia.
+- Dependencies with security advisories updated (rustls, rustls-webpki, webpki-roots, quinn-proto, tokio).
+- `addons.run_as` fails closed: if Sentinux is not running as root or as that user, the addon is not run.
+- An addon's `id` is never interpreted as a path.
+- The HTTP clients toward agents and feed do not follow redirects.
+- `get-sentinux.sh` verifies the sha256 of the package and allows pinning the version with `SENTINUX_VERSION`.
+- `install.sh` copies the example addons without the execute bit.
+- `sentinux-drift-check` no longer passes the token on the command line.
+- Releases publish `SHA256SUMS` and a provenance attestation.
 
 ## [0.2.0] - 2026-10-25
 
-### Añadido
+### Added
 
-- Token bearer para el agente: `agent.api_token`. `/api/status` y `/api/feed` responden `401` sin `Authorization: Bearer <token>`; `/health` y `/ping` siguen abiertos. El cliente envía `remote_nodes.servers[].token`, y un 401 se muestra en la tarjeta como token inválido.
-- Endpoint `/api/feed`, que sirve el JSON de `agent.feed_file` (máx. 256 KB, solo si es JSON válido).
-- Pestaña **Asistente** (`assistant.enabled`, `assistant.node_id`, `assistant.update_interval_sec`): resumen del día, notificaciones por severidad, agenda de hoy y mañana ("Sin eventos" si está vacía), tareas pendientes con las vencidas marcadas y clima del feed (o el local). Muestra hace cuánto se generó el feed y lo marca como viejo pasados 30 minutos.
-- Pestaña **Nodos**: grilla con el servidor local y los remotos lado a lado, medidores, disco, contenedores y sparkline de CPU.
-- Tarjeta **Tendencias**: sparklines de 15 minutos de CPU, RAM, RX y TX (ring buffer en memoria).
-- Salvapantallas con páginas rotativas (reloj y clima, nodos, asistente), configurable con `ui.standby_rotate_seconds` (0 = no rotar).
-- Barra inferior con las teclas, que prioriza salir y ayuda cuando no entran todas, y overlay de ayuda con `?` o `F1`.
-- Flechas izquierda y derecha para cambiar de pestaña, y `1`-`9` para cualquiera de ellas.
-- Tests de agente, feed, historial, i18n y layout con `TestBackend` (80x24, 120x40, 227x54).
+- Bearer token for the agent: `agent.api_token`. `/api/status` and `/api/feed` respond `401` without `Authorization: Bearer <token>`; `/health` and `/ping` remain open. The client sends `remote_nodes.servers[].token`, and a 401 is shown on the card as an invalid token.
+- Endpoint `/api/feed`, which serves the JSON of `agent.feed_file` (max. 256 KB, only if it is valid JSON).
+- **Assistant** tab (`assistant.enabled`, `assistant.node_id`, `assistant.update_interval_sec`): summary of the day, notifications by severity, agenda for today and tomorrow ("Sin eventos" (no events) if empty), pending tasks with overdue ones marked and weather from the feed (or the local one). It shows how long ago the feed was generated and marks it as old after 30 minutes.
+- **Nodes** tab: grid with the local server and the remote ones side by side, gauges, disk, containers and a CPU sparkline.
+- **Trends** card: 15-minute sparklines for CPU, RAM, RX and TX (in-memory ring buffer).
+- Screensaver with rotating pages (clock and weather, nodes, assistant), configurable with `ui.standby_rotate_seconds` (0 = do not rotate).
+- Bottom bar with the keys, which prioritizes quit and help when they do not all fit, and a help overlay with `?` or `F1`.
+- Left and right arrows to switch tabs, and `1`-`9` for any of them.
+- Tests for the agent, feed, history, i18n and layout with `TestBackend` (80x24, 120x40, 227x54).
 
-### Cambiado
+### Changed
 
-- Dashboard adaptativo: 3 columnas desde 180 columnas de ancho, compacto en pantallas chicas.
-- La cabecera se adapta al ancho: acorta los nombres de nodo y oculta el uptime, la fecha y el brillo en pantallas angostas.
-- El historial de red guarda 15 minutos, y la tarjeta de red dibuja solo las muestras más recientes que entran.
-- Se ignoran los eventos de liberación de teclas (terminales con protocolo extendido).
-- URLs del repositorio corregidas a `PMolina00/sentinux`.
+- Adaptive dashboard: 3 columns from 180 columns wide, compact on small screens.
+- The header adapts to the width: it shortens node names and hides the uptime, the date and the brightness on narrow screens.
+- The network history keeps 15 minutes, and the network card draws only the most recent samples that fit.
+- Key release events are ignored (terminals with the extended protocol).
+- Repository URLs corrected to `PMolina00/sentinux`.
 
-### Corregido
+### Fixed
 
-- Avisos de Clippy (`cargo clippy --all-targets -- -D warnings` pasa sin avisos).
+- Clippy warnings (`cargo clippy --all-targets -- -D warnings` passes without warnings).
 
 ## [0.1.1] - 2026-10-25
 
-### Cambiado
+### Changed
 
-- Íconos de estado en lugar de emojis (kmscon no tiene fuente de emoji).
-- Tarjeta de nodos más compacta, con la antigüedad del último dato.
-- Sanitización de textos recibidos de agentes remotos.
+- Status icons instead of emoji (kmscon has no emoji font).
+- More compact nodes card, with the age of the last data.
+- Sanitization of texts received from remote agents.
