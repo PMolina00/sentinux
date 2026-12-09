@@ -1,9 +1,13 @@
 # Sentinux
 
+A lightweight terminal monitor and ambient kiosk for small groups of Linux servers, in one static binary.
+
 **English** | [Español](README.es.md)
 
 [![CI](https://github.com/PMolina00/sentinux/actions/workflows/ci.yml/badge.svg)](https://github.com/PMolina00/sentinux/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/PMolina00/sentinux)](https://github.com/PMolina00/sentinux/releases/latest)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+[![Rust 1.99.1](https://img.shields.io/badge/Rust-1.99.1-orange.svg)](rust-toolchain.toml)
 
 Sentinux is a terminal monitor for small groups of Linux servers. It runs in two ways:
 
@@ -253,6 +257,8 @@ AI tools are allowed, on these conditions:
 Sentinux itself was developed with AI assistance (Claude Code). The author designed, reviewed and tested it, and remains responsible for it.
 
 ## License
+
+Sentinux is dual licensed under **MIT OR Apache-2.0**: you may use it under either license, at your option. (GitHub lists a single license for a dual-licensed repository; the SPDX expression in `Cargo.toml` is `MIT OR Apache-2.0`.)
 
 Licensed under either of
 

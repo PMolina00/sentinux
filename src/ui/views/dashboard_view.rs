@@ -192,8 +192,12 @@ fn render_two_columns(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     if !app.remote_nodes.is_empty() {
         constraints.push(Constraint::Min(remote_card_min(app)));
     }
-    constraints.push(Constraint::Percentage(24)); // Weather
-    constraints.push(Constraint::Percentage(18)); // Calendar
+    // The weather card is only laid out when weather is enabled (off by default).
+    let show_weather = app.config.weather.enabled;
+    if show_weather {
+        constraints.push(Constraint::Percentage(24)); // Weather
+    }
+    constraints.push(Constraint::Percentage(if show_weather { 18 } else { 30 })); // Calendar
     let right = Layout::default()
         .direction(Direction::Vertical)
         .constraints(constraints)
@@ -213,10 +217,13 @@ fn render_two_columns(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
         fresh(f, right[i], app, ctx, CollectorKind::RemoteNodes, "NOD");
         i += 1;
     }
-    render_weather_card_ctx(f, right[i], &app.weather, ctx);
-    fresh(f, right[i], app, ctx, CollectorKind::Weather, "WX");
-    render_calendar_card_ctx(f, right[i + 1], &app.calendar, ctx);
-    fresh(f, right[i + 1], app, ctx, CollectorKind::Calendar, "CAL");
+    if show_weather {
+        render_weather_card_ctx(f, right[i], &app.weather, ctx);
+        fresh(f, right[i], app, ctx, CollectorKind::Weather, "WX");
+        i += 1;
+    }
+    render_calendar_card_ctx(f, right[i], &app.calendar, ctx);
+    fresh(f, right[i], app, ctx, CollectorKind::Calendar, "CAL");
 }
 
 /// Wide screens (e.g. a 227x54 panel): three columns
@@ -252,15 +259,20 @@ fn render_wide(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
         fresh(f, middle[2], app, ctx, CollectorKind::RemoteNodes, "NOD");
     }
 
-    // Right: weather and calendar
-    let right = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([Constraint::Percentage(55), Constraint::Percentage(45)])
-        .split(columns[2]);
-    render_weather_card_ctx(f, right[0], &app.weather, ctx);
-    fresh(f, right[0], app, ctx, CollectorKind::Weather, "WX");
-    render_calendar_card_ctx(f, right[1], &app.calendar, ctx);
-    fresh(f, right[1], app, ctx, CollectorKind::Calendar, "CAL");
+    // Right: weather (only when enabled) and calendar
+    if app.config.weather.enabled {
+        let right = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Percentage(55), Constraint::Percentage(45)])
+            .split(columns[2]);
+        render_weather_card_ctx(f, right[0], &app.weather, ctx);
+        fresh(f, right[0], app, ctx, CollectorKind::Weather, "WX");
+        render_calendar_card_ctx(f, right[1], &app.calendar, ctx);
+        fresh(f, right[1], app, ctx, CollectorKind::Calendar, "CAL");
+    } else {
+        render_calendar_card_ctx(f, columns[2], &app.calendar, ctx);
+        fresh(f, columns[2], app, ctx, CollectorKind::Calendar, "CAL");
+    }
 }
 
 #[cfg(test)]
@@ -415,7 +427,8 @@ pub(crate) mod tests {
 
     #[test]
     fn renders_all_layouts_with_hud_cards() {
-        let app = app();
+        let mut app = app();
+        app.config.weather.enabled = true;
         for (w, h) in SIZES {
             let s = screen(&dashboard(&app, w, h));
             assert!(
@@ -430,6 +443,25 @@ pub(crate) mod tests {
         }
         let wide = screen(&dashboard(&app, 227, 54));
         assert!(wide.contains("TLM") && wide.contains("Nodo4 Cloud"));
+    }
+
+    #[test]
+    fn weather_card_is_hidden_when_weather_is_disabled() {
+        let mut app = app();
+        assert!(!app.config.weather.enabled, "weather is off by default");
+        for (w, h) in [(120, 40), (227, 54)] {
+            let s = screen(&dashboard(&app, w, h));
+            assert!(!s.contains("WX"), "{w}x{h}\n{s}");
+            assert!(
+                s.contains("CAL"),
+                "{w}x{h}: the calendar takes the space\n{s}"
+            );
+        }
+        app.config.weather.enabled = true;
+        for (w, h) in [(120, 40), (227, 54)] {
+            let s = screen(&dashboard(&app, w, h));
+            assert!(s.contains("WX") && s.contains("CAL"), "{w}x{h}\n{s}");
+        }
     }
 
     #[test]

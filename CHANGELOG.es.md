@@ -10,18 +10,9 @@ Los nombres `nodo1` a `nodo4` que aparecen en las entradas son hosts de ejemplo 
 
 ## [Sin publicar]
 
-### Cambiado
+## [0.3.1] - 2026-12-09
 
-- El idioma de la interfaz es inglés por defecto cuando `config.yaml` no define `language`.
-- Los valores de almacenamiento incorporados vigilan solo `/`; el montaje de red `/mnt/storage`, propio de un sitio concreto, ya no genera una alerta crítica falsa en una máquina limpia.
-- `--config` apuntando a un archivo inexistente es ahora un error (código 2) en ambos modos; sin `--config`, un `config.yaml` ausente sigue significando "usar los valores por defecto".
-- `--help` describe un monitor de terminal y la confirmación de `q`.
-- Los manifiestos de addons usan nombres visibles en inglés; el `events.yaml` de ejemplo de la raíz usa fechas muy lejanas.
-- La documentación de contribución ya no menciona identificadores internos de historias; los comentarios y los mensajes de commit van en inglés.
-
-## [0.3.1] - 2026-12-08
-
-Primera versión pública. La 0.3.0 solo se usó internamente.
+Primera versión pública. Sentinux es un monitor de terminal para grupos pequeños de servidores Linux: un panel kiosk a pantalla completa con salvapantallas ambiental, un agente HTTP para los demás servidores, un sistema de addons, scripts de despliegue para flotas y binarios estáticos x86_64 y aarch64. La 0.3.0 solo se usó internamente.
 
 ### Seguridad
 
@@ -38,11 +29,22 @@ Primera versión pública. La 0.3.0 solo se usó internamente.
 - Licencia: **MIT OR Apache-2.0** (`LICENSE-MIT`, `LICENSE-APACHE`).
 - Los paquetes de release incluyen `THIRD-PARTY-LICENSES.md` (generado con cargo-about) y los dos ficheros de licencia.
 - Jobs de CI con nombres estables: `fmt`, `clippy`, `tests`, `scripts`, `cargo-deny`, `gitleaks`, `dco`.
+- El idioma de la interfaz es inglés por defecto cuando `config.yaml` no define `language`.
+- Los valores de almacenamiento incorporados vigilan solo `/`; el montaje de red `/mnt/storage`, propio de un sitio concreto, ya no genera una alerta crítica falsa en una máquina limpia.
+- `--config` apuntando a un archivo inexistente es ahora un error (código 2) en ambos modos; sin `--config`, un `config.yaml` ausente sigue significando "usar los valores por defecto".
+- `--help` describe un monitor de terminal y la confirmación de `q`.
+- Los manifiestos de addons usan nombres visibles en inglés; el `events.yaml` de ejemplo de la raíz usa fechas muy lejanas.
+- La documentación de contribución ya no menciona identificadores internos de historias; los comentarios y los mensajes de commit van en inglés.
 
 ### Añadido
 
 - README: privacidad y conexiones salientes, política de IA, aviso de marcas y de no afiliación.
 - CONTRIBUTING: pull requests con aprobación del dueño, firma DCO obligatoria, política de IA. `.github/CODEOWNERS` y plantilla de pull request con declaración de IA, tests ejecutados y alcance.
+
+### Corregido
+
+- Las alertas que genera el evaluador (discos, temperatura, CPU, RAM, red, Docker, nodos remotos) ahora siguen `language`; con `language: es` seguían saliendo en inglés.
+- La tarjeta de clima ya no se dibuja cuando el clima está desactivado (el valor por defecto); antes mostraba «0.0 °C» sin datos, y ahora el calendario ocupa su espacio.
 
 ## [0.3.0] - 2026-11-10
 
@@ -140,3 +142,6 @@ Primera versión pública. La 0.3.0 solo se usó internamente.
 - Íconos de estado en lugar de emojis (kmscon no tiene fuente de emoji).
 - Tarjeta de nodos más compacta, con la antigüedad del último dato.
 - Sanitización de textos recibidos de agentes remotos.
+
+[Sin publicar]: https://github.com/PMolina00/sentinux/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/PMolina00/sentinux/releases/tag/v0.3.1

@@ -222,6 +222,8 @@ jobs:
           cp "target/$TARGET/release/sentinux" staging/sentinux/
           cp config.yaml events.yaml install.sh sentinux.service sentinux-agent.service LICENSE-MIT LICENSE-APACHE ./*.md staging/sentinux/
           cp -r addons.d addons deploy docs staging/sentinux/
+          # The demo GIF (600 KB) is only for the repository page; the rest of docs/ stays.
+          rm -rf staging/sentinux/docs/demo
           # The example addons ship WITHOUT the execute bit: they are enabled by hand.
           chmod 0644 staging/sentinux/addons.d/*
           chmod 0755 staging/sentinux/sentinux staging/sentinux/install.sh
