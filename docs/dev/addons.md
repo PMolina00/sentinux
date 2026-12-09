@@ -169,7 +169,7 @@ Outside the area, one line in `runtime.rs` (test `view_spec`: `run: Default::def
 | Finding | What was done | Where |
 |---|---|---|
 | A1 | `SENTINUX_CONFIG_DIR` = parent folder of `enabled_dir` (`/etc/sentinux`) in every addon's environment; documented contract (`<id>.yaml`/`<id>.env` for config, `SENTINUX_STATE_DIR` for volatile state) | `exec.rs::config_dir_of`, `ExecEnv::environment`, ADDONS_GUIDE §3 |
-| A3 | `requires.bins` is checked in `PATH` on discovery; if missing, rejection `falta en PATH: x (instalar: apt install y)` → `rechazado` row + warning. `discover_with(cfg, mode, &has_bin)` injects the check (tests) | `discover.rs::missing_bins_reason`, `bin_in_path` |
+| A3 | `requires.bins` is checked in `PATH` on discovery; if missing, rejection `missing from PATH: x (install: apt install y)` → `rechazado` row + warning. `discover_with(cfg, mode, &has_bin)` injects the check (tests) | `discover.rs::missing_bins_reason`, `bin_in_path` |
 | A5 | `run_as` also in the activation (`pick_run_as`: the addon's takes precedence over the global one); supplementary groups are **kept**: they are computed in the parent with `getgrouplist` and the child does `setgroups`+`setgid`+`setuid` in `pre_exec` (only if root); std's `cmd.uid()` is no longer used, since it wiped the groups | `exec.rs::ChildSetup`, `lookup_user`, `user_groups` |
 | A6 | Views with their own group + TTY foreground (`take_foreground`/`reclaim_foreground`); when `max_session_sec` expires: SIGTERM to the group, 2 s, SIGKILL to the group. Data limits: `RLIMIT_AS` (`max_memory_mb`, 1024 MiB by default in manifests, 0 = no cap) and `RLIMIT_NPROC` (`max_procs`, no cap by default), in manifest or activation | `view.rs::launch_view`, `exec.rs`, `mod.rs::RunOpts` |
 | Migration | `addons/respaldo-nube` v1 (from a legacy script); `adguard` reads `$SENTINUX_CONFIG_DIR/adguard.env` with fallback to `/opt/sentinux/adguard.env`; table of differences in ADDONS_GUIDE §9 | `addons/` |
@@ -182,9 +182,9 @@ Rejections already reach the UI through two paths that do not change: (1) `Addon
 error_message: Some(reason) }` rows in `AddonsSnapshot.data` (the card already draws them as `FALLO …`) and (2)
 a line `addon '<id>' rechazado: <reason>` in `AddonsSnapshot.notices` (→ `App.notices`). For a
 warnings view (pending) use **`AddonsSnapshot::rejections()`**, which returns `(id, reason)` already in plain text
-(example reasons: `falta en PATH: smartctl (instalar: apt install smartmontools)`,
-`activado pero no está en el catálogo (...)`, `archivo inseguro: ... escribible por grupo u otros`,
-`la tecla 'g' ya la usa el addon x`). Reasons are sanitized when displayed (`AddonData::sanitize`,
+(example reasons: `missing from PATH: smartctl (install: apt install smartmontools)`,
+`enabled but not in the catalog (...)`, `... is writable by group or others (mode ...)`,
+`key 'g' is already used by addon x`). Reasons are sanitized when displayed (`AddonData::sanitize`,
 cap of 160 characters).
 
 ## Decisions

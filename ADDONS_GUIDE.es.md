@@ -129,7 +129,7 @@ Reglas de validación (si algo falla, **ese** addon se ignora y aparece en la ta
   pasa la comprobación de permisos (abajo). Una ruta absoluta o un nombre suelto (`python3`)
   se buscan en el `PATH` de la lista blanca.
 - Cada ejecutable de `requires.bins` existe en el `PATH` del proceso; si falta alguno el addon
-  se **rechaza** con un motivo accionable, p. ej. `falta en PATH: smartctl (instalar: apt install
+  se **rechaza** con un motivo accionable, p. ej. `missing from PATH: smartctl (install: apt install
   smartmontools)` (sale de `requires.apt`). Los nombres con `/` se comprueban como ruta.
 - Nombres de `env` válidos (`[A-Za-z_][A-Za-z0-9_]*`) y sin el prefijo `SENTINUX_`.
 - Vista: `key` obligatoria, válida, no reservada y no usada por otra vista.

@@ -129,7 +129,7 @@ Validation rules (if anything fails, **that** addon is ignored and appears on th
   passes the permissions check (below). An absolute path or a bare name (`python3`)
   is looked up in the allowlisted `PATH`.
 - Every executable in `requires.bins` exists in the process `PATH`; if any is missing the addon
-  is **rejected** with an actionable reason, e.g. `falta en PATH: smartctl (instalar: apt install
+  is **rejected** with an actionable reason, e.g. `missing from PATH: smartctl (install: apt install
   smartmontools)` (taken from `requires.apt`). Names containing `/` are checked as a path.
 - Valid `env` names (`[A-Za-z_][A-Za-z0-9_]*`) without the `SENTINUX_` prefix.
 - View: `key` is mandatory, valid, not reserved and not used by another view.
