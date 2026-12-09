@@ -55,7 +55,7 @@ La CI también ejecuta `cargo deny check` (advisories, licencias y fuentes, conf
 - **La consola física tiene límites.** Sin emoji en los estilos por defecto; los iconos provienen del conjunto de iconos del tema, que tiene una variante ASCII. Los glifos braille se usan solo para los gráficos de historial en pantallas altas y necesitan una alternativa ASCII.
 - **Redibuja solo cuando algo cambia.** No agregues animaciones que fuercen un redibujado continuo.
 - **Las pruebas no tocan el directorio de trabajo ni el entorno.** Usa directorios temporales únicos y pasa las rutas de forma explícita; nunca llames a `set_current_dir` ni a `env::set_var`.
-- Los comentarios del código y los mensajes de commit están en español. Las descripciones de los pull requests y los issues pueden estar en inglés o en español.
+- Los comentarios del código, los mensajes de commit, las descripciones de los pull requests y los issues están en inglés (los issues también pueden escribirse en español). El español va solo en las tablas del idioma `es`, los documentos `*.es.md` y los datos de prueba que ejercitan el español.
 
 ## Pull requests y aprobación
 
@@ -91,13 +91,13 @@ El mantenedor puede usar IA para ayudarse a revisar, pero aprobar y fusionar es 
 ## Ramas, commits y merges
 
 - Trabaja en una rama (en tu fork si colaboras desde fuera) y abre un pull request contra `main`.
-- Los mensajes de commit son cortos e indican qué cambió y por qué. Cuando un cambio pertenece a una historia registrada, el asunto empieza con su identificador: `SNX-012: recortar nombres por ancho de celda`. Sin historia, usa el área como prefijo: `agente: ...`, `deploy: ...`, `ui: ...`, `docs: ...`.
+- Los mensajes de commit son cortos, en inglés, e indican qué cambió y por qué. Usa el estilo Conventional Commits con el área como ámbito: `fix(agent): ...`, `feat(deploy): ...`, `docs: ...`, `refactor(ui): ...`. El título del pull request sigue el mismo estilo.
 - `main` recibe commits de merge (`--no-ff`), nunca fast-forwards ni historial reescrito con rebase, de modo que cada cambio siga visible como una unidad.
 - `main` siempre debe pasar las comprobaciones anteriores.
 
 ### Cómo se planifican los cambios
 
-El mantenedor planifica el trabajo como historias de usuario pequeñas: criterios de aceptación observables, una lista explícita de "fuera de alcance" y los archivos que el cambio puede tocar. Cada historia tiene un identificador (`SNX-NNN`) y se entrega en su propia rama, con las pruebas escritas antes de la implementación.
+El mantenedor planifica el trabajo como historias de usuario pequeñas: criterios de aceptación observables, una lista explícita de "fuera de alcance" y los archivos que el cambio puede tocar. Cada historia se entrega en su propia rama, con las pruebas escritas antes de la implementación.
 
 No necesitas escribir una historia para contribuir. Ayuda que tu issue o pull request indique las mismas tres cosas: qué debe poder observarse cuando esté terminado, qué dejaste fuera deliberadamente y qué áreas del código toca.
 

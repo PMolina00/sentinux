@@ -41,7 +41,7 @@ There are two kinds:
    addons/<id>/addon.yaml + executable   (catalog: ALL addons)
    addons.d/                             (legacy mode: loose scripts, api 0; kiosk only)
 /etc/sentinux/                         <- owned by the host; the deploy does not overwrite it
-   addons.enabled.d/<id>.yaml            (activación + overrides)
+   addons.enabled.d/<id>.yaml            (activation + overrides)
 ```
 
 **The existence of `/etc/sentinux/addons.enabled.d/<id>.yaml` activates the addon** `<id>` from the
@@ -63,7 +63,7 @@ interval_sec: 120
 timeout_ms: 3000
 env: { ADGUARD_ENV: /etc/sentinux/adguard.env }   # or [NAME, ...] to inherit
 key: g                   # views only: change the key
-run_as: sentinux-addon   # (Linux) usuario de ESTE addon; prevalece sobre addons.run_as (ver §6)
+run_as: sentinux-addon   # (Linux) user of THIS addon; overrides addons.run_as (see §6)
 max_memory_mb: 512       # data: virtual memory cap (RLIMIT_AS); 0 = no cap
 max_procs: 50            # data: cap on the user's processes (RLIMIT_NPROC); 0/absent = no cap
 ```
@@ -72,14 +72,14 @@ The paths are configurable in `config.yaml`:
 
 ```yaml
 addons:
-  enabled: true                               # interruptor general (también en Config)
+  enabled: true                               # master switch (also in Config)
   enabled_dir: /etc/sentinux/addons.enabled.d # host activations
-  catalog_dir: /opt/sentinux/addons           # catálogo
+  catalog_dir: /opt/sentinux/addons           # catalog
   directory: addons.d                         # legacy mode (kiosk only)
-  update_interval_sec: 10                     # intervalo por defecto y cada cuánto se redescubre
-  max_concurrency: 2                          # addons ejecutándose a la vez
+  update_interval_sec: 10                     # default interval, and how often addons are rediscovered
+  max_concurrency: 2                          # addons running at the same time
   # run_as: sentinux-addon                    # (Linux) user for the addons; see Security
-  custom_addons: []                           # ver §4
+  custom_addons: []                           # see §4
 ```
 
 Adding or removing an activation does **not** require a restart: it is rediscovered every
@@ -97,8 +97,8 @@ The loser is ignored with a warning in the log (useful when migrating: the old `
 id: adguard              # [a-z0-9_-], same as its folder name
 name: AdGuard Home
 version: 1.0.0
-api: 1                   # versión del contrato; otra => se ignora con aviso
-kind: data               # data | view | action (action: no soportado aún)
+api: 1                   # contract version; any other value => ignored with a warning
+kind: data               # data | view | action (action: not supported yet)
 command: ["./run"]       # array, no shell. "./x" = relative to the addon folder
 interval_sec: 60         # 2 .. 86400 (default addons.update_interval_sec)
 timeout_ms: 1500         # 100 .. 30000 (default 2000)
@@ -106,16 +106,16 @@ max_output_bytes: 16384  # 1024 .. 1048576 (default 16 KiB)
 env: [ADGUARD_ENV]       # extra variables (list = inherit; map = fixed value)
 max_memory_mb: 1024      # data: RLIMIT_AS in MiB (default 1024; 0 = no cap; 16..65536)
 max_procs: 0             # data: RLIMIT_NPROC (default no cap; note: counts the WHOLE uid)
-requires: { bins: [curl], apt: [curl] }   # bins: el núcleo rechaza el addon si falta alguno en PATH
+requires: { bins: [curl], apt: [curl] }   # bins: the core rejects the addon if one is missing from PATH
 ```
 
 ```yaml
 # view addon
 id: galeria
-name: Galería
+name: Gallery
 api: 1
 kind: view
-key: g                   # el núcleo rechaza las teclas suyas
+key: g                   # the core rejects keys it reserves for itself
 command: ["./sentinux-galeria"]
 max_session_sec: 3600    # optional
 requires: { bins: [mpv, chafa] }
@@ -145,11 +145,11 @@ The addon prints **a single JSON** to stdout and exits with code 0:
   "title": "AdGuard Home",
   "status": "ok",
   "metrics": [
-    { "label": "Protección", "value": "Activa", "status": "ok" },
-    { "label": "Bloqueadas", "value": "1.204 (12,3%)", "status": "ok", "progress_percent": 12.3 }
+    { "label": "Protection", "value": "Active", "status": "ok" },
+    { "label": "Blocked", "value": "1,204 (12.3%)", "status": "ok", "progress_percent": 12.3 }
   ],
   "alerts": [
-    { "key": "caido", "title": "AdGuard caído", "message": "El DNS no responde", "severity": "critical" }
+    { "key": "down", "title": "AdGuard down", "message": "DNS is not responding", "severity": "critical" }
   ]
 }
 ```
@@ -312,7 +312,7 @@ An old kiosk ignores the field; a new kiosk with an old agent simply sees no add
 `addons/adguard/` in the repo:
 
 ```
-addons/adguard/addon.yaml   (manifiesto, ver §2)
+addons/adguard/addon.yaml   (manifest, see §2)
 addons/adguard/run          (sh + python3; credentials: $ADGUARD_ENV, $SENTINUX_CONFIG_DIR/adguard.env
                              or, for legacy compatibility, /opt/sentinux/adguard.env)
 ```

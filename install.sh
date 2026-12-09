@@ -3,7 +3,7 @@
 # install.sh: MANUAL installation of Sentinux on ONE host.
 #
 # To manage several hosts you can instead use deploy/sentinux-deploy (on the build
-# machine) + deploy/sentinux-install (on each host); see docs/dev/despliegue.md and
+# machine) + deploy/sentinux-install (on each host); see
 # deploy/INSTALAR-LADO-SERVIDOR.md.
 #
 # What it does: copies the binary to /opt/sentinux, creates config.yaml/events.yaml if

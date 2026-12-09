@@ -36,7 +36,7 @@ Guía para autores: `ADDONS_GUIDE.es.md` (contrato, manifiesto, seguridad, vista
   tarjeta vacía un instante (como antes). Soltar el colector (recarga de config) aborta el
   `JoinSet` → `kill_on_drop` y el guardián de grupo matan a los hijos.
 - **`DataUpdate::Addons` pasó a `Box<AddonsSnapshot>`** (datos + vistas + avisos nuevos).
-  Cambio mínimo en `events.rs`/`app.rs`/`runtime.rs` (ver `kiosk-runtime.es.md`).
+  Cambio mínimo en `events.rs`/`app.rs`/`runtime.rs`.
 - **Grupo de procesos**: solo addons de datos. El guardián `GroupKill` se suelta *antes* que el
   `Child`: el líder sigue sin cosechar, así que el pgid no puede estar reutilizado. Tras una
   salida normal **no** se mata el grupo (evita matar un pgid reciclado); un nieto que quede con
@@ -127,7 +127,7 @@ no se hizo nada de eso. Hoy se rechaza con "kind: action no soportado aún".
   archivo o poner `env: {ADGUARD_ENV: /opt/sentinux/adguard.env}` en la activación.
 - `/run/sentinux/addons` solo se puede crear como root. Con el kiosk como root funciona; si
   no, se usa `$TMPDIR/sentinux-addons-<uid>/<id>`. Mejor: `RuntimeDirectory=sentinux` en los
-  units (ver `despliegue.es.md`). El unit del agente con `ProtectSystem=strict`/`PrivateTmp` puede
+  units. El unit del agente con `ProtectSystem=strict`/`PrivateTmp` puede
   forzar el respaldo en /tmp privado: **pendiente de verificar**.
 - `run_as` desde el agente: si el unit tiene `CapabilityBoundingSet=` vacío (propuesta A7 de `agente-protocolo.es.md`), el
   proceso no podrá hacer setuid y todo addon fallará con aviso "sin permiso". Habría que
@@ -140,7 +140,7 @@ no se hizo nada de eso. Hoy se rechaza con "kind: action no soportado aún".
   "Ejecutar scripts addons (addons.d/)" quedaron viejos (pendiente).
 - **Avisos no visibles en pantalla**: los avisos (sin +x, tapados por precedencia, `run_as`
   sin usuario) van a `App.notices` y a `log_file`; `App.notices` todavía no se muestra en
-  ninguna vista (pendiente, ya anotado en kiosk-runtime.es.md).
+  ninguna vista (pendiente).
 - `remote_nodes_card` y `nodes_view` no muestran los addons remotos (solo la vista del nodo).
   Un nodo caído conserva sus addons (obsoletos) pero no genera alertas de addons.
 - ~~El kiosk no comprueba `requires.bins`~~: resuelto en la segunda iteración (rechazo al descubrir).

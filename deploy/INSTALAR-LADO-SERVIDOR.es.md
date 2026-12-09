@@ -2,7 +2,7 @@
 
 [English](INSTALAR-LADO-SERVIDOR.md) | **Español**
 
-Este documento es un runbook dirigido a quien administre la flota de hosts de Sentinux. Describe un procedimiento que ya existe y está implementado en `deploy/`, pero que hay que ejecutar a mano una vez por host. Las verificaciones en hosts reales que se mencionan como pendientes siguen siendo pendientes del proyecto. El diseño del sistema de despliegue está en `docs/dev/despliegue.es.md`.
+Este documento es un runbook dirigido a quien administre la flota de hosts de Sentinux. Describe un procedimiento que ya existe y está implementado en `deploy/`, pero que hay que ejecutar a mano una vez por host. Las verificaciones en hosts reales que se mencionan como pendientes siguen siendo pendientes del proyecto.
 
 Los ejemplos usan una flota de cuatro hosts: `nodo1` (kiosk principal con panel físico), `nodo2` (segundo kiosk, con la galería), `nodo3` (servidor de almacenamiento, solo agente) y `nodo4` (servidor remoto en la nube, solo agente, aarch64, por WireGuard). `build` es la máquina desde la que se compila y despliega.
 
@@ -17,8 +17,8 @@ Convenciones: `H` = nombre del host. El usuario de despliegue puede ser distinto
 ## 0. Requisitos previos
 
 1. El repo está en `~/proyectos/sentinux` de la máquina de build, con este árbol (rama `main`) ya mergeado y el
-   `sentinux-deploy` del repo instalado en `~/.local/bin` (si no, sigue "Preparar la máquina de build en 5 pasos"
-   en `docs/dev/despliegue.es.md`).
+   `sentinux-deploy` del repo instalado en `~/.local/bin` (si no, copia
+   `deploy/sentinux-deploy` ahí y hazlo ejecutable).
 2. **nodo3 y nodo2 tienen `agent.api_token` configurado** (el agente que expone el puerto 9095 fuera de
    loopback debe exigir token). Sin eso, no sigas: el despliegue funciona, pero el agente queda abierto.
 3. Alias SSH `sx-nodo2` en `~/.ssh/config` de la máquina de build (en el ejemplo, los de los otros hosts ya existen). Copia el bloque de

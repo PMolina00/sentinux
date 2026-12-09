@@ -4,7 +4,7 @@
 # Settings (environment variables in the activation file, see README.md):
 #   env: { SMART_MOUNTS: "/srv/disk1 /srv/disk2 /srv/pool", SMART_TEMP_WARN: "55" }
 id: smart
-name: Discos SMART
+name: SMART Disks
 version: 1.0.0
 api: 1
 kind: data

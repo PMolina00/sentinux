@@ -29,30 +29,30 @@ This document details the technical architecture, design principles and internal
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│                        CAPA DE PRESENTACIÓN (UI)                       │
+│                        PRESENTATION LAYER (UI)                       │
 │                                                                        │
 │  ┌─────────────────────────┐  ┌────────────────┐  ┌─────────────────┐  │
-│  │   Dashboard General     │  │ Standby Kiosk  │  │ Config Editor   │  │
-│  │ (Tabs: Local + Remotos) │  │  (Screensaver) │  │  (In-App Config)│  │
+│  │   General Dashboard     │  │ Standby Kiosk  │  │ Config Editor   │  │
+│  │ (Tabs: Local + Remote) │  │  (Screensaver) │  │  (In-App Config)│  │
 │  └────────────┬────────────┘  └───────┬────────┘  └────────┬────────┘  │
 │               │                       │                    │           │
 │               ▼                       ▼                    ▼           │
 │  ┌──────────────────────────────────────────────────────────────────┐  │
-│  │     Componentes Reutilizables (System, Storage, Net, Weather,    │  │
+│  │     Reusable Components (System, Storage, Net, Weather,    │  │
 │  │            Calendar, Remote Nodes, Addons, Alerts)               │  │
 │  └──────────────────────────────────┬───────────────────────────────┘  │
 └─────────────────────────────────────┼──────────────────────────────────┘
-                                      │ Estado Actual (`App`)
+                                      │ Current State (`App`)
                                       ▼
 ┌────────────────────────────────────────────────────────────────────────┐
-│                      CAPA DE ESTADO Y CONTROL (`App`)                  │
+│                      STATE AND CONTROL LAYER (`App`)                  │
 │                                                                        │
-│  - Modo de Vista: Dashboard | Standby | Config                         │
-│  - Pestañas activas: Servidor Local (0) | Nodos Remotos (1..N)         │
-│  - Anti Burn-in Pixel Shifter (Salvapantalla)                          │
-│  - Brillo de Pantalla (sysfs / brightnessctl)                          │
-│  - Gestor de Alertas Prioritarias (Criticas, Advertencias, Info)       │
-│  - Borrador de Configuración y Persistencia en `config.yaml`           │
+│  - View Mode: Dashboard | Standby | Config                         │
+│  - Active tabs: Local Server (0) | Remote Nodes (1..N)         │
+│  - Anti Burn-in Pixel Shifter (Screensaver)                          │
+│  - Screen Brightness (sysfs / brightnessctl)                          │
+│  - Prioritized Alert Manager (Critical, Warning, Info)       │
+│  - Config Draft and Persistence in `config.yaml`           │
 └─────────────────────────────────────▲──────────────────────────────────┘
                                       │ Eventos (`AppEvent`)
                                       │
@@ -74,7 +74,7 @@ This document details the technical architecture, design principles and internal
 └─────────────────────────────────────▲──────────────────────────────────┘
                                       │
 ┌─────────────────────────────────────┴──────────────────────────────────┐
-│                   COLECTORES Y MÓDULOS DE RECOLECCIÓN                  │
+│                   COLLECTORS AND COLLECTION MODULES                  │
 │                                                                        │
 │  ┌────────────────────────┐  ┌────────────────────────┐  ┌───────────┐ │
 │  │ SystemCollector        │  │ DiskCollector          │  │ NetColl.  │ │
@@ -97,7 +97,7 @@ This document details the technical architecture, design principles and internal
 - `src/app.rs`: Global state (`App`), the `ViewMode` enum (`Dashboard`, `Standby`, `Config`), tabs (`Tab`: `Local`, `Remote(n)`, `Nodes`, `Assistant`), rotating screensaver pages (`StandbyPage`), history for sparklines, help overlay, keyboard navigation, configuration adjustment and inactivity checking.
 - `src/config.rs`: Strongly typed configuration structure that can be deserialized/serialized from `config.yaml` (`AppConfig`, `AddonsConfig`, `RemoteNodesConfig`, `BrightnessConfig`, etc.), with support for hot saving (`save`).
 - `src/events.rs`: Event bus (tokio MPSC channel): keyboard reader with retry and `InputHandle` (pause/resume), coalesced 250 ms tick, signals and the `AppEvent`/`DataUpdate` types.
-- `src/runtime.rs`: Main loop (`run_loop`, testable with `TestBackend` and `tokio::time::pause`) and collector supervisor: each collector is a background task with `MissedTickBehavior::Skip` and keeps an "unapplied result"; when a new config is applied, the set is aborted and another one is launched with a new generation. Details in `docs/dev/kiosk-runtime.md`.
+- `src/runtime.rs`: Main loop (`run_loop`, testable with `TestBackend` and `tokio::time::pause`) and collector supervisor: each collector is a background task with `MissedTickBehavior::Skip` and keeps an "unapplied result"; when a new config is applied, the set is aborted and another one is launched with a new generation.
 - `src/agent.rs`: Minimal HTTP server over `tokio::net::TcpListener` (no Hyper) to run as a daemon on secondary nodes. Endpoints: `GET /health` (open), `GET /api/status` (JSON metrics, with `protocol` and `agent_version`), `GET /api/version` (`{protocol, agent_version}`), `GET /api/feed` (feed read from `agent.feed_file`), `POST /api/action` (ack/done to `agent.actions_file`) and `POST /api/ask` (proxy to the loopback gateway `agent.ask`). GET requests require `Authorization: Bearer <agent.api_token>` if it is defined; POST requests ALWAYS require `agent.write_token` (different from the read token; without it they respond `403`). All responses carry `X-Sentinux-Protocol` (the protocol version, currently 1; change it only on breaking changes, new fields are optional with `serde(default)`). If `bind_address` is not loopback and there is no `api_token`, the agent does NOT start (unless `agent.allow_insecure_no_token: true`). Defenses: accept + `try_acquire` with an immediate 503, 8 connections per IP, 2 s header timeout, global and per-IP POST limit, single-flight metrics refresh in `spawn_blocking`, rate-limited logging of 401/403/429/503 with the IP. Details in `docs/dev/agente-protocolo.md`.
 - `src/console_inhibit.rs`: Low-level driver to prevent the physical monitor from powering off or suspending on Linux Virtual Consoles (TTYs), emulating activity and interacting with sysfs and ANSI escape sequences.
 - `src/self_metrics.rs` and `src/proc_util.rs`: The kiosk's own metrics (RSS, process CPU, loop delay) and execution of helper subprocesses (`setterm`, `brightnessctl`) with a maximum deadline.

@@ -55,7 +55,7 @@ Small, well-understood items. Most have a draft issue and are good places to sta
 Larger ideas that need a design decision first.
 
 - **Encrypted transport.** Agents over a VPN as a documented option, or optional TLS with a user-provided certificate. Today the agent speaks plain HTTP and relies on a trusted network or a VPN; see [docs/decisiones.md](docs/decisiones.md).
-- **Graphical view mode.** A pixel-rendered frontend for old hardware with no GPU acceleration, alongside the TUI. Only a study exists: [docs/dev/modo-grafico.md](docs/dev/modo-grafico.md).
+- **Graphical view mode.** A pixel-rendered frontend for old hardware with no GPU acceleration, alongside the TUI. Only a preliminary study exists; nothing is implemented.
 - **`kind: action` addons.** Actions with confirmation that do not take over the screen. The design exists; it is not implemented and the loader rejects it.
 - **Interactive process control.** Terminate processes (`SIGTERM`, `SIGKILL`) from the dashboard, after sorting and filtering.
 - **More alert channels.** Telegram, Discord and a generic JSON webhook, with anti-flapping and rate limits.

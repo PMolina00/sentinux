@@ -36,7 +36,7 @@ Guide for authors: `ADDONS_GUIDE.md` (contract, manifest, security, views, migra
   empty for a moment (as before). Dropping the collector (config reload) aborts the
   `JoinSet` → `kill_on_drop` and the group guard kill the children.
 - **`DataUpdate::Addons` became `Box<AddonsSnapshot>`** (data + views + new warnings).
-  Minimal change in `events.rs`/`app.rs`/`runtime.rs` (see `kiosk-runtime.md`).
+  Minimal change in `events.rs`/`app.rs`/`runtime.rs`.
 - **Process group**: data addons only. The `GroupKill` guard is dropped *before* the
   `Child`: the leader is still not reaped, so the pgid cannot have been reused. After a normal
   exit the group is **not** killed (this avoids killing a recycled pgid); a grandchild that keeps
@@ -126,7 +126,7 @@ none of that was done. Today it is rejected with "kind: action no soportado aún
   file or put `env: {ADGUARD_ENV: /opt/sentinux/adguard.env}` in the activation.
 - `/run/sentinux/addons` can only be created as root. With the kiosk as root it works; otherwise
   `$TMPDIR/sentinux-addons-<uid>/<id>` is used. Better: `RuntimeDirectory=sentinux` in the
-  units (see `despliegue.md`). The agent's unit with `ProtectSystem=strict`/`PrivateTmp` may
+  units. The agent's unit with `ProtectSystem=strict`/`PrivateTmp` may
   force the fallback into a private /tmp: **pending verification**.
 - `run_as` from the agent: if the unit has an empty `CapabilityBoundingSet=` (proposal A7 of `agente-protocolo.md`), the
   process will not be able to setuid and every addon will fail with the warning "sin permiso" ("no permission"). `CAP_SETUID CAP_SETGID` would have to be
@@ -139,7 +139,7 @@ none of that was done. Today it is rejected with "kind: action no soportado aún
   "Ejecutar scripts addons (addons.d/)" ("Run addon scripts (addons.d/)") were left outdated (pending).
 - **Warnings not visible on screen**: the warnings (no +x, shadowed by precedence, `run_as`
   without a user) go to `App.notices` and to `log_file`; `App.notices` is still not shown in
-  any view (pending, already noted in kiosk-runtime.md).
+  any view (pending).
 - `remote_nodes_card` and `nodes_view` do not show the remote addons (only the node view).
   A downed node keeps its (stale) addons but does not generate addon alerts.
 - ~~The kiosk does not check `requires.bins`~~: resolved in the second iteration (rejection on discovery).

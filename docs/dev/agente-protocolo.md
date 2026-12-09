@@ -64,7 +64,7 @@ What the agent really needs: to read `/proc` and `/sys` (sysinfo, temperatures),
 (actions_file). It does not need capabilities, raw sockets or modules.
 
 ```ini
-# Añadir a [Service] de sentinux-agent.service
+# Add to [Service] in sentinux-agent.service
 CapabilityBoundingSet=
 AmbientCapabilities=
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
@@ -84,7 +84,7 @@ MemoryMax=128M
 TasksMax=64
 LimitNOFILE=1024
 UMask=0077
-# Si el agente deja de correr como root (ver abajo), añadir:
+# If the agent stops running as root (see below), add:
 # User=sentinux
 # SupplementaryGroups=docker
 ```

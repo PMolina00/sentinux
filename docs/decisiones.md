@@ -14,7 +14,7 @@ This document gathers the Sentinux design decisions that most shape the code, wi
 - It works over SSH, on a TTY or in a kiosk, with the same code.
 - The interface is limited to what a console can draw (see "Physical console constraints").
 - A browser in kiosk mode was evaluated and ruled out for the panel: on an old Atom processor it is estimated at 150 to 600 MB of RAM. A web view remains reasonable as a remote view (phone or PC), not as the server's own screen.
-- The possible evolution to a dedicated graphical mode, without a browser, is studied in [docs/dev/modo-grafico.md](dev/modo-grafico.md); it is not implemented.
+- The possible evolution to a dedicated graphical mode, without a browser, has been studied; it is not implemented.
 
 ## Static musl binary
 
@@ -183,9 +183,9 @@ This document gathers the Sentinux design decisions that most shape the code, wi
 
 ## About the development process and the history
 
-The project is planned with small user stories, each with a `SNX-NNN` identifier: observable acceptance criteria, a list of what is out of scope and the files that may be touched. Acceptance tests are written before implementing, each story is delivered on its own branch and merged with a `--no-ff` merge, so that each change remains visible as a unit.
+The project is planned with small user stories: observable acceptance criteria, a list of what is out of scope and the files that may be touched. Acceptance tests are written before implementing, each story is delivered on its own branch and merged with a `--no-ff` merge, so that each change remains visible as a unit.
 
-That full process was followed only in the first stories: SNX-001 to SNX-003 (late October 2026). Afterwards, between late October and 10 November 2026, a full review of the project was resolved in work phases organized by area (core, agent, deployment, addons and interface). Those changes were integrated with commits that carry no story identifier, and no retroactive stories exist for them: this document does not invent numbers that never existed.
+That full process was followed only in the first stories: the first few stories (late October 2026). Afterwards, between late October and 10 November 2026, a full review of the project was resolved in work phases organized by area (core, agent, deployment, addons and interface). Those changes were integrated with commits that carry no story identifier, and no retroactive stories were written for them.
 
 That is why the public repository starts with a new history, at version 0.3.1, on the tree already reviewed for publication. The earlier history is kept privately.
 

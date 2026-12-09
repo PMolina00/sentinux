@@ -5,25 +5,26 @@
 # Tags are free text: backup, maintenance, personal, work, server, etc.
 # Priority: high, medium, normal or low.
 # The calendar shows events in date order: replace these examples with your own
-# and keep the dates in the future.
+# and keep the dates in the future. The dates below are far away on purpose, so the
+# sample never goes stale; they are placeholders only.
 
 events:
   - title: "Full backup to the storage server"
-    date: "2027-01-03 03:00"
+    date: "2099-01-03 03:00"
     tag: "server"
     priority: "high"
 
   - title: "Security updates"
-    date: "2027-01-05 10:00"
+    date: "2099-01-05 10:00"
     tag: "maintenance"
     priority: "medium"
 
   - title: "Planning meeting"
-    date: "2027-01-06 16:30"
+    date: "2099-01-06 16:30"
     tag: "work"
     priority: "normal"
 
   - title: "Log rotation and Docker cleanup"
-    date: "2027-01-08 04:00"
+    date: "2099-01-08 04:00"
     tag: "server"
     priority: "low"

@@ -203,7 +203,9 @@ Se describe mediante un manifiesto `addon.yaml` y se habilita por host en `/etc/
 
 ## Despliegue en varios hosts
 
-`deploy/sentinux-deploy` compila los binarios estáticos, los empaqueta con un manifiesto y los instala en los hosts listados en `deploy/hosts.yaml` mediante una clave SSH restringida. El lado del servidor (`deploy/sentinux-install`) verifica el paquete, conserva los releases anteriores y revierte si falla la comprobación de salud. Empieza por [docs/dev/despliegue.es.md](docs/dev/despliegue.es.md).
+`deploy/sentinux-deploy` compila los binarios estáticos, los empaqueta con un manifiesto y los instala en los hosts listados en `deploy/hosts.yaml` mediante una clave SSH restringida. El lado del servidor (`deploy/sentinux-install`) verifica el paquete, conserva los releases anteriores y revierte si falla la comprobación de salud. Empieza por [deploy/INSTALAR-LADO-SERVIDOR.es.md](deploy/INSTALAR-LADO-SERVIDOR.es.md).
+
+Nota: el vocabulario de línea de comandos de `deploy/` (opciones como `--salida` o `--nodos`, subcomandos como `limpiar`) y algunos nombres de archivo (`INSTALAR-LADO-SERVIDOR.md`, `retirar`, `retirados/`) están en español a propósito, porque forman parte de instalaciones ya desplegadas. Sus mensajes de salida están en inglés.
 
 ## Documentación
 
@@ -211,7 +213,7 @@ Cada documento existe en inglés (`X.md`) y en español (`X.es.md`); cada archiv
 
 - [ARCHITECTURE.es.md](ARCHITECTURE.es.md): diseño interno.
 - [ADDONS_GUIDE.es.md](ADDONS_GUIDE.es.md): cómo escribir addons.
-- [docs/dev/](docs/dev/): notas para desarrolladores sobre el protocolo del agente, los addons, el despliegue, el entorno de ejecución del kiosk, el addon galeria y un estudio de un posible modo gráfico.
+- [docs/dev/](docs/dev/): notas para desarrolladores sobre el protocolo del agente, los addons y el addon galeria.
 - [docs/decisiones.es.md](docs/decisiones.es.md): decisiones de diseño y sus motivos.
 - [ROADMAP.es.md](ROADMAP.es.md) y [CHANGELOG.es.md](CHANGELOG.es.md).
 

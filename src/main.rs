@@ -66,6 +66,13 @@ async fn main() -> Result<()> {
     let custom_port = opts.port;
     let config_path = opts.config;
 
+    // An explicit --config that points to nothing is a usage error in both modes
+    // (without --config, a missing config.yaml just means "use the defaults").
+    if opts.config_explicit && !std::path::Path::new(&config_path).exists() {
+        eprintln!("Error: configuration file '{config_path}' does not exist");
+        std::process::exit(2);
+    }
+
     // If config.yaml exists but does not parse:
     //    - agent: exit with code 2 (the defaults listen on 0.0.0.0 without a
     //      token; silently starting like that would be worse than not starting);

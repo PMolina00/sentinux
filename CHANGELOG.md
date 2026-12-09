@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The names `nodo1` to `nodo4` that appear in the entries are example hosts of a fleet of four machines.
 
+## [Unreleased]
+
+### Changed
+
+- The interface language now defaults to English when `config.yaml` has no `language`.
+- The built-in storage defaults monitor only `/`; the site-specific `/mnt/storage` network mount no longer raises a false critical alert on a clean machine.
+- `--config` pointing to a missing file is now an error (exit 2) in both modes; without `--config` a missing `config.yaml` still means "use the defaults".
+- `--help` describes a terminal monitor and the `q` confirmation.
+- Addon manifests use English display names; the root `events.yaml` sample uses far-future dates.
+- Contribution docs no longer reference internal story identifiers; comments and commit messages are in English.
+
 ## [0.3.1] - 2026-12-08
 
 First public release. 0.3.0 was only used internally.
@@ -48,7 +59,7 @@ First public release. 0.3.0 was only used internally.
 - Agent protocol versioning: `/api/status` includes `protocol` and `agent_version`; new `GET /api/version`; `X-Sentinux-Protocol` header. The kiosk discreetly warns if the agent has a different protocol or version.
 - The agent limits connections per IP (8) and POST requests per IP (20/min), and responds 503 immediately when saturated; it logs 401/403/429/503 with the IP to stderr (limited to 10 lines/10 s).
 - The kiosk caps `/api/status` and `/api/feed` responses at 256 KB, queries up to 8 nodes at a time, spaces out retries for down nodes (backoff with jitter, "reintento en N s", i.e. retry in N s) and keeps their last metrics.
-- Traceable deployment (`deploy/`, see `docs/dev/despliegue.md`): `sentinux-install` (server side with sha256/signature verification, releases, automatic rollback via `/health`, `addons-sync`), new `sentinux-deploy` with `deploy/hosts.yaml` (includes nodo2), canary and drift in `--estado`, `sentinux-drift-check`, sudoers/authorized_keys templates and the runbook `deploy/INSTALAR-LADO-SERVIDOR.md`.
+- Traceable deployment (`deploy/`, see `deploy/INSTALAR-LADO-SERVIDOR.md`): `sentinux-install` (server side with sha256/signature verification, releases, automatic rollback via `/health`, `addons-sync`), new `sentinux-deploy` with `deploy/hosts.yaml` (includes nodo2), canary and drift in `--estado`, `sentinux-drift-check`, sudoers/authorized_keys templates and the runbook `deploy/INSTALAR-LADO-SERVIDOR.md`.
 - `--version` shows `0.3.0+<sha12>` (`build.rs`, `src/version.rs`); `rust-toolchain.toml` pins Rust 1.99.1; `Cargo.lock` is versioned.
 - Release profile with thin LTO and `strip` (binary ~42 % smaller); systemd units with additional hardening; CI with `cargo audit` and musl x86_64+aarch64 builds on tags.
 - Themes `sec9` (default), `neotokyo`, `wired` (light), `bebop` and `valkyrie`. The previous themes remain available.

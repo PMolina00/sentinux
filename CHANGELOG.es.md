@@ -8,6 +8,17 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 Los nombres `nodo1` a `nodo4` que aparecen en las entradas son hosts de ejemplo de una flota de cuatro equipos.
 
+## [Sin publicar]
+
+### Cambiado
+
+- El idioma de la interfaz es inglés por defecto cuando `config.yaml` no define `language`.
+- Los valores de almacenamiento incorporados vigilan solo `/`; el montaje de red `/mnt/storage`, propio de un sitio concreto, ya no genera una alerta crítica falsa en una máquina limpia.
+- `--config` apuntando a un archivo inexistente es ahora un error (código 2) en ambos modos; sin `--config`, un `config.yaml` ausente sigue significando "usar los valores por defecto".
+- `--help` describe un monitor de terminal y la confirmación de `q`.
+- Los manifiestos de addons usan nombres visibles en inglés; el `events.yaml` de ejemplo de la raíz usa fechas muy lejanas.
+- La documentación de contribución ya no menciona identificadores internos de historias; los comentarios y los mensajes de commit van en inglés.
+
 ## [0.3.1] - 2026-12-08
 
 Primera versión pública. La 0.3.0 solo se usó internamente.
@@ -48,7 +59,7 @@ Primera versión pública. La 0.3.0 solo se usó internamente.
 - Versionado del protocolo del agente: `/api/status` incluye `protocol` y `agent_version`; nuevo `GET /api/version`; cabecera `X-Sentinux-Protocol`. El kiosk avisa de forma discreta si el agente tiene otro protocolo o versión.
 - El agente limita conexiones por IP (8), POST por IP (20/min) y responde 503 al instante si está saturado; registra en stderr los 401/403/429/503 con la IP (limitado a 10 líneas/10 s).
 - El kiosk acota a 256 KB las respuestas de `/api/status` y `/api/feed`, consulta hasta 8 nodos a la vez, espacia los reintentos de nodos caídos (backoff con jitter, "reintento en N s") y conserva sus últimas métricas.
-- Despliegue trazable (`deploy/`, ver `docs/dev/despliegue.es.md`): `sentinux-install` (lado servidor con verificación sha256/firma, releases, rollback automático por `/health`, `addons-sync`), nuevo `sentinux-deploy` con `deploy/hosts.yaml` (incluye nodo2), canario y deriva en `--estado`, `sentinux-drift-check`, plantillas sudoers/authorized_keys y runbook `deploy/INSTALAR-LADO-SERVIDOR.es.md`.
+- Despliegue trazable (`deploy/`, ver `deploy/INSTALAR-LADO-SERVIDOR.es.md`): `sentinux-install` (lado servidor con verificación sha256/firma, releases, rollback automático por `/health`, `addons-sync`), nuevo `sentinux-deploy` con `deploy/hosts.yaml` (incluye nodo2), canario y deriva en `--estado`, `sentinux-drift-check`, plantillas sudoers/authorized_keys y runbook `deploy/INSTALAR-LADO-SERVIDOR.es.md`.
 - `--version` muestra `0.3.0+<sha12>` (`build.rs`, `src/version.rs`); `rust-toolchain.toml` fija Rust 1.99.1; `Cargo.lock` se versiona.
 - Perfil release con LTO thin y `strip` (binario ~42 % más pequeño); units systemd con hardening adicional; CI con `cargo audit` y builds musl x86_64+aarch64 en tags.
 - Temas `sec9` (por defecto), `neotokyo`, `wired` (claro), `bebop` y `valkyrie`. Los temas anteriores siguen disponibles.

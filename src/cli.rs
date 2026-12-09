@@ -8,6 +8,8 @@ pub struct RunOpts {
     pub agent: bool,
     pub port: Option<u16>,
     pub config: String,
+    /// `--config` was given on the command line (a missing file is then an error)
+    pub config_explicit: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,6 +84,7 @@ pub fn parse_args(args: &[String]) -> Result<Cli, String> {
     Ok(Cli::Run(RunOpts {
         agent,
         port,
+        config_explicit: config.is_some(),
         config: config.unwrap_or_else(|| DEFAULT_CONFIG.to_string()),
     }))
 }
@@ -97,7 +100,7 @@ pub fn version_json() -> String {
     .to_string()
 }
 
-pub const HELP: &str = "Sentinux - graphical monitor and ambient screensaver for Linux servers
+pub const HELP: &str = "Sentinux - terminal monitor and ambient screensaver for Linux servers
 
 USAGE:
   sentinux [OPTIONS]
@@ -111,7 +114,7 @@ OPTIONS:
       --check-config [PATH]  Validate the YAML and exit (0 = valid, 2 = invalid); no terminal use
 
 INTERACTIVE CONTROLS (TUI MODE):
-  q, Esc      Quit immediately and return to the console
+  q, Esc      Quit (asks for confirmation unless ui.confirm_quit is false)
   c           Open the interactive configuration editor
   Tab, 1-9    Switch tabs (local server and remote nodes)
   s, Space    Ambient screensaver mode (big clock and alerts)
@@ -137,7 +140,21 @@ mod tests {
             agent,
             port,
             config: config.into(),
+            config_explicit: config != DEFAULT_CONFIG,
         })
+    }
+
+    #[test]
+    fn explicit_config_is_flagged() {
+        assert_eq!(
+            p(&["--config", "config.yaml"]),
+            Ok(Cli::Run(RunOpts {
+                agent: false,
+                port: None,
+                config: "config.yaml".into(),
+                config_explicit: true,
+            }))
+        );
     }
 
     #[test]

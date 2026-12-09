@@ -5,7 +5,7 @@
 # Other source path: in the host's activation file
 #   /etc/sentinux/addons.enabled.d/respaldo-nube.yaml →  env: { RESPALDO_NUBE_SRC: /path/respaldo-nube.json }
 id: respaldo-nube
-name: Respaldo en la nube
+name: Cloud Backup
 version: 1.0.0
 api: 1
 kind: data

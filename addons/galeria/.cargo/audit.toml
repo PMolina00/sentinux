@@ -1,4 +1,4 @@
-# cargo audit: avisos aceptados, con el mismo motivo que en deny.toml.
+# cargo audit: accepted advisories, with the same reasons as in deny.toml.
 [advisories]
 ignore = [
     "RUSTSEC-2024-0436", # paste sin mantenimiento (macro de compilacion via ratatui 0.29)
