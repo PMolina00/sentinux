@@ -29,30 +29,30 @@ This document details the technical architecture, design principles and internal
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│                        CAPA DE PRESENTACIÓN (UI)                       │
+│                        PRESENTATION LAYER (UI)                       │
 │                                                                        │
 │  ┌─────────────────────────┐  ┌────────────────┐  ┌─────────────────┐  │
-│  │   Dashboard General     │  │ Standby Kiosk  │  │ Config Editor   │  │
-│  │ (Tabs: Local + Remotos) │  │  (Screensaver) │  │  (In-App Config)│  │
+│  │   General Dashboard     │  │ Standby Kiosk  │  │ Config Editor   │  │
+│  │ (Tabs: Local + Remote) │  │  (Screensaver) │  │  (In-App Config)│  │
 │  └────────────┬────────────┘  └───────┬────────┘  └────────┬────────┘  │
 │               │                       │                    │           │
 │               ▼                       ▼                    ▼           │
 │  ┌──────────────────────────────────────────────────────────────────┐  │
-│  │     Componentes Reutilizables (System, Storage, Net, Weather,    │  │
+│  │     Reusable Components (System, Storage, Net, Weather,    │  │
 │  │            Calendar, Remote Nodes, Addons, Alerts)               │  │
 │  └──────────────────────────────────┬───────────────────────────────┘  │
 └─────────────────────────────────────┼──────────────────────────────────┘
-                                      │ Estado Actual (`App`)
+                                      │ Current State (`App`)
                                       ▼
 ┌────────────────────────────────────────────────────────────────────────┐
-│                      CAPA DE ESTADO Y CONTROL (`App`)                  │
+│                      STATE AND CONTROL LAYER (`App`)                  │
 │                                                                        │
-│  - Modo de Vista: Dashboard | Standby | Config                         │
-│  - Pestañas activas: Servidor Local (0) | Nodos Remotos (1..N)         │
-│  - Anti Burn-in Pixel Shifter (Salvapantalla)                          │
-│  - Brillo de Pantalla (sysfs / brightnessctl)                          │
-│  - Gestor de Alertas Prioritarias (Criticas, Advertencias, Info)       │
-│  - Borrador de Configuración y Persistencia en `config.yaml`           │
+│  - View Mode: Dashboard | Standby | Config                         │
+│  - Active tabs: Local Server (0) | Remote Nodes (1..N)         │
+│  - Anti Burn-in Pixel Shifter (Screensaver)                          │
+│  - Screen Brightness (sysfs / brightnessctl)                          │
+│  - Prioritized Alert Manager (Critical, Warning, Info)       │
+│  - Config Draft and Persistence in `config.yaml`           │
 └─────────────────────────────────────▲──────────────────────────────────┘
                                       │ Eventos (`AppEvent`)
                                       │
@@ -74,7 +74,7 @@ This document details the technical architecture, design principles and internal
 └─────────────────────────────────────▲──────────────────────────────────┘
                                       │
 ┌─────────────────────────────────────┴──────────────────────────────────┐
-│                   COLECTORES Y MÓDULOS DE RECOLECCIÓN                  │
+│                   COLLECTORS AND COLLECTION MODULES                  │
 │                                                                        │
 │  ┌────────────────────────┐  ┌────────────────────────┐  ┌───────────┐ │
 │  │ SystemCollector        │  │ DiskCollector          │  │ NetColl.  │ │

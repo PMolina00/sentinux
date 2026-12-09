@@ -1,7 +1,7 @@
-# Todo el texto se guarda y se extrae con LF (los scripts y las unidades se rompen con CRLF).
+# All text is stored and checked out with LF (scripts and units break with CRLF).
 * text=auto eol=lf
 
-# Binarios: sin conversión de fin de línea ni diff de texto
+# Binaries: no line-ending conversion and no text diff
 *.png binary
 *.jpg binary
 *.jpeg binary

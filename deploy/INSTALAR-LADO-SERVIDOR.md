@@ -39,17 +39,17 @@ From the build machine, copy the files to the host (example with nodo3; replace 
 ```bash
 cd <repo>/deploy
 scp sentinux-install sudoers.d/sentinux-deploy nodo3:/tmp/
-sha256sum sentinux-install        # anótalo para comprobar en el host
+sha256sum sentinux-install        # note it down to check on the host
 ```
 
 On the host (`ssh nodo3`):
 
 ```bash
 # 1. The script: root:root, 0755, out of reach of the deploy user
-sha256sum /tmp/sentinux-install   # debe ser IDÉNTICO al de la máquina de build
+sha256sum /tmp/sentinux-install   # must be IDENTICAL to the one on the build machine
 sudo install -o root -g root -m 0755 /tmp/sentinux-install /usr/local/sbin/sentinux-install
 
-# 2. Directorios de configuración del host (el deploy NUNCA los borra)
+# 2. Directorios de configuración del host (the deploy NEVER deletes them)
 sudo install -d -m 0755 /etc/sentinux /etc/sentinux/addons.enabled.d
 
 # 3. sudoers: replace <USER> and VALIDATE before installing it
@@ -151,7 +151,7 @@ ssh sx-nodo2 estado | grep commit
 
 ```bash
 # on the host
-cp ~/.ssh/authorized_keys.bak-<fecha> ~/.ssh/authorized_keys     # o borrar la línea de sentinux-deploy
+cp ~/.ssh/authorized_keys.bak-<fecha> ~/.ssh/authorized_keys     # or delete the sentinux-deploy line
 sudo rm /etc/sudoers.d/sentinux-deploy
 sudo rm /usr/local/sbin/sentinux-install
 # /etc/sentinux and /opt/sentinux are kept; the current binary keeps working.
@@ -208,7 +208,7 @@ Before the first deployment with units, review the difference on each host (read
 
 ```bash
 diff <(systemctl cat sentinux-agent.service) <(cat <repo>/deploy/units/sentinux-agent.service \
-     <repo>/deploy/units/sentinux-agent.service.d/hardening.conf)   # en la máquina de build; orientativo
+     <repo>/deploy/units/sentinux-agent.service.d/hardening.conf)   # on the build machine; indicative
 ```
 
 Test in this order and look at `journalctl -u sentinux-agent -b` for `status=31/SYS` (blocked syscall),
@@ -237,7 +237,7 @@ On nodo2, `/etc/sentinux/galeria.yaml` and `/etc/tmpfiles.d/sentinux-galeria.con
 ## 11. Clean up legacy leftovers
 
 ```bash
-sudo /usr/local/sbin/sentinux-install limpiar --heredados        # solo lista lo que borraría
+sudo /usr/local/sbin/sentinux-install limpiar --heredados        # only lists what it would delete
 sudo /usr/local/sbin/sentinux-install limpiar --heredados --si   # borra y deja todo en 0600
 ```
 It deletes the loose binaries `/opt/sentinux/sentinux-*` and `sentinux.bak*` (ELF only; never the active one or `sentinux-tokens*`) and
@@ -250,7 +250,7 @@ keeps the 3 newest `config.yaml.bak*`. Without `--si` it deletes nothing.
 ```bash
 sudo install -m 0755 deploy/sentinux-drift-check /usr/local/bin/sentinux-drift-check
 sudo install -m 0644 deploy/units/sentinux-drift-check.service deploy/units/sentinux-drift-check.timer /etc/systemd/system/
-sudo nano /etc/sentinux/drift-nodos     # una línea por agente: nombre url [fichero_token]  (los nombres = hosts.yaml)
+sudo nano /etc/sentinux/drift-nodos     # one line per agent: name url [token_file]  (names = hosts.yaml)
 sudo systemctl daemon-reload && sudo systemctl enable --now sentinux-drift-check.timer
 sudo /usr/local/bin/sentinux-drift-check; echo $?; cat /var/lib/sentinux/drift.json
 ```
