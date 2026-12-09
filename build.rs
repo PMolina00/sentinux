@@ -1,13 +1,13 @@
-//! Trazabilidad de la compilación (O2).
+//! Build traceability.
 //!
-//! Exporta al compilador:
-//!   SENTINUX_GIT_COMMIT  sha de 12 caracteres, o "unknown"
-//!   SENTINUX_BUILD_DATE  fecha UTC (YYYY-MM-DD)
+//! Exports to the compiler:
+//!   SENTINUX_GIT_COMMIT  12-character sha, or "unknown"
+//!   SENTINUX_BUILD_DATE  UTC date (YYYY-MM-DD)
 //!
-//! Orden de preferencia para el commit:
-//!   1. variable de entorno SENTINUX_GIT_COMMIT (la pasa sentinux-deploy cuando se
-//!      compila desde un `git archive`, que no incluye el directorio .git);
-//!   2. `git rev-parse HEAD` si hay repositorio;
+//! Commit source, in order of preference:
+//!   1. the SENTINUX_GIT_COMMIT environment variable (set by sentinux-deploy when
+//!      building from a `git archive`, which has no .git directory);
+//!   2. `git rev-parse HEAD` if there is a repository;
 //!   3. "unknown".
 use std::process::Command;
 
@@ -35,7 +35,7 @@ fn commit() -> String {
         .unwrap_or_else(|| "unknown".to_string())
 }
 
-/// Fecha civil UTC a partir de SOURCE_DATE_EPOCH o del reloj (sin dependencias).
+/// UTC civil date from SOURCE_DATE_EPOCH or the clock (no dependencies).
 fn fecha() -> String {
     let secs = std::env::var("SOURCE_DATE_EPOCH")
         .ok()
@@ -47,7 +47,7 @@ fn fecha() -> String {
                 .map(|d| d.as_secs() as i64)
         })
         .unwrap_or(0);
-    // Algoritmo de Howard Hinnant (días -> fecha civil)
+    // Howard Hinnant's days-to-civil-date algorithm
     let z = secs.div_euclid(86_400) + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
@@ -72,10 +72,10 @@ fn main() {
     }
 }
 
-/// Rutas de git que cambian al hacer commit y que existen de verdad (un
-/// `rerun-if-changed` sobre una ruta inexistente fuerza recompilar siempre).
-/// En un worktree `.git` es un ARCHIVO ("gitdir: <ruta>"): HEAD vive en ese
-/// gitdir y refs/ y packed-refs en el directorio común (`commondir`).
+/// Git paths that change on commit and actually exist (a `rerun-if-changed`
+/// on a missing path forces a rebuild every time).
+/// In a worktree `.git` is a FILE ("gitdir: <path>"): HEAD lives in that
+/// gitdir, while refs/ and packed-refs live in the common dir (`commondir`).
 fn git_watch_paths(dot_git: &std::path::Path) -> Vec<std::path::PathBuf> {
     use std::path::PathBuf;
     let mut git_dir = dot_git.to_path_buf();

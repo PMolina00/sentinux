@@ -5,7 +5,7 @@ use sysinfo::Networks;
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 
-/// La latencia cambia poco: medirla en cada tick abre una conexión TCP por segundo.
+/// Latency changes slowly: measuring it on every tick would open a TCP connection per second.
 const LATENCY_INTERVAL: Duration = Duration::from_secs(5);
 
 pub struct NetCollector {
@@ -39,7 +39,6 @@ impl NetCollector {
         let mut max_traffic: u64 = 0;
 
         for (interface_name, data) in &self.networks {
-            // Ignorar interfaces virtuales comunes tipo loopback
             if interface_name == "lo" {
                 continue;
             }
@@ -51,7 +50,7 @@ impl NetCollector {
             total_rx_rate += rx_rate;
             total_tx_rate += tx_rate;
 
-            // Auto-detectar interfaz preferida por mayor actividad si no está fijada
+            // No interface configured: pick the busiest one.
             if self.config.preferred_interface.is_empty() && total_traffic >= max_traffic {
                 max_traffic = total_traffic;
                 primary_interface = interface_name.clone();
@@ -67,7 +66,7 @@ impl NetCollector {
             });
         }
 
-        // Medir latencia hacia el ping_target de forma asíncrona (cada LATENCY_INTERVAL)
+        // Measure latency to ping_target asynchronously (every LATENCY_INTERVAL).
         if self
             .last_latency_check
             .is_none_or(|at| at.elapsed() >= LATENCY_INTERVAL)
@@ -89,7 +88,7 @@ impl NetCollector {
         let address = if target.contains(':') {
             target.to_string()
         } else {
-            format!("{target}:53") // Por defecto DNS port 53 (rápido y común para 1.1.1.1 o 8.8.8.8)
+            format!("{target}:53") // Default to DNS port 53 (fast; common for 1.1.1.1 / 8.8.8.8)
         };
 
         let start = Instant::now();

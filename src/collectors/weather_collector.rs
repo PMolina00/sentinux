@@ -37,7 +37,7 @@ pub struct WeatherCollector {
     nerd_fonts: bool,
 }
 
-/// Probabilidad de lluvia 0-100 desde `precipitation_probability_max` (None -> 0).
+/// Rain probability 0-100 from `precipitation_probability_max` (None -> 0).
 fn rain_percent(v: Option<f32>) -> u8 {
     v.filter(|p| p.is_finite())
         .map_or(0, |p| p.clamp(0.0, 100.0).round() as u8)
@@ -62,9 +62,9 @@ impl WeatherCollector {
         self.fetch_with_notice().await.0
     }
 
-    /// Como [`WeatherCollector::fetch`], y además devuelve un aviso si no se pudo
-    /// actualizar (para el registro de avisos del kiosk). Nunca escribe en
-    /// stderr: eso se dibujaría encima de la pantalla alternativa.
+    /// Like [`WeatherCollector::fetch`], but also returns a notice if the update
+    /// failed (for the kiosk notice log). Never writes to stderr: that would be
+    /// drawn over the alternate screen.
     pub async fn fetch_with_notice(&self) -> (WeatherData, Option<String>) {
         if !self.config.enabled {
             return (WeatherData::default(), None);
@@ -80,18 +80,17 @@ impl WeatherCollector {
                 Ok(json_text) => match serde_json::from_str::<OpenMeteoResponse>(&json_text) {
                     Ok(parsed) => {
                         let weather_data = self.convert_response(parsed);
-                        // Guardar en caché
                         let _ = fs::write(&self.cache_path, &json_text);
                         return (weather_data, None);
                     }
-                    Err(e) => format!("clima: respuesta inválida de Open-Meteo ({e})"),
+                    Err(e) => format!("weather: invalid response from Open-Meteo ({e})"),
                 },
-                Err(e) => format!("clima: error leyendo la respuesta ({e})"),
+                Err(e) => format!("weather: error reading the response ({e})"),
             },
-            Err(e) => format!("clima: sin conexión con Open-Meteo ({e}); se usa la caché"),
+            Err(e) => format!("weather: no connection to Open-Meteo ({e}); using the cache"),
         };
 
-        // Si falló la red, intentar leer la caché guardada
+        // The network failed: try the saved cache.
         if let Ok(cached_text) = fs::read_to_string(&self.cache_path) {
             if let Ok(parsed) = serde_json::from_str::<OpenMeteoResponse>(&cached_text) {
                 let mut data = self.convert_response(parsed);
@@ -102,7 +101,7 @@ impl WeatherCollector {
 
         let offline = WeatherData {
             city_name: self.config.city_name.clone(),
-            condition_text: "Sin conexión".to_string(),
+            condition_text: "No connection".to_string(),
             icon: if self.nerd_fonts {
                 "📡".to_string()
             } else {
@@ -142,7 +141,7 @@ impl WeatherCollector {
                 let (d_icon, d_text) = WeatherData::weather_code_to_info(code, self.nerd_fonts);
                 let date_raw = daily.time.get(i).cloned().unwrap_or_default();
 
-                // Formatear nombre del día si es posible
+                // Spanish abbreviations; see i18n::format_day_short.
                 let day_name = if let Ok(parsed_date) =
                     chrono::NaiveDate::parse_from_str(&date_raw, "%Y-%m-%d")
                 {

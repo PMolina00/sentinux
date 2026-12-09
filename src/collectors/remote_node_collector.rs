@@ -8,16 +8,16 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// Tamaño máximo de una respuesta del agente que el kiosk acepta en memoria
+/// Maximum size of an agent response the kiosk accepts in memory.
 pub const MAX_RESPONSE_BYTES: usize = 256 * 1024;
-/// Nodos consultados a la vez
+/// Nodes queried at once.
 const MAX_CONCURRENT_NODES: usize = 8;
-/// Techo del backoff para un nodo caído
+/// Backoff ceiling for a down node.
 const MAX_BACKOFF_SECS: u64 = 120;
-/// Fallos seguidos que se toleran reintentando en cada tick antes de espaciar
+/// Consecutive failures retried on every tick before backing off.
 const FREE_RETRIES: u32 = 2;
 
-/// Normaliza la dirección de un agente a `http(s)://host:puerto` sin barra final.
+/// Normalises an agent address to `http(s)://host:port` without a trailing slash.
 pub fn base_url(address: &str) -> String {
     let trimmed = address.trim().trim_end_matches('/');
     if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
@@ -27,7 +27,7 @@ pub fn base_url(address: &str) -> String {
     }
 }
 
-/// GET con `Authorization: Bearer` si el servidor tiene token configurado.
+/// GET with `Authorization: Bearer` if the server has a token configured.
 pub fn authorized_get(client: &Client, url: &str, token: Option<&str>) -> reqwest::RequestBuilder {
     let req = client.get(url);
     match token.filter(|t| !t.is_empty()) {
@@ -36,16 +36,16 @@ pub fn authorized_get(client: &Client, url: &str, token: Option<&str>) -> reqwes
     }
 }
 
-/// Por qué falló la lectura acotada de una respuesta
+/// Why a capped response read failed.
 #[derive(Debug)]
 pub enum ReadError {
-    /// La respuesta supera el tope
+    /// The response exceeds the cap.
     TooLarge,
     Timeout,
     Other,
 }
 
-/// Lee el cuerpo por trozos con un tope de `cap` bytes (no confía en Content-Length).
+/// Reads the body in chunks, capped at `cap` bytes (does not trust Content-Length).
 pub async fn read_capped(mut resp: reqwest::Response, cap: usize) -> Result<Vec<u8>, ReadError> {
     if resp.content_length().is_some_and(|n| n > cap as u64) {
         return Err(ReadError::TooLarge);
@@ -66,9 +66,9 @@ pub async fn read_capped(mut resp: reqwest::Response, cap: usize) -> Result<Vec<
     }
 }
 
-/// Espera antes de volver a consultar un nodo tras `fails` fallos seguidos.
-/// Los primeros fallos reintentan en el siguiente tick; luego crece al doble
-/// (2·base, 4·base…) hasta 120 s, con ±20 % de jitter (`jitter` en 0.0..1.0).
+/// Wait before querying a node again after `fails` consecutive failures.
+/// The first failures retry on the next tick; then it doubles (2·base,
+/// 4·base…) up to 120 s, with ±20 % jitter (`jitter` in 0.0..1.0).
 pub fn backoff_delay(fails: u32, base_secs: u64, jitter: f64) -> Duration {
     if fails <= FREE_RETRIES {
         return Duration::ZERO;
@@ -81,7 +81,7 @@ pub fn backoff_delay(fails: u32, base_secs: u64, jitter: f64) -> Duration {
     Duration::from_secs_f64(secs * (0.8 + 0.4 * jitter.clamp(0.0, 1.0)))
 }
 
-/// Jitter barato sin dependencias: los nanosegundos del reloj.
+/// Cheap dependency-free jitter: the clock's nanoseconds.
 fn jitter_unit() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -97,7 +97,7 @@ struct NodeBackoff {
 pub struct RemoteNodeCollector {
     client: Client,
     config: RemoteNodesConfig,
-    /// Backoff por id de nodo caído
+    /// Backoff per down node id.
     backoff: Mutex<HashMap<String, NodeBackoff>>,
 }
 
@@ -107,9 +107,9 @@ impl RemoteNodeCollector {
         let client = Client::builder()
             .timeout(timeout)
             .connect_timeout(Duration::from_millis(timeout.as_millis().min(800) as u64))
-            // Los agentes están en la red privada: nunca por un proxy del entorno
+            // Agents live on the private network: never go through an environment proxy.
             .no_proxy()
-            // Un agente nunca redirige: seguir un 3xx permitiría mandar al kiosk a otra URL
+            // An agent never redirects: following a 3xx would let it send the kiosk elsewhere.
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .unwrap_or_else(|_| Client::new());
@@ -126,9 +126,9 @@ impl RemoteNodeCollector {
             return Vec::new();
         }
 
-        // Se materializa en un Vec: con un iterador perezoso de closures que
-        // toman `&self`, rustc no puede probar que el futuro es `Send` para
-        // todo lifetime (falla al hacer tokio::spawn desde runtime.rs).
+        // Collected into a Vec: with a lazy iterator of closures borrowing
+        // `&self`, rustc cannot prove the future is `Send` for every lifetime
+        // (tokio::spawn from runtime.rs fails).
         let tasks: Vec<_> = self
             .config
             .servers
@@ -150,7 +150,7 @@ impl RemoteNodeCollector {
             })
             .collect();
 
-        // Concurrencia acotada; se devuelve en el orden de la configuración
+        // Bounded concurrency; results are returned in config order.
         let mut results: Vec<_> = stream::iter(tasks)
             .buffer_unordered(MAX_CONCURRENT_NODES)
             .collect()
@@ -159,7 +159,7 @@ impl RemoteNodeCollector {
         results.into_iter().map(|(_, m)| m).collect()
     }
 
-    /// Tiempo que falta para volver a consultar un nodo en backoff.
+    /// Time left before a backed-off node is queried again.
     fn backoff_remaining(&self, id: &str) -> Option<Duration> {
         let map = self.backoff.lock().ok()?;
         let b = map.get(id)?;
@@ -167,7 +167,7 @@ impl RemoteNodeCollector {
         (!left.is_zero()).then_some(left)
     }
 
-    /// Actualiza el backoff según el resultado y anota "reintento en N s".
+    /// Updates the backoff from the result and records the retry countdown.
     fn record_result(&self, metrics: &mut RemoteNodeMetrics) {
         let Ok(mut map) = self.backoff.lock() else {
             return;
@@ -189,7 +189,7 @@ impl RemoteNodeCollector {
         metrics.retry_in_secs = (!delay.is_zero()).then(|| delay.as_secs().max(1));
     }
 
-    /// Nodo en backoff: no se consulta; se conserva el último estado con la cuenta atrás.
+    /// Node in backoff: not queried; keeps the last state with the countdown.
     fn skipped(
         server: RemoteServerConfig,
         prev: Option<RemoteNodeMetrics>,
@@ -209,8 +209,8 @@ impl RemoteNodeCollector {
         m
     }
 
-    /// Nodo que no respondió: conserva las últimas métricas (obsoletas, porque
-    /// `is_online = false`) y la versión que anunció.
+    /// Node that did not answer: keeps the last metrics (stale, since
+    /// `is_online = false`) and the version it announced.
     fn failed(
         server: RemoteServerConfig,
         prev: Option<RemoteNodeMetrics>,
@@ -263,9 +263,9 @@ impl RemoteNodeCollector {
             Ok(r) => r,
             Err(e) => {
                 let msg = if e.is_timeout() {
-                    "Tiempo de espera agotado (Timeout)"
+                    "Request timed out"
                 } else {
-                    "Sin conexión (Host inalcanzable)"
+                    "No connection (host unreachable)"
                 };
                 return Self::failed(server, prev_state, msg.to_string());
             }
@@ -275,7 +275,7 @@ impl RemoteNodeCollector {
             return Self::failed(
                 server,
                 prev_state,
-                "Token inválido o ausente (HTTP 401)".to_string(),
+                "Invalid or missing token (HTTP 401)".to_string(),
             );
         }
         if !response.status().is_success() {
@@ -290,18 +290,14 @@ impl RemoteNodeCollector {
                 return Self::failed(
                     server,
                     prev_state,
-                    "Respuesta demasiado grande (>256 KB)".to_string(),
+                    "Response too large (>256 KB)".to_string(),
                 )
             }
             Err(ReadError::Timeout) => {
-                return Self::failed(
-                    server,
-                    prev_state,
-                    "Tiempo de espera agotado (Timeout)".to_string(),
-                )
+                return Self::failed(server, prev_state, "Request timed out".to_string())
             }
             Err(ReadError::Other) => {
-                return Self::failed(server, prev_state, "Error leyendo la respuesta".to_string())
+                return Self::failed(server, prev_state, "Error reading the response".to_string())
             }
         };
         match serde_json::from_slice::<AgentStatusPayload>(&body).map(AgentStatusPayload::sanitized)
@@ -324,8 +320,8 @@ impl RemoteNodeCollector {
                 addons: payload.addons,
             },
             Err(e) => {
-                // El error de serde puede citar texto recibido: se limpia y se acota
-                let mut msg = format!("Error JSON: {e}");
+                // The serde error may quote received text: clean and cap it.
+                let mut msg = format!("JSON error: {e}");
                 crate::models::clean_text(&mut msg, 160);
                 Self::failed(server, prev_state, msg)
             }
@@ -340,7 +336,7 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
-    /// Servidor mínimo: atiende `n` conexiones con la misma respuesta y termina.
+    /// Minimal server: serves `n` connections with the same response, then exits.
     async fn serve(body: Vec<u8>, n: usize) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -408,7 +404,11 @@ mod tests {
         let c = RemoteNodeCollector::new(cfg(url));
         let out = c.collect(&[]).await;
         assert!(!out[0].is_online);
-        assert!(out[0].error_message.as_deref().unwrap().contains("grande"));
+        assert!(out[0]
+            .error_message
+            .as_deref()
+            .unwrap()
+            .contains("too large"));
     }
 
     #[tokio::test]
@@ -433,11 +433,9 @@ mod tests {
         for _ in 0..2 {
             cur = c.collect(&cur).await;
         }
-        let retry = cur[0]
-            .retry_in_secs
-            .expect("debe haber reintento programado");
+        let retry = cur[0].retry_in_secs.expect("a retry must be scheduled");
         assert!(retry >= 1);
-        assert!(cur[0].note().unwrap().contains("reintento en"));
+        assert!(cur[0].note().unwrap().contains("retry in"));
         let skipped = c.collect(&cur).await;
         assert!(skipped[0].is_stale());
         assert!(skipped[0].retry_in_secs.is_some());
@@ -471,7 +469,7 @@ mod tests {
 
     fn parse_status(json: &[u8]) -> Parsed {
         let p = serde_json::from_slice::<AgentStatusPayload>(json)
-            .expect("el payload debe parsear")
+            .expect("the payload must parse")
             .sanitized();
         Parsed {
             version_warning: version_mismatch(p.protocol, &p.agent_version),
@@ -487,7 +485,10 @@ mod tests {
         assert_eq!(m.protocol, 0);
         assert!(m.agent_version.is_empty());
         assert_eq!(m.addons, 0);
-        assert!(m.version_warning.unwrap().contains("sin versión"));
+        assert!(m
+            .version_warning
+            .unwrap()
+            .contains("without protocol version"));
     }
 
     #[test]
@@ -509,11 +510,11 @@ mod tests {
     #[test]
     fn contract_future_agent_with_extra_fields_warns_but_parses() {
         let json = format!(
-            r#"{{"system":{{}},"disks":[],"timestamp":1,"protocol":{},"agent_version":"99.0.0","campo_nuevo":{{"x":1}}}}"#,
+            r#"{{"system":{{}},"disks":[],"timestamp":1,"protocol":{},"agent_version":"99.0.0","new_field":{{"x":1}}}}"#,
             PROTOCOL_VERSION + 1
         );
         let m = parse_status(json.as_bytes());
-        assert!(m.version_warning.unwrap().contains("protocolo"));
+        assert!(m.version_warning.unwrap().contains("protocol"));
     }
 
     #[test]

@@ -2,24 +2,24 @@ use crate::proc_util::run_with_timeout;
 use std::io::{stdout, Write};
 use std::time::Duration;
 
-/// Plazo para `setterm`: si la consola no responde no se frena el arranque ni la salida.
+/// Timeout for `setterm`, so an unresponsive console never stalls startup or shutdown.
 const SETTERM_TIMEOUT: Duration = Duration::from_secs(1);
 
 pub struct ConsoleInhibitor;
 
 impl ConsoleInhibitor {
     pub fn enable() -> Self {
-        // 1. Intentar configurar setterm para desactivar apagado y reposo de pantalla
+        // Disable screen blanking and power saving via setterm.
         let _ = run_with_timeout(
             "setterm",
             &["--blank", "0", "--powerdown", "0", "--powersave", "off"],
             SETTERM_TIMEOUT,
         );
 
-        // 2. Enviar secuencias de escape ANSI directas a la terminal Linux TTY:
-        // \x1b[9;0]  -> Desactiva el temporizador de consoleblank
-        // \x1b[14;0] -> Desactiva VESA powerdown
-        // \x1b[13]   -> Despierta la pantalla inmediatamente si estaba en reposo
+        // Also send the escape sequences straight to the Linux TTY:
+        // \x1b[9;0]  -> disable the consoleblank timer
+        // \x1b[14;0] -> disable VESA powerdown
+        // \x1b[13]   -> unblank the screen right away
         print!("\x1b[9;0]\x1b[14;0]\x1b[13]");
         let _ = stdout().flush();
 
@@ -27,7 +27,7 @@ impl ConsoleInhibitor {
     }
 
     pub fn heartbeat(&self) {
-        // Enviar un pulso de actividad a la consola del kernel para reiniciar el temporizador de apagado
+        // Unblank pulse: resets the kernel console blank timer.
         print!("\x1b[13]");
         let _ = stdout().flush();
     }
@@ -35,7 +35,7 @@ impl ConsoleInhibitor {
 
 impl Drop for ConsoleInhibitor {
     fn drop(&mut self) {
-        // Restaurar tiempo de reposo estándar (10 minutos) al cerrar el programa
+        // Restore the standard 10-minute blank timeout on exit.
         let _ = run_with_timeout(
             "setterm",
             &["--blank", "10", "--powersave", "on"],

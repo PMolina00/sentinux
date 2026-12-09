@@ -15,17 +15,17 @@ pub struct SystemCollector {
     docker_config: DockerConfig,
     sys: System,
     components: Components,
-    // Docker se consulta cada `docker.update_interval_sec`, no en cada tick de sistema.
+    // Docker is queried every `docker.update_interval_sec`, not on every system tick.
     docker_cache: Option<(Instant, DockerStatus)>,
-    /// Decide en qué mediciones se refrescan los procesos (N1)
+    /// Decides on which samples the process list is refreshed.
     proc_gate: TickGate,
-    /// Último top de procesos calculado (se reutiliza entre refrescos)
+    /// Last computed top processes (reused between refreshes).
     top_cache: Vec<crate::models::ProcessInfo>,
     exclude_self: bool,
     self_pid: u32,
 }
 
-/// Contador de mediciones: dispara en la primera y luego cada `every`.
+/// Sample counter: fires on the first sample and then every `every` samples.
 #[derive(Debug, Clone)]
 struct TickGate {
     every: u64,
@@ -40,7 +40,7 @@ impl TickGate {
         }
     }
 
-    /// Avanza una medición; true si en ésta toca refrescar.
+    /// Advances one sample; true if this one should refresh.
     fn fire(&mut self) -> bool {
         let go = self.count == 0;
         self.count = (self.count + 1) % self.every;
@@ -48,17 +48,17 @@ impl TickGate {
     }
 }
 
-/// Mediciones entre refrescos de procesos para los intervalos dados (redondeo arriba).
+/// Samples between process refreshes for the given intervals (rounded up).
 fn proc_every(sys_interval_sec: u64, proc_interval_sec: u64) -> u64 {
     proc_interval_sec.max(1).div_ceil(sys_interval_sec.max(1))
 }
 
-/// Procesos que muestra la tarjeta local.
+/// Processes shown on the local card.
 const TOP_PROCESSES: usize = 4;
 
-/// Los `n` procesos con más CPU, de mayor a menor, sin `skip_pid` si se indica.
-/// Selecciona con `select_nth_unstable_by` (O(n)) sobre referencias y solo copia
-/// el nombre de los elegidos, en vez de clonar y ordenar todos los procesos.
+/// The `n` processes with the most CPU, highest first, excluding `skip_pid` if given.
+/// Uses `select_nth_unstable_by` (O(n)) over references and only copies the names
+/// of the winners, instead of cloning and sorting every process.
 fn top_processes(sys: &System, n: usize, skip_pid: Option<u32>) -> Vec<crate::models::ProcessInfo> {
     let rows = sys
         .processes()
@@ -69,8 +69,8 @@ fn top_processes(sys: &System, n: usize, skip_pid: Option<u32>) -> Vec<crate::mo
     })
 }
 
-/// Parte pura de [`top_processes`]: filas `(pid, cpu, memoria, origen)`; el
-/// nombre solo se resuelve para los elegidos.
+/// Pure part of [`top_processes`]: rows are `(pid, cpu, memory, source)`; the
+/// name is only resolved for the winners.
 fn top_from_rows<T>(
     rows: impl Iterator<Item = (u32, f32, u64, T)>,
     n: usize,
@@ -91,7 +91,7 @@ fn top_from_rows<T>(
         .collect()
 }
 
-/// Deja en `v` solo los `n` primeros según `cmp`, ya ordenados.
+/// Keeps only the first `n` items of `v` according to `cmp`, sorted.
 fn pick_top<T>(v: &mut Vec<T>, n: usize, cmp: impl Fn(&T, &T) -> std::cmp::Ordering) {
     if n == 0 {
         v.clear();
@@ -104,14 +104,14 @@ fn pick_top<T>(v: &mut Vec<T>, n: usize, cmp: impl Fn(&T, &T) -> std::cmp::Order
     v.sort_by(&cmp);
 }
 
-/// Solo CPU y memoria por proceso: `everything()` además lee cmdline, environ,
-/// exe, cwd y E/S de cada proceso en cada tick, lo que es caro en CPUs modestas.
+/// Only CPU and memory per process: `everything()` also reads cmdline, environ,
+/// exe, cwd and I/O of every process on every tick, which is costly on modest CPUs.
 fn process_refresh_kind() -> ProcessRefreshKind {
     ProcessRefreshKind::nothing().with_cpu().with_memory()
 }
 
-/// Prioridad de un sensor como temperatura de CPU (menor = mejor); None = descartar.
-/// `label` es el nombre del chip/etiqueta o el `type` de la thermal_zone.
+/// Priority of a sensor as the CPU temperature (lower = better); None = discard.
+/// `label` is the chip name/label or the thermal_zone `type`.
 fn cpu_sensor_rank(label: &str) -> Option<u8> {
     let l = label.to_lowercase();
     if [
@@ -141,8 +141,8 @@ fn cpu_sensor_rank(label: &str) -> Option<u8> {
     }
 }
 
-/// Elige la temperatura de CPU entre `(etiqueta, grados)` por prioridad; a igual
-/// prioridad gana el primero. Ignora lecturas no finitas o fuera de 0..150 C.
+/// Picks the CPU temperature among `(label, degrees)` by priority; on a tie the
+/// first one wins. Ignores non-finite readings or readings outside 0..150 C.
 fn pick_cpu_temp(candidates: &[(String, f32)]) -> Option<f32> {
     candidates
         .iter()
@@ -152,10 +152,10 @@ fn pick_cpu_temp(candidates: &[(String, f32)]) -> Option<f32> {
         .map(|(_, t)| t)
 }
 
-/// Bytes de caché en /proc/meminfo: `Cached` + `Buffers` + `SReclaimable`.
-/// Se incluye SReclaimable (slab recuperable) porque `free` lo suma a buff/cache
-/// y el kernel lo cuenta en MemAvailable. No se resta `Shmem`: coincide con la
-/// columna buff/cache de `free`. Claves ausentes cuentan 0.
+/// Cache bytes from /proc/meminfo: `Cached` + `Buffers` + `SReclaimable`.
+/// SReclaimable (reclaimable slab) is included because `free` adds it to
+/// buff/cache and the kernel counts it in MemAvailable. `Shmem` is not
+/// subtracted, matching the buff/cache column of `free`. Missing keys count as 0.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn parse_cached_bytes(meminfo: &str) -> u64 {
     let kb = |key: &str| -> u64 {
@@ -213,7 +213,7 @@ impl SystemCollector {
     pub fn collect(&mut self) -> SystemMetrics {
         self.sys.refresh_cpu_usage();
         self.sys.refresh_memory();
-        // Procesos: caro, solo cada `processes_interval_sec`; el top se reutiliza
+        // Processes are costly: only every `processes_interval_sec`; the top is reused.
         if self.proc_gate.fire() {
             self.sys.refresh_processes_specifics(
                 ProcessesToUpdate::All,
@@ -230,7 +230,6 @@ impl SystemCollector {
         let kernel_version = System::kernel_version().unwrap_or_else(|| "Linux".to_string());
         let uptime_seconds = System::uptime();
 
-        // CPU
         let cpu_global_usage = self.sys.global_cpu_usage();
         let cpu_cores: Vec<CpuCoreInfo> = self
             .sys
@@ -243,13 +242,9 @@ impl SystemCollector {
             })
             .collect();
 
-        // Carga promedio (Load Average)
         let load = System::load_average();
-
-        // Temperatura CPU
         let cpu_temp_celsius = self.read_cpu_temperature();
 
-        // Memoria RAM
         let ram_total_bytes = self.sys.total_memory();
         let ram_used_bytes = self.sys.used_memory();
         let ram_available_bytes = self.sys.available_memory();
@@ -260,7 +255,6 @@ impl SystemCollector {
             0.0
         };
 
-        // Swap
         let swap_total_bytes = self.sys.total_swap();
         let swap_used_bytes = self.sys.used_swap();
         let swap_used_percent = if swap_total_bytes > 0 {
@@ -269,11 +263,9 @@ impl SystemCollector {
             0.0
         };
 
-        // Docker
         let (docker_running, docker_stopped, docker_active, docker_containers) =
             self.cached_docker_status();
 
-        // Top Procesos Activos (ordenados por % CPU)
         let top_processes = self.top_cache.clone();
 
         SystemMetrics {
@@ -304,7 +296,7 @@ impl SystemCollector {
     }
 
     fn read_cpu_temperature(&self) -> Option<f32> {
-        // 1. sysinfo::Components (hwmon): la etiqueta incluye el nombre del chip.
+        // 1. sysinfo::Components (hwmon): the label includes the chip name.
         let comps: Vec<(String, f32)> = self
             .components
             .iter()
@@ -314,7 +306,7 @@ impl SystemCollector {
             return Some(t);
         }
 
-        // 2. /sys/class/thermal/thermal_zoneN (ordenadas por número) con su `type`.
+        // 2. /sys/class/thermal/thermal_zoneN (sorted by number) with their `type`.
         let mut zones: Vec<(u32, String, f32)> = Vec::new();
         if let Ok(entries) = fs::read_dir("/sys/class/thermal") {
             for entry in entries.flatten() {
@@ -362,15 +354,14 @@ impl SystemCollector {
         let mut running = 0usize;
 
         if docker_active {
-            // 1. API de Docker directo por el socket, con plazo total y tope de
-            //    tamaño. Ya no hay respaldo con `docker ps`: usaba el mismo socket
-            //    (si este falla por permisos, el CLI también) y corría sin timeout.
+            // 1. Docker API directly over the socket, with a total deadline and a
+            //    size cap. There is no `docker ps` fallback: it uses the same socket
+            //    (if that fails on permissions, so does the CLI) and has no timeout.
             if let Some((list, run, stopped)) = query_docker_socket(socket) {
                 return (run, stopped, docker_active, list);
             }
 
-            // 2. Sin acceso al socket: se cuentan los shims de containerd
-            //    (solo el número, sin nombres)
+            // 2. No socket access: count containerd shims (number only, no names).
             running = self
                 .sys
                 .processes()
@@ -383,17 +374,17 @@ impl SystemCollector {
     }
 }
 
-/// Plazo total de una consulta al socket de Docker (conexión + respuesta).
+/// Total deadline of one Docker socket query (connect + response).
 #[cfg(unix)]
 const DOCKER_DEADLINE: Duration = Duration::from_secs(3);
-/// Tope de la respuesta de `/containers/json` (cientos de contenedores entran de sobra).
+/// Cap on the `/containers/json` response (hundreds of containers fit easily).
 #[cfg(unix)]
 const DOCKER_MAX_BYTES: usize = 4 * 1024 * 1024;
 
-/// `GET /containers/json?all=1` contra el socket de Docker (equivale a `docker ps -a`).
-/// Devuelve (lista de activos, nº activos, nº detenidos).
-/// Devuelve None ante cualquier fallo, plazo vencido o respuesta demasiado grande.
-/// Es bloqueante: se llama desde el colector de sistema, que corre en `spawn_blocking`.
+/// `GET /containers/json?all=1` against the Docker socket (same as `docker ps -a`).
+/// Returns (running list, running count, stopped count), or None on any failure,
+/// expired deadline or oversized response.
+/// Blocking: called from the system collector, which runs in `spawn_blocking`.
 #[cfg(unix)]
 fn query_docker_socket(
     socket: &Path,
@@ -406,7 +397,7 @@ fn query_docker_socket(
     let timeout = Some(Duration::from_secs(1));
     stream.set_read_timeout(timeout).ok()?;
     stream.set_write_timeout(timeout).ok()?;
-    // HTTP/1.0: el demonio responde sin chunked y cierra la conexión al terminar.
+    // HTTP/1.0: the daemon answers without chunked encoding and closes the connection.
     stream
         .write_all(b"GET /containers/json?all=1 HTTP/1.0\r\nHost: docker\r\n\r\n")
         .ok()?;
@@ -420,10 +411,10 @@ fn query_docker_socket(
     parse_docker_list(body)
 }
 
-/// Lee hasta EOF contra un plazo total y un tope de bytes. read_to_end con
-/// timeout por lectura no acota el total (un demonio que gotea bytes lo
-/// extendería): se lee por partes. None si vence el plazo, se pasa del tope o
-/// hay un error de lectura.
+/// Reads until EOF under a total deadline and a byte cap. read_to_end with a
+/// per-read timeout does not bound the total (a daemon dripping bytes would
+/// extend it), so it reads in chunks. None if the deadline passes, the cap is
+/// exceeded or a read fails.
 #[cfg(unix)]
 fn read_limited<R: std::io::Read>(r: &mut R, deadline: Instant, max: usize) -> Option<Vec<u8>> {
     let mut raw = Vec::new();
@@ -447,8 +438,8 @@ fn read_limited<R: std::io::Read>(r: &mut R, deadline: Instant, max: usize) -> O
     Some(raw)
 }
 
-/// Separa la lista de `/containers/json?all=1`: solo los `State` running o
-/// restarting (siguen activos) van a la lista; el resto cuenta como detenido.
+/// Splits the `/containers/json?all=1` list: only `State` running or restarting
+/// (still active) go to the list; the rest count as stopped.
 #[cfg_attr(not(unix), allow(dead_code))]
 fn parse_docker_list(
     body: &str,

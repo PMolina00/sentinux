@@ -1,16 +1,16 @@
 use std::collections::VecDeque;
 
-/// Historial corto en memoria (ring buffer) para dibujar sparklines.
-/// Con una muestra por segundo, 900 muestras son 15 minutos y ocupan ~3,6 KB.
+/// Short in-memory history (ring buffer) for drawing sparklines.
+/// At one sample per second, 900 samples cover 15 minutes and take ~3.6 KB.
 #[derive(Debug, Clone)]
 pub struct History {
     samples: VecDeque<f32>,
     capacity: usize,
 }
 
-/// 15 minutos a 1 muestra por segundo
+/// 15 minutes at 1 sample per second.
 pub const LOCAL_HISTORY_LEN: usize = 900;
-/// 15 minutos a 1 muestra cada 5 segundos (intervalo por defecto de los nodos)
+/// 15 minutes at 1 sample every 5 seconds (default node interval).
 pub const REMOTE_HISTORY_LEN: usize = 180;
 
 impl History {
@@ -43,7 +43,7 @@ impl History {
         self.samples.back().copied()
     }
 
-    /// Muestras de la más vieja a la más nueva.
+    /// Samples from oldest to newest.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = f32> + '_ {
         self.samples.iter().copied()
     }
@@ -52,8 +52,8 @@ impl History {
         self.samples.iter().copied().fold(0.0, f32::max)
     }
 
-    /// Últimas `width` muestras escaladas a u64 (formato que espera `Sparkline`).
-    /// `scale` multiplica el valor para conservar decimales (p. ej. 10.0 para %).
+    /// Last `width` samples scaled to u64 (the format `Sparkline` expects).
+    /// `scale` multiplies the value to keep decimals (e.g. 10.0 for %).
     pub fn tail_u64(&self, width: usize, scale: f32) -> Vec<u64> {
         let skip = self.samples.len().saturating_sub(width);
         self.samples

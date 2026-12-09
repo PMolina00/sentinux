@@ -42,7 +42,7 @@ pub struct SystemMetrics {
     pub docker_active: bool,
     pub docker_containers: Vec<DockerContainerInfo>,
 
-    // Top Procesos Activos
+    // Top processes
     pub top_processes: Vec<ProcessInfo>,
 }
 

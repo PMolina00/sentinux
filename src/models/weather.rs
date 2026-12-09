@@ -29,69 +29,69 @@ pub struct WeatherData {
 
 impl WeatherData {
     pub fn weather_code_to_info(code: i32, nerd_fonts: bool) -> (&'static str, &'static str) {
-        // Devuelve (Icono, Texto descriptivo)
+        // Returns (icon, description).
         match code {
             0 => {
                 if nerd_fonts {
-                    ("☀️", "Despejado")
+                    ("☀️", "Clear")
                 } else {
-                    ("[Soleado]", "Despejado")
+                    ("[Sunny]", "Clear")
                 }
             }
             1..=2 => {
                 if nerd_fonts {
-                    ("🌤️", "Parcialmente nublado")
+                    ("🌤️", "Partly cloudy")
                 } else {
-                    ("[Parc. Nublado]", "Parcialmente nublado")
+                    ("[Partly Cloudy]", "Partly cloudy")
                 }
             }
             3 => {
                 if nerd_fonts {
-                    ("☁️", "Nublado")
+                    ("☁️", "Cloudy")
                 } else {
-                    ("[Nublado]", "Nublado")
+                    ("[Cloudy]", "Cloudy")
                 }
             }
             45 | 48 => {
                 if nerd_fonts {
-                    ("🌫️", "Niebla")
+                    ("🌫️", "Fog")
                 } else {
-                    ("[Niebla]", "Niebla")
+                    ("[Fog]", "Fog")
                 }
             }
             51..=55 => {
                 if nerd_fonts {
-                    ("🌦️", "Llovizna")
+                    ("🌦️", "Drizzle")
                 } else {
-                    ("[Llovizna]", "Llovizna")
+                    ("[Drizzle]", "Drizzle")
                 }
             }
             61..=65 => {
                 if nerd_fonts {
-                    ("🌧️", "Lluvia")
+                    ("🌧️", "Rain")
                 } else {
-                    ("[Lluvia]", "Lluvia")
+                    ("[Rain]", "Rain")
                 }
             }
             71..=77 => {
                 if nerd_fonts {
-                    ("❄️", "Nieve")
+                    ("❄️", "Snow")
                 } else {
-                    ("[Nieve]", "Nieve")
+                    ("[Snow]", "Snow")
                 }
             }
             80..=82 => {
                 if nerd_fonts {
-                    ("🌧️", "Chubascos")
+                    ("🌧️", "Showers")
                 } else {
-                    ("[Chubascos]", "Chubascos")
+                    ("[Showers]", "Showers")
                 }
             }
             95..=99 => {
                 if nerd_fonts {
-                    ("⛈️", "Tormenta eléctrica")
+                    ("⛈️", "Thunderstorm")
                 } else {
-                    ("[Tormenta]", "Tormenta eléctrica")
+                    ("[Storm]", "Thunderstorm")
                 }
             }
             _ => {

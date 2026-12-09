@@ -1,13 +1,13 @@
-//! Sistema de addons v1 (ver ADDONS_GUIDE.md y docs/dev/addons.md).
+//! Addon system v1 (see ADDONS_GUIDE.md and docs/dev/addons.md).
 //!
-//! - [`discover`]: arma la lista de addons a partir de las activaciones del host
+//! - [`discover`]: builds the addon list from the host activations
 //!   (`/etc/sentinux/addons.enabled.d/<id>.yaml` → `/opt/sentinux/addons/<id>/addon.yaml`),
-//!   de `custom_addons` del config y de los scripts legados de `addons.d/`.
-//! - [`exec`]: ejecución acotada (entorno limpio, stdin nulo, tope de salida,
-//!   timeout que mata el grupo de procesos, semáforo de concurrencia).
-//! - [`view`]: "ceder la pantalla" a un addon `kind: view`.
+//!   from `custom_addons` in the config and from the legacy scripts in `addons.d/`.
+//! - [`exec`]: bounded execution (clean environment, null stdin, output cap,
+//!   timeout that kills the process group, concurrency semaphore).
+//! - [`view`]: "hand over the screen" to a `kind: view` addon.
 //!
-//! El núcleo no conoce ningún addon concreto: solo este contrato.
+//! The core knows no specific addon: only this contract.
 
 pub mod discover;
 pub mod exec;
@@ -16,7 +16,7 @@ pub mod view;
 #[cfg(test)]
 mod ui_tests;
 
-/// Pruebas de los addons de datos del repo (`addons/`) con fixtures.
+/// Tests of the repo's data addons (`addons/`) against fixtures.
 #[cfg(all(test, unix))]
 mod script_tests;
 
@@ -27,49 +27,48 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// Versión del contrato que entiende este núcleo (0 = legado, sin manifiesto).
+/// Contract version understood by this core (0 = legacy, no manifest).
 pub const API_VERSION: u32 = 1;
 
-/// Límites que impone el núcleo (lo que pida el manifiesto se acota a esto).
+/// Limits enforced by the core (whatever the manifest asks for is clamped to these).
 pub mod limits {
     use std::time::Duration;
     pub const MIN_INTERVAL: Duration = Duration::from_secs(2);
     pub const MAX_INTERVAL: Duration = Duration::from_secs(86_400);
     pub const MIN_TIMEOUT: Duration = Duration::from_millis(100);
     pub const MAX_TIMEOUT: Duration = Duration::from_millis(30_000);
-    /// El de siempre (antes fijo en el código)
     pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(2_000);
     pub const MIN_OUTPUT: usize = 1024;
     pub const MAX_OUTPUT: usize = 1024 * 1024;
     pub const DEFAULT_OUTPUT: usize = 16 * 1024;
-    /// Lo que se guarda de stderr (el resto se lee y se descarta)
+    /// How much stderr is kept (the rest is read and discarded)
     pub const MAX_STDERR: usize = 4 * 1024;
     pub const MIN_CONCURRENCY: usize = 1;
     pub const MAX_CONCURRENCY: usize = 16;
-    /// Tope de una sesión de vista, aunque el manifiesto pida más
+    /// Cap on a view session, even if the manifest asks for more
     pub const MAX_SESSION: Duration = Duration::from_secs(24 * 3600);
-    /// Tope de memoria virtual (RLIMIT_AS) por defecto de un addon de datos
-    /// de manifiesto; `max_memory_mb: 0` lo quita.
+    /// Default virtual memory cap (RLIMIT_AS) for a manifest data addon;
+    /// `max_memory_mb: 0` removes it.
     pub const DEFAULT_MEMORY_MB: u64 = 1024;
     pub const MIN_MEMORY_MB: u64 = 16;
     pub const MAX_MEMORY_MB: u64 = 65_536;
-    /// Tope de procesos (RLIMIT_NPROC); por defecto sin tope. OJO: cuenta los
-    /// procesos de TODO el uid, no solo los del addon.
+    /// Process cap (RLIMIT_NPROC); no cap by default. NOTE: it counts the
+    /// processes of the WHOLE uid, not just the addon's.
     pub const MAX_PROCS: u64 = 4096;
 }
 
-/// Opciones de ejecución por addon (usuario y límites de recursos).
+/// Per-addon execution options (user and resource limits).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunOpts {
-    /// Usuario con el que corre este addon (prevalece sobre `addons.run_as`)
+    /// User this addon runs as (overrides `addons.run_as`)
     pub run_as: Option<String>,
-    /// RLIMIT_AS en MiB (solo addons de datos); `None` = sin tope
+    /// RLIMIT_AS in MiB (data addons only); `None` = no cap
     pub max_memory_mb: Option<u64>,
-    /// RLIMIT_NPROC (solo addons de datos); `None` = sin tope
+    /// RLIMIT_NPROC (data addons only); `None` = no cap
     pub max_procs: Option<u64>,
 }
 
-/// Comando: array sin shell (v1) o el string legado partido por espacios.
+/// Command: argv array without a shell (v1) or the legacy string split on whitespace.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum CommandSpec {
@@ -92,9 +91,9 @@ impl Default for CommandSpec {
     }
 }
 
-/// Entorno pedido por el addon: lista de nombres que se heredan del proceso
-/// (`env: [ADGUARD_ENV]`, la forma del doc) o mapa nombre → valor fijo
-/// (`env: {ADGUARD_ENV: /etc/sentinux/adguard.env}`, útil en la activación).
+/// Environment requested by the addon: a list of names inherited from the process
+/// (`env: [ADGUARD_ENV]`, the documented form) or a name → fixed value map
+/// (`env: {ADGUARD_ENV: /etc/sentinux/adguard.env}`, handy in the activation).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum EnvSpec {
@@ -116,7 +115,7 @@ impl EnvSpec {
         }
     }
 
-    /// (nombre, valor fijo o None = heredar)
+    /// (name, fixed value or None = inherit)
     pub fn entries(&self) -> Vec<(String, Option<String>)> {
         match self {
             Self::Inherit(v) => v.iter().map(|n| (n.clone(), None)).collect(),
@@ -132,7 +131,7 @@ pub fn is_default_kind(k: &AddonKind) -> bool {
     *k == AddonKind::Data
 }
 
-/// Nombre de variable válido y no reservado por el núcleo.
+/// Valid variable name not reserved by the core.
 pub fn valid_env_name(name: &str) -> bool {
     let mut chars = name.chars();
     let first_ok = chars
@@ -143,13 +142,13 @@ pub fn valid_env_name(name: &str) -> bool {
         && !name.starts_with("SENTINUX_")
 }
 
-/// Id de addon v1: `[a-z0-9_-]`, empieza por letra o dígito, hasta 48.
-/// El id sirve como nombre de UNA carpeta: sin separadores y sin empezar por punto (`.`, `..`).
-/// Más laxo que `valid_id`: los ids legados y de `custom_addons` admiten otros caracteres.
+/// The id is used as the name of ONE directory: no separators and no leading dot (`.`, `..`).
+/// Looser than `valid_id`: legacy and `custom_addons` ids allow other characters.
 pub fn id_is_single_component(id: &str) -> bool {
     !id.is_empty() && !id.starts_with('.') && !id.contains(['/', '\\'])
 }
 
+/// v1 addon id: `[a-z0-9_-]`, starts with a letter or digit, up to 48 chars.
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 48
@@ -162,16 +161,16 @@ pub fn valid_id(id: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
 }
 
-/// Tecla de un addon de vista: un carácter imprimible o F2..F12.
+/// Key of a view addon: a printable character or F2..F12.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ViewKey {
     Char(char),
     F(u8),
 }
 
-/// Teclas del núcleo en el dashboard (app.rs::handle_key_event) y en Config.
-/// Un addon no puede usarlas. El test `reserved_keys_cover_every_core_key`
-/// comprueba que cualquier otra tecla no hace nada en el dashboard.
+/// Core keys on the dashboard (app.rs::handle_key_event) and in Config.
+/// An addon cannot use them. The `reserved_keys_cover_every_core_key` test
+/// checks that any other key does nothing on the dashboard.
 pub const RESERVED_CHARS: &str = "qQcCsSkjaxp/?+=-_ 123456789hlrR0nNwWL";
 
 impl ViewKey {
@@ -189,14 +188,14 @@ impl ViewKey {
                     Some(n @ 1..=12) => Self::F(n),
                     _ => {
                         return Err(format!(
-                            "tecla '{s}' no válida (un carácter ASCII visible o F2..F12)"
+                            "invalid key '{s}' (one visible ASCII character or F2..F12)"
                         ))
                     }
                 }
             }
         };
         if key.is_reserved() {
-            return Err(format!("la tecla '{}' es del núcleo", key.label()));
+            return Err(format!("key '{}' is reserved by the core", key.label()));
         }
         Ok(key)
     }
@@ -215,7 +214,7 @@ impl ViewKey {
         }
     }
 
-    /// La pulsación corresponde a esta tecla (sin Ctrl ni Alt).
+    /// The key press matches this key (without Ctrl or Alt).
     pub fn matches(&self, key: &KeyEvent) -> bool {
         if key
             .modifiers
@@ -231,14 +230,14 @@ impl ViewKey {
     }
 }
 
-/// De dónde salió un addon (también decide la precedencia ante ids repetidos).
+/// Where an addon came from (also decides precedence for repeated ids).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Origin {
-    /// Activado en `enabled_dir`, manifiesto en `catalog_dir/<id>/addon.yaml`
+    /// Enabled in `enabled_dir`, manifest in `catalog_dir/<id>/addon.yaml`
     Manifest(PathBuf),
-    /// `custom_addons` de config.yaml
+    /// `custom_addons` in config.yaml
     Custom,
-    /// Script suelto de `addons.d/` (api 0)
+    /// Standalone script in `addons.d/` (api 0)
     Legacy(PathBuf),
 }
 
@@ -259,7 +258,7 @@ impl Origin {
     }
 }
 
-/// Addon listo para ejecutar (ya validado y con los límites aplicados).
+/// Addon ready to run (validated, limits applied).
 #[derive(Debug, Clone, PartialEq)]
 pub struct AddonSpec {
     pub id: String,
@@ -267,19 +266,19 @@ pub struct AddonSpec {
     pub version: String,
     pub api: u32,
     pub kind: AddonKind,
-    /// Programa (ya resuelto respecto de la carpeta del addon) y argumentos
+    /// Program (resolved against the addon directory) and arguments
     pub argv: Vec<String>,
-    /// Carpeta del addon (current_dir del hijo)
+    /// Addon directory (the child's current_dir)
     pub cwd: Option<PathBuf>,
     pub interval: Duration,
     pub timeout: Duration,
     pub max_output: usize,
-    /// (nombre, valor fijo o None = heredar del proceso)
+    /// (name, fixed value or None = inherit from the process)
     pub env: Vec<(String, Option<String>)>,
     pub key: Option<ViewKey>,
     pub max_session: Option<Duration>,
     pub origin: Origin,
-    /// Usuario y límites de recursos de este addon
+    /// User and resource limits of this addon
     pub run: RunOpts,
 }
 
@@ -305,21 +304,21 @@ impl Default for AddonSpec {
     }
 }
 
-/// Lo que el planificador entrega al kiosk en cada cambio.
+/// What the scheduler hands to the kiosk on every change.
 #[derive(Debug, Clone, Default)]
 pub struct AddonsSnapshot {
-    /// Addons de datos (y rechazados, con el motivo), ordenados por id
+    /// Data addons (and rejected ones, with the reason), sorted by id
     pub data: Vec<crate::models::AddonData>,
-    /// Addons de vista válidos, con su tecla
+    /// Valid view addons, with their key
     pub views: Vec<AddonSpec>,
-    /// Avisos nuevos para el registro
+    /// New notices for the log
     pub notices: Vec<String>,
 }
 
 impl AddonsSnapshot {
-    /// Addons rechazados al descubrirlos, como `(id, motivo)` legible (p. ej.
-    /// "falta en PATH: smartctl (instalar: apt install smartmontools)").
-    /// Es la función que debe usar la UI para mostrar los rechazos.
+    /// Addons rejected at discovery, as a readable `(id, reason)` (e.g.
+    /// "missing from PATH: smartctl (install: apt install smartmontools)").
+    /// The UI must use this function to show rejections.
     pub fn rejections(&self) -> Vec<(&str, &str)> {
         self.data
             .iter()
@@ -347,7 +346,7 @@ pub fn clamp_output(bytes: Option<u64>) -> usize {
         .clamp(limits::MIN_OUTPUT, limits::MAX_OUTPUT)
 }
 
-/// `None` = valor por defecto (1024 MiB), `0` = sin tope, resto acotado.
+/// `None` = default (1024 MiB), `0` = no cap, anything else is clamped.
 pub fn resolve_memory_mb(raw: Option<u64>) -> Option<u64> {
     match raw {
         None => Some(limits::DEFAULT_MEMORY_MB),
@@ -356,7 +355,7 @@ pub fn resolve_memory_mb(raw: Option<u64>) -> Option<u64> {
     }
 }
 
-/// `None`/`0` = sin tope; resto acotado a `1..=MAX_PROCS`.
+/// `None`/`0` = no cap; anything else is clamped to `1..=MAX_PROCS`.
 pub fn resolve_procs(raw: Option<u64>) -> Option<u64> {
     raw.filter(|n| *n > 0).map(|n| n.min(limits::MAX_PROCS))
 }
@@ -370,7 +369,7 @@ pub fn clamp_session(secs: Option<u64>) -> Option<Duration> {
 pub(crate) mod test_support {
     use super::*;
 
-    /// Vista mínima con la tecla `g`.
+    /// Minimal view bound to the `g` key.
     pub fn view_spec() -> AddonSpec {
         AddonSpec {
             id: "demo".into(),
@@ -433,7 +432,10 @@ mod tests {
         for k in [
             "q", "c", "s", "1", "9", "?", "+", "-", "a", "x", "p", "/", "j", "k", "R", "F1",
         ] {
-            assert!(ViewKey::parse(k).is_err(), "{k} debería ser del núcleo");
+            assert!(
+                ViewKey::parse(k).is_err(),
+                "{k} should be reserved by the core"
+            );
         }
         assert!(ViewKey::parse("gg").is_err() && ViewKey::parse("").is_err());
         let g = ViewKey::Char('g');

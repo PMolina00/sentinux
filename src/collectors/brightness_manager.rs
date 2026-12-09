@@ -3,8 +3,8 @@ use crate::models::BrightnessMetrics;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// `brightnessctl set N%` en segundo plano con plazo de 2 s: se llama desde el
-/// manejo de teclas y no debe frenar el bucle principal.
+/// `brightnessctl set N%` in the background with a 2 s deadline: it is called
+/// from key handling and must not block the main loop.
 fn brightnessctl_set(percent: u8) {
     crate::proc_util::spawn_with_timeout(
         "brightnessctl",
@@ -42,7 +42,6 @@ impl BrightnessManager {
         mgr.discover_device();
         mgr.refresh();
 
-        // Aplicar brillo activo inicial si el dispositivo está disponible
         if mgr.is_available {
             let active = mgr.config.active_percent;
             mgr.set_percent(active);
@@ -61,7 +60,6 @@ impl BrightnessManager {
             }
         }
 
-        // Buscar automáticamente en /sys/class/backlight/*
         let backlight_root = Path::new("/sys/class/backlight");
         if let Ok(entries) = fs::read_dir(backlight_root) {
             for entry in entries.flatten() {
@@ -74,7 +72,7 @@ impl BrightnessManager {
             }
         }
 
-        // Si no hay backlight nativo, buscar en /sys/class/leds/*backlight*
+        // No native backlight: look in /sys/class/leds/*backlight*.
         let leds_root = Path::new("/sys/class/leds");
         if let Ok(entries) = fs::read_dir(leds_root) {
             for entry in entries.flatten() {
@@ -123,17 +121,17 @@ impl BrightnessManager {
             if fs::write(dir.join("brightness"), target_raw.to_string()).is_ok() {
                 self.current_raw = target_raw;
             } else {
-                // Si falló por permisos directos, intentar llamar a brightnessctl como fallback
+                // Direct write failed (permissions): fall back to brightnessctl.
                 brightnessctl_set(clamped);
             }
         } else {
-            // Si no se encontró /sys/class/backlight, probar si brightnessctl puede controlarlo
+            // No sysfs device found: brightnessctl may still be able to control it.
             brightnessctl_set(clamped);
         }
     }
 
-    /// Al salir (o ante SIGTERM): deja la pantalla con el brillo activo, para
-    /// no quedar atenuada si se cerró durante el salvapantallas.
+    /// On exit (or SIGTERM): restores the active brightness so the screen is not
+    /// left dimmed if the app closed during the screensaver.
     pub fn restore_on_exit(&mut self) {
         if self.config.enabled && self.is_dimmed {
             self.is_dimmed = false;
@@ -170,7 +168,7 @@ impl BrightnessManager {
             .as_ref()
             .and_then(|p| p.file_name())
             .map_or_else(
-                || "Virtual / Simulado".to_string(),
+                || "Virtual / Simulated".to_string(),
                 |f| f.to_string_lossy().to_string(),
             );
 

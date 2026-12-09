@@ -1,14 +1,14 @@
-//! Descubrimiento y validación de addons.
+//! Addon discovery and validation.
 //!
-//! Fuentes, de mayor a menor precedencia ante un id repetido:
-//! 1. activaciones del host (`addons.enabled_dir/<id>.yaml`) que apuntan al
-//!    catálogo (`addons.catalog_dir/<id>/addon.yaml`);
-//! 2. `custom_addons` de config.yaml;
-//! 3. scripts legados de `addons.directory` (api 0; solo en el kiosk).
+//! Sources, from highest to lowest precedence for a repeated id:
+//! 1. host activations (`addons.enabled_dir/<id>.yaml`) pointing into the
+//!    catalog (`addons.catalog_dir/<id>/addon.yaml`);
+//! 2. `custom_addons` in config.yaml;
+//! 3. legacy scripts in `addons.directory` (api 0; kiosk only).
 //!
-//! Nada de esto ejecuta código: solo lee directorios y YAML. Lo que no pasa la
-//! validación queda en `rejected` (se muestra en la tarjeta con el motivo) o,
-//! si es una exclusión esperable (sin bit +x), en `notices`.
+//! None of this runs code: it only reads directories and YAML. Whatever fails
+//! validation ends up in `rejected` (shown on the card with the reason) or,
+//! if it is an expected exclusion (no +x bit), in `notices`.
 
 use super::{
     clamp_interval, clamp_output, clamp_session, clamp_timeout, resolve_memory_mb, resolve_procs,
@@ -24,21 +24,21 @@ use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
-/// Quién descubre: el agente solo ejecuta addons de datos activados
-/// explícitamente (activación del host o `custom_addons`), nunca `addons.d/`.
+/// Who is discovering: the agent only runs data addons that were explicitly
+/// enabled (host activation or `custom_addons`), never `addons.d/`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Kiosk,
     Agent,
 }
 
-/// Extensiones que nunca se ejecutan en `addons.d/` (copias, notas, datos).
+/// Extensions never run from `addons.d/` (backups, notes, data).
 pub const EXCLUDED_EXTENSIONS: &[&str] = &[
     "bak", "md", "env", "json", "yaml", "yml", "txt", "conf", "old", "orig", "swp", "tmp",
     "disabled", "dist", "rej", "log",
 ];
 
-/// Tamaño máximo de un manifiesto o archivo de activación.
+/// Maximum size of a manifest or activation file.
 const MAX_YAML_BYTES: u64 = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,15 +51,15 @@ pub struct Rejected {
 
 #[derive(Debug, Default, Clone)]
 pub struct Discovery {
-    /// Ordenados por id, sin repetidos
+    /// Sorted by id, no duplicates
     pub specs: Vec<AddonSpec>,
-    /// Ordenados por id
+    /// Sorted by id
     pub rejected: Vec<Rejected>,
-    /// Avisos para el registro (no se muestran en la tarjeta)
+    /// Notices for the log (not shown on the card)
     pub notices: Vec<String>,
 }
 
-/// `addon.yaml` (contrato v1). Los campos desconocidos se ignoran.
+/// `addon.yaml` (v1 contract). Unknown fields are ignored.
 #[derive(Debug, Deserialize)]
 pub struct Manifest {
     pub id: String,
@@ -81,10 +81,10 @@ pub struct Manifest {
     pub max_output_bytes: Option<u64>,
     #[serde(default)]
     pub max_session_sec: Option<u64>,
-    /// RLIMIT_AS en MiB (datos). Ausente = 1024; 0 = sin tope.
+    /// RLIMIT_AS in MiB (data). Absent = 1024; 0 = no cap.
     #[serde(default)]
     pub max_memory_mb: Option<u64>,
-    /// RLIMIT_NPROC (datos). Ausente o 0 = sin tope.
+    /// RLIMIT_NPROC (data). Absent or 0 = no cap.
     #[serde(default)]
     pub max_procs: Option<u64>,
     #[serde(default)]
@@ -103,7 +103,7 @@ pub struct Requires {
     pub apt: Vec<String>,
 }
 
-/// `addons.enabled.d/<id>.yaml`: su existencia activa el addon. Todo opcional.
+/// `addons.enabled.d/<id>.yaml`: its existence enables the addon. Everything is optional.
 #[derive(Debug, Deserialize)]
 pub struct Activation {
     #[serde(default = "yes")]
@@ -116,7 +116,7 @@ pub struct Activation {
     pub env: EnvSpec,
     #[serde(default)]
     pub key: Option<String>,
-    /// Usuario con el que corre este addon (prevalece sobre `addons.run_as`)
+    /// User this addon runs as (overrides `addons.run_as`)
     #[serde(default)]
     pub run_as: Option<String>,
     #[serde(default)]
@@ -145,7 +145,7 @@ impl Default for Activation {
 }
 
 impl Activation {
-    /// Un archivo vacío o solo con comentarios (la cabecera del deploy) es válido.
+    /// An empty or comment-only file (the deploy header) is valid.
     pub fn parse(text: &str) -> Result<Self, String> {
         let meaningful = text
             .lines()
@@ -157,9 +157,9 @@ impl Activation {
     }
 }
 
-// --------------------------------------------------------------- permisos
+// --------------------------------------------------------------- permissions
 
-/// Propietario root o el usuario del proceso, y sin escritura de grupo/otros.
+/// Owned by root or the process user, and not writable by group/others.
 #[cfg(unix)]
 pub fn check_trusted(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::MetadataExt;
@@ -167,16 +167,16 @@ pub fn check_trusted(path: &Path) -> Result<(), String> {
     let mode = md.mode();
     if mode & 0o022 != 0 {
         return Err(format!(
-            "{} es escribible por grupo u otros (modo {:o})",
+            "{} is writable by group or others (mode {:o})",
             path.display(),
             mode & 0o7777
         ));
     }
-    // SAFETY: geteuid no tiene precondiciones
+    // SAFETY: geteuid has no preconditions
     let me = unsafe { libc::geteuid() };
     if md.uid() != 0 && md.uid() != me {
         return Err(format!(
-            "{} pertenece al uid {} (solo se acepta root o el usuario del proceso)",
+            "{} is owned by uid {} (only root or the process user is accepted)",
             path.display(),
             md.uid()
         ));
@@ -207,12 +207,15 @@ fn read_small(path: &Path) -> Result<String, String> {
         .read_to_string(&mut s)
         .map_err(|e| format!("{}: {e}", path.display()))?;
     if s.len() as u64 > MAX_YAML_BYTES {
-        return Err(format!("{}: supera {MAX_YAML_BYTES} bytes", path.display()));
+        return Err(format!(
+            "{}: exceeds {MAX_YAML_BYTES} bytes",
+            path.display()
+        ));
     }
     Ok(s)
 }
 
-/// Entradas de un directorio ordenadas por nombre (orden determinista).
+/// Directory entries sorted by name (deterministic order).
 fn sorted_entries(dir: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = fs::read_dir(dir)
         .map(|rd| rd.flatten().map(|e| e.path()).collect())
@@ -221,11 +224,11 @@ fn sorted_entries(dir: &Path) -> Vec<PathBuf> {
     v
 }
 
-// --------------------------------------------------------------- descubrimiento
+// --------------------------------------------------------------- discovery
 
-/// ¿Existe el ejecutable en el PATH del proceso? Sin PATH (kmscon lanza kiosk.sh así) se usa
-/// el mismo PATH por defecto que reciben los addons al ejecutarse (`exec::DEFAULT_PATH`); antes
-/// se rechazaban todos los addons con `requires.bins` en los kioscos (2026-11-10).
+/// Is the executable in the process PATH? Without PATH (kmscon starts kiosk.sh that way) the
+/// same default PATH the addons get at run time is used (`exec::DEFAULT_PATH`), otherwise every
+/// addon with `requires.bins` would be rejected on the kiosk.
 pub fn bin_in_path(name: &str) -> bool {
     bin_in(name, Some(&effective_path(std::env::var_os("PATH"))))
 }
@@ -257,7 +260,7 @@ fn bin_in(name: &str, path: Option<&std::ffi::OsStr>) -> bool {
     })
 }
 
-/// Motivo de rechazo si falta alguno de `requires.bins`.
+/// Rejection reason if any of `requires.bins` is missing.
 fn missing_bins_reason(req: &Requires, has_bin: &dyn Fn(&str) -> bool) -> Option<String> {
     let missing: Vec<&str> = req
         .bins
@@ -268,9 +271,9 @@ fn missing_bins_reason(req: &Requires, has_bin: &dyn Fn(&str) -> bool) -> Option
     if missing.is_empty() {
         return None;
     }
-    let mut r = format!("falta en PATH: {}", missing.join(", "));
+    let mut r = format!("missing from PATH: {}", missing.join(", "));
     if !req.apt.is_empty() {
-        r.push_str(&format!(" (instalar: apt install {})", req.apt.join(" ")));
+        r.push_str(&format!(" (install: apt install {})", req.apt.join(" ")));
     }
     Some(r)
 }
@@ -297,7 +300,7 @@ pub fn discover(cfg: &AddonsConfig, mode: Mode) -> Discovery {
     discover_with(cfg, mode, &bin_in_path)
 }
 
-/// Como [`discover`], con la comprobación de `requires.bins` inyectable.
+/// Like [`discover`], with an injectable `requires.bins` check.
 pub fn discover_with(cfg: &AddonsConfig, mode: Mode, has_bin: &dyn Fn(&str) -> bool) -> Discovery {
     let mut b = Builder {
         has_bin,
@@ -319,7 +322,7 @@ pub fn discover_with(cfg: &AddonsConfig, mode: Mode, has_bin: &dyn Fn(&str) -> b
     finish(b)
 }
 
-/// Precedencia por origen, ids únicos y teclas de vista únicas.
+/// Precedence by origin, unique ids and unique view keys.
 fn finish(mut b: Builder) -> Discovery {
     b.candidates
         .sort_by(|x, y| (x.origin.rank(), x.id.as_str()).cmp(&(y.origin.rank(), y.id.as_str())));
@@ -327,10 +330,10 @@ fn finish(mut b: Builder) -> Discovery {
     let mut keys: HashMap<ViewKey, String> = HashMap::new();
     for spec in std::mem::take(&mut b.candidates) {
         if let Some(winner) = by_id.get(&spec.id) {
-            // Entre fuentes distintas manda la de más precedencia (migrar un
-            // script de addons.d/ a manifiesto no deja una fila roja): solo aviso
+            // Across sources the higher precedence wins (migrating an addons.d/
+            // script to a manifest must not leave a red row): just a notice
             b.notices.push(format!(
-                "addon '{}' de {} queda tapado por {} (mismo id)",
+                "addon '{}' from {} is shadowed by {} (same id)",
                 spec.id,
                 spec.origin.label(),
                 winner.origin.label()
@@ -339,7 +342,7 @@ fn finish(mut b: Builder) -> Discovery {
         }
         if let Some(key) = spec.key.filter(|_| spec.kind == AddonKind::View) {
             if let Some(owner) = keys.get(&key) {
-                let reason = format!("la tecla '{}' ya la usa el addon {owner}", key.label());
+                let reason = format!("key '{}' is already used by addon {owner}", key.label());
                 b.reject(&spec.id, &spec.name, &spec.origin.label(), reason);
                 continue;
             }
@@ -350,7 +353,7 @@ fn finish(mut b: Builder) -> Discovery {
     b.rejected.sort_by(|x, y| x.id.cmp(&y.id));
     for r in &b.rejected {
         b.notices
-            .push(format!("addon '{}' rechazado: {}", r.id, r.reason));
+            .push(format!("addon '{}' rejected: {}", r.id, r.reason));
     }
     Discovery {
         specs: by_id.into_values().collect(),
@@ -369,7 +372,7 @@ fn discover_legacy(dir: &Path, default_interval: Duration, b: &mut Builder) {
             "addons.d",
             &dir_label,
             &dir_label,
-            format!("carpeta insegura: {e}"),
+            format!("unsafe directory: {e}"),
         );
         return;
     }
@@ -400,7 +403,7 @@ fn discover_legacy(dir: &Path, default_interval: Duration, b: &mut Builder) {
         let label = path.display().to_string();
         if !is_executable(&path) {
             b.notices.push(format!(
-                "addons.d: {file_name} no tiene bit de ejecución; no se ejecuta (chmod +x para activarlo)"
+                "addons.d: {file_name} is not executable; skipped (chmod +x to enable it)"
             ));
             continue;
         }
@@ -410,11 +413,11 @@ fn discover_legacy(dir: &Path, default_interval: Duration, b: &mut Builder) {
             .unwrap_or(&file_name)
             .to_lowercase();
         if let Err(e) = check_trusted(&path) {
-            b.reject(&id, &file_name, &label, format!("archivo inseguro: {e}"));
+            b.reject(&id, &file_name, &label, format!("unsafe file: {e}"));
             continue;
         }
         if let Some(first) = seen.get(&id) {
-            let reason = format!("id '{id}' duplicado: ya lo usa {first}");
+            let reason = format!("duplicate id '{id}': already used by {first}");
             b.reject(&id, &file_name, &label, reason);
             continue;
         }
@@ -447,7 +450,7 @@ fn custom_spec(c: &CustomAddonConfig, mode: Mode, default_interval: Duration, b:
             &id,
             &c.name,
             &source,
-            "id vacío o con caracteres de control".into(),
+            "empty id or id with control characters".into(),
         );
         return;
     }
@@ -456,7 +459,7 @@ fn custom_spec(c: &CustomAddonConfig, mode: Mode, default_interval: Duration, b:
             &id,
             &c.name,
             &source,
-            "id no válido: no puede llevar barras ni empezar por punto".into(),
+            "invalid id: it cannot contain slashes or start with a dot".into(),
         );
         return;
     }
@@ -489,12 +492,12 @@ fn custom_spec(c: &CustomAddonConfig, mode: Mode, default_interval: Duration, b:
 }
 
 enum Skip {
-    /// No aplica en este modo (vista en el agente): sin aviso
+    /// Does not apply in this mode (view on the agent): no notice
     Silent,
     Reject(String),
 }
 
-/// Validaciones comunes de kind, tecla, entorno y comando.
+/// Common checks of kind, key, environment and command.
 fn common_checks(
     kind: AddonKind,
     key: Option<&str>,
@@ -505,23 +508,23 @@ fn common_checks(
     match kind {
         AddonKind::Action => {
             return Err(Skip::Reject(
-                "kind: action no soportado aún (ver ADDONS_GUIDE.md)".into(),
+                "kind: action is not supported yet (see ADDONS_GUIDE.md)".into(),
             ))
         }
         AddonKind::View if mode == Mode::Agent => return Err(Skip::Silent),
         _ => {}
     }
     if argv.is_empty() || argv[0].is_empty() {
-        return Err(Skip::Reject("comando vacío".into()));
+        return Err(Skip::Reject("empty command".into()));
     }
     if let Some((bad, _)) = env.iter().find(|(n, _)| !valid_env_name(n)) {
         return Err(Skip::Reject(format!(
-            "variable de entorno no válida: '{bad}'"
+            "invalid environment variable: '{bad}'"
         )));
     }
     if kind == AddonKind::View {
         let Some(k) = key else {
-            return Err(Skip::Reject("un addon kind: view necesita `key`".into()));
+            return Err(Skip::Reject("a kind: view addon needs `key`".into()));
         };
         return ViewKey::parse(k).map(Some).map_err(Skip::Reject);
     }
@@ -539,7 +542,7 @@ fn discover_manifests(cfg: &AddonsConfig, mode: Mode, default_interval: Duration
             "addons.enabled.d",
             &label,
             &label,
-            format!("carpeta insegura: {e}"),
+            format!("unsafe directory: {e}"),
         );
         return;
     }
@@ -564,7 +567,7 @@ fn discover_manifests(cfg: &AddonsConfig, mode: Mode, default_interval: Duration
                 &id,
                 &id,
                 &act_label,
-                "id no válido (se admite [a-z0-9_-])".into(),
+                "invalid id (allowed: [a-z0-9_-])".into(),
             );
             continue;
         }
@@ -576,7 +579,7 @@ fn discover_manifests(cfg: &AddonsConfig, mode: Mode, default_interval: Duration
     }
 }
 
-/// Activación + manifiesto → spec. `Ok(None)`: desactivado o no aplica al modo.
+/// Activation + manifest → spec. `Ok(None)`: disabled or not applicable to the mode.
 fn manifest_spec(
     id: &str,
     activation_path: &Path,
@@ -587,7 +590,7 @@ fn manifest_spec(
 ) -> Result<Option<AddonSpec>, String> {
     check_trusted(activation_path)?;
     let act = Activation::parse(&read_small(activation_path)?)
-        .map_err(|e| format!("activación inválida: {e}"))?;
+        .map_err(|e| format!("invalid activation: {e}"))?;
     if !act.enabled {
         return Ok(None);
     }
@@ -595,7 +598,7 @@ fn manifest_spec(
     let manifest_path = addon_dir.join("addon.yaml");
     if !manifest_path.is_file() {
         return Err(format!(
-            "activado pero no está en el catálogo ({})",
+            "enabled but not in the catalog ({})",
             manifest_path.display()
         ));
     }
@@ -603,20 +606,20 @@ fn manifest_spec(
     check_trusted(&addon_dir)?;
     check_trusted(&manifest_path)?;
     let m: Manifest = serde_yaml::from_str(&read_small(&manifest_path)?)
-        .map_err(|e| format!("manifiesto inválido: {e}"))?;
+        .map_err(|e| format!("invalid manifest: {e}"))?;
     if m.id != id {
         return Err(format!(
-            "el manifiesto dice id '{}' pero la carpeta es '{id}'",
+            "manifest says id '{}' but the directory is '{id}'",
             m.id
         ));
     }
     if m.api != API_VERSION {
         return Err(format!(
-            "api {} no soportada (este núcleo entiende api {API_VERSION})",
+            "api {} not supported (this core understands api {API_VERSION})",
             m.api
         ));
     }
-    // Entorno: el del manifiesto y, encima, el de la activación (mismo nombre = gana la activación)
+    // Manifest environment, overlaid by the activation's (same name = activation wins)
     let mut env: BTreeMap<String, Option<String>> = m.env.entries().into_iter().collect();
     env.extend(act.env.entries());
     let env: Vec<(String, Option<String>)> = env.into_iter().collect();
@@ -669,23 +672,23 @@ fn manifest_spec(
     }))
 }
 
-/// `./run` → `<carpeta>/run` (debe existir, ser ejecutable y de confianza).
-/// Una ruta absoluta o un nombre suelto (`python3`, buscado en PATH) se dejan.
+/// `./run` → `<dir>/run` (must exist, be executable and trusted).
+/// An absolute path or a bare name (`python3`, looked up in PATH) is left as is.
 fn resolve_program(prog: &str, addon_dir: &Path) -> Result<String, String> {
     let p = Path::new(prog);
     if p.is_absolute() || !(prog.contains('/') || prog.contains('\\')) {
         return Ok(prog.to_string());
     }
     if p.components().any(|c| matches!(c, Component::ParentDir)) {
-        return Err(format!("el comando '{prog}' sale de la carpeta del addon"));
+        return Err(format!("command '{prog}' escapes the addon directory"));
     }
     let full = addon_dir.join(p);
     if !full.is_file() {
-        return Err(format!("no existe el ejecutable {}", full.display()));
+        return Err(format!("executable not found: {}", full.display()));
     }
     check_trusted(&full)?;
     if !is_executable(&full) {
-        return Err(format!("{} no tiene bit de ejecución", full.display()));
+        return Err(format!("{} is not executable", full.display()));
     }
     Ok(full.display().to_string())
 }
@@ -694,12 +697,12 @@ fn resolve_program(prog: &str, addon_dir: &Path) -> Result<String, String> {
 pub(crate) mod tests {
     use super::*;
 
-    /// Carpeta temporal propia de cada test.
+    /// Per-test temporary directory.
     pub(crate) fn tmp(name: &str) -> PathBuf {
-        // Con umask 002 (habitual en Ubuntu) todo saldría escribible por el
-        // grupo y la validación de permisos lo rechazaría
+        // With umask 002 (common on Ubuntu) everything would be group-writable
+        // and the permission check would reject it
         #[cfg(unix)]
-        // SAFETY: umask no tiene precondiciones
+        // SAFETY: umask has no preconditions
         unsafe {
             libc::umask(0o022);
         }
@@ -750,7 +753,7 @@ pub(crate) mod tests {
         let root = tmp("vacio");
         let d = discover(&cfg_in(&root.join("no-existe")), Mode::Kiosk);
         assert!(d.specs.is_empty() && d.rejected.is_empty() && d.notices.is_empty());
-        // Los valores por defecto (rutas de /etc y /opt) tampoco fallan
+        // The defaults (/etc and /opt paths) do not fail either
         let d = discover(&AddonsConfig::default(), Mode::Agent);
         assert!(d.rejected.is_empty());
     }
@@ -779,7 +782,7 @@ pub(crate) mod tests {
             "otro",
             "id: distinto\napi: 1\ncommand: [\"./run\"]\n",
         );
-        // Activación sin catálogo
+        // Activation without a catalog entry
         fs::write(root.join("enabled").join("fantasma.yaml"), "").unwrap();
         let d = discover_with(&cfg_in(&root), Mode::Kiosk, &|_| true);
         let ids: Vec<_> = d.specs.iter().map(|s| s.id.as_str()).collect();
@@ -794,15 +797,15 @@ pub(crate) mod tests {
             .iter()
             .map(|r| (r.id.as_str(), r.reason.as_str()))
             .collect();
-        assert!(rej["roto"].contains("manifiesto inválido"), "{rej:?}");
-        assert!(rej["futuro"].contains("api 2 no soportada"));
-        assert!(rej["accion"].contains("no soportado aún"));
-        assert!(rej["otro"].contains("no coincide") || rej["otro"].contains("dice id"));
-        assert!(rej["fantasma"].contains("catálogo"));
+        assert!(rej["roto"].contains("invalid manifest"), "{rej:?}");
+        assert!(rej["futuro"].contains("api 2 not supported"));
+        assert!(rej["accion"].contains("not supported yet"));
+        assert!(rej["otro"].contains("says id"));
+        assert!(rej["fantasma"].contains("catalog"));
         assert_eq!(
             d.notices.len(),
             d.rejected.len(),
-            "cada rechazo deja un aviso"
+            "every rejection leaves a notice"
         );
     }
 
@@ -827,7 +830,7 @@ pub(crate) mod tests {
         assert_eq!(
             a.interval,
             super::super::limits::MIN_INTERVAL,
-            "acotado al mínimo"
+            "clamped to the minimum"
         );
         assert_eq!(a.timeout, Duration::from_millis(900));
         assert_eq!(a.argv[1], "--x");
@@ -852,12 +855,16 @@ pub(crate) mod tests {
         }
         let d = discover(&cfg_in(&root), Mode::Kiosk);
         let ids: Vec<_> = d.specs.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, vec!["bar", "foo"], "orden por id, excluidos fuera");
-        // foo.py y foo.sh: gana el primero por nombre (foo.py) y el otro se rechaza con aviso
+        assert_eq!(
+            ids,
+            vec!["bar", "foo"],
+            "sorted by id, excluded files left out"
+        );
+        // foo.py and foo.sh: the first by name (foo.py) wins, the other is rejected
         assert!(d.specs[1].argv[0].ends_with("foo.py"));
         assert_eq!(d.rejected.len(), 1);
-        assert!(d.rejected[0].reason.contains("duplicado"));
-        // El agente nunca mira addons.d/
+        assert!(d.rejected[0].reason.contains("duplicate"));
+        // The agent never looks at addons.d/
         assert!(discover(&cfg_in(&root), Mode::Agent).specs.is_empty());
     }
 
@@ -886,7 +893,10 @@ pub(crate) mod tests {
         assert_eq!(d.specs.len(), 1);
         assert!(matches!(d.specs[0].origin, Origin::Manifest(_)));
         assert!(d.rejected.is_empty());
-        assert_eq!(d.notices.iter().filter(|n| n.contains("tapado")).count(), 2);
+        assert_eq!(
+            d.notices.iter().filter(|n| n.contains("shadowed")).count(),
+            2
+        );
     }
 
     #[test]
@@ -923,14 +933,14 @@ pub(crate) mod tests {
             .collect();
         assert!(reasons
             .iter()
-            .any(|(id, r)| *id == "nucleo" && r.contains("del núcleo")));
+            .any(|(id, r)| *id == "nucleo" && r.contains("reserved by the core")));
         assert!(reasons
             .iter()
-            .any(|(id, r)| *id == "g2" && r.contains("ya la usa")));
+            .any(|(id, r)| *id == "g2" && r.contains("already used")));
         assert!(reasons
             .iter()
             .any(|(id, r)| *id == "sin-tecla" && r.contains("key")));
-        // El agente ignora las vistas sin avisar
+        // The agent ignores views silently
         let d = discover(&cfg_in(&root), Mode::Agent);
         assert!(d.specs.is_empty() && d.rejected.is_empty());
     }
@@ -941,7 +951,7 @@ pub(crate) mod tests {
         add_manifest(&root, "e", "id: e\napi: 1\ncommand: [\"../otro/run\"]\n");
         let d = discover(&cfg_in(&root), Mode::Kiosk);
         assert!(d.specs.is_empty());
-        assert!(d.rejected[0].reason.contains("sale de la carpeta"));
+        assert!(d.rejected[0].reason.contains("escapes the addon directory"));
     }
 
     #[cfg(unix)]
@@ -962,16 +972,16 @@ pub(crate) mod tests {
         assert_eq!(ids, vec!["ok"]);
         assert_eq!(d.rejected.len(), 1);
         assert_eq!(d.rejected[0].id, "abierto");
-        assert!(d.rejected[0].reason.contains("escribible"));
+        assert!(d.rejected[0].reason.contains("writable"));
         assert!(d
             .notices
             .iter()
-            .any(|n| n.contains("sinx.sh") && n.contains("bit de ejecución")));
-        // Carpeta escribible por otros: no se ejecuta nada de ella
+            .any(|n| n.contains("sinx.sh") && n.contains("not executable")));
+        // Directory writable by others: nothing in it runs
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o777)).unwrap();
         let d = discover(&cfg_in(&root), Mode::Kiosk);
         assert!(d.specs.is_empty());
-        assert!(d.rejected[0].reason.contains("carpeta insegura"));
+        assert!(d.rejected[0].reason.contains("unsafe directory"));
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
@@ -995,9 +1005,9 @@ pub(crate) mod tests {
         assert_eq!(d.rejected.len(), 1);
         assert_eq!(
             d.rejected[0].reason,
-            "falta en PATH: smartctl (instalar: apt install smartmontools jq)"
+            "missing from PATH: smartctl (install: apt install smartmontools jq)"
         );
-        assert!(d.notices.iter().any(|n| n.contains("falta en PATH")));
+        assert!(d.notices.iter().any(|n| n.contains("missing from PATH")));
         let d = discover_with(&cfg_in(&root), Mode::Kiosk, &|_| true);
         assert_eq!(d.specs.len(), 2);
     }
@@ -1045,11 +1055,11 @@ pub(crate) mod tests {
                 max_procs: None
             }
         );
-        assert_eq!(get("v").run.max_memory_mb, None, "las vistas no se limitan");
+        assert_eq!(get("v").run.max_memory_mb, None, "views are not limited");
     }
 
-    /// El id legado sale del nombre de archivo (`respaldo-nube.sh` → `respaldo-nube`):
-    /// el addon v1 con el mismo id lo tapa (ver `precedence_...`).
+    /// The legacy id comes from the file name (`respaldo-nube.sh` → `respaldo-nube`):
+    /// the v1 addon with the same id shadows it (see `precedence_...`).
     #[test]
     fn legacy_id_comes_from_file_stem_and_v1_replaces_it() {
         let root = tmp("migra");
@@ -1069,9 +1079,9 @@ pub(crate) mod tests {
         assert!(d.rejected.is_empty());
     }
 
-    /// Copia `src` en `dst` con permisos de instalación (carpetas 755,
-    /// archivos 644 o 755 si el original es ejecutable), sin depender de
-    /// la umask con la que se clonó el repo.
+    /// Copies `src` to `dst` with install permissions (directories 755,
+    /// files 644, or 755 if the original is executable), independent of
+    /// the umask the repo was cloned with.
     fn copy_installed(src: &Path, dst: &Path) {
         fs::create_dir_all(dst).unwrap();
         #[cfg(unix)]
@@ -1095,10 +1105,10 @@ pub(crate) mod tests {
         }
     }
 
-    /// Los addons de ejemplo del repo (addons/) validan contra este núcleo.
-    /// Se validan copiados con los permisos con los que se instalan: un
-    /// checkout con umask 002 deja el repo escribible por el grupo y la
-    /// comprobación de seguridad (correcta en producción) lo rechazaría.
+    /// The repo's example addons (addons/) validate against this core.
+    /// They are validated as copies with their install permissions: a
+    /// checkout with umask 002 leaves the repo group-writable and the
+    /// security check (correct in production) would reject it.
     #[test]
     fn repo_example_addons_are_valid() {
         let root = tmp("repo");
@@ -1148,14 +1158,14 @@ mod path_tests {
     use std::ffi::OsString;
 
     #[test]
-    fn sin_path_usa_el_mismo_por_defecto_que_la_ejecucion() {
-        let esperado = if cfg!(unix) {
+    fn without_path_uses_the_same_default_as_execution() {
+        let expected = if cfg!(unix) {
             OsString::from(crate::addons::exec::DEFAULT_PATH)
         } else {
             OsString::new()
         };
-        assert_eq!(effective_path(None), esperado);
-        assert_eq!(effective_path(Some(OsString::new())), esperado);
+        assert_eq!(effective_path(None), expected);
+        assert_eq!(effective_path(Some(OsString::new())), expected);
         assert_eq!(
             effective_path(Some(OsString::from("/opt/x"))),
             OsString::from("/opt/x")

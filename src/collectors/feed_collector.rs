@@ -8,7 +8,7 @@ use chrono::Local;
 use reqwest::Client;
 use std::time::Duration;
 
-/// Pide el feed del asistente (/api/feed) al agente del nodo configurado.
+/// Fetches the assistant feed (/api/feed) from the agent of the configured node.
 pub struct FeedCollector {
     client: Client,
     url: Option<String>,
@@ -40,11 +40,11 @@ impl FeedCollector {
         self.url.is_some()
     }
 
-    /// Actualiza el estado; ante un error conserva el último feed válido.
+    /// Updates the state; on error it keeps the last valid feed.
     pub async fn collect(&self, prev: &AssistantState) -> AssistantState {
         let mut state = prev.clone();
         let Some(url) = self.url.as_deref() else {
-            state.error = Some("Asistente sin nodo configurado (assistant.node_id)".to_string());
+            state.error = Some("Assistant has no node configured (assistant.node_id)".to_string());
             return state;
         };
         state.last_fetch = Some(Local::now());
@@ -54,21 +54,21 @@ impl FeedCollector {
             .await
         {
             Ok(resp) if resp.status() == reqwest::StatusCode::UNAUTHORIZED => {
-                Err("Token inválido o ausente (HTTP 401)".to_string())
+                Err("Invalid or missing token (HTTP 401)".to_string())
             }
             Ok(resp) if resp.status() == reqwest::StatusCode::NOT_FOUND => {
-                Err("El agente no tiene feed (HTTP 404)".to_string())
+                Err("The agent has no feed (HTTP 404)".to_string())
             }
             Ok(resp) if !resp.status().is_success() => Err(format!("HTTP {}", resp.status())),
             Ok(resp) => match read_capped_feed(resp, MAX_RESPONSE_BYTES).await {
                 Ok(bytes) => AssistantFeed::parse(&String::from_utf8_lossy(&bytes))
-                    .map_err(|e| format!("Feed inválido: {e}")),
-                Err(ReadError::TooLarge) => Err("Feed demasiado grande (>256 KB)".to_string()),
-                Err(ReadError::Timeout) => Err("Tiempo de espera agotado (Timeout)".to_string()),
-                Err(ReadError::Other) => Err("Error leyendo el feed".to_string()),
+                    .map_err(|e| format!("Invalid feed: {e}")),
+                Err(ReadError::TooLarge) => Err("Feed too large (>256 KB)".to_string()),
+                Err(ReadError::Timeout) => Err("Request timed out".to_string()),
+                Err(ReadError::Other) => Err("Error reading the feed".to_string()),
             },
-            Err(e) if e.is_timeout() => Err("Tiempo de espera agotado (Timeout)".to_string()),
-            Err(_) => Err("Sin conexión con el agente del asistente".to_string()),
+            Err(e) if e.is_timeout() => Err("Request timed out".to_string()),
+            Err(_) => Err("No connection to the assistant agent".to_string()),
         };
 
         match result {
@@ -82,24 +82,24 @@ impl FeedCollector {
     }
 }
 
-/// Máximo de caracteres de una pregunta (el agente también lo valida)
+/// Maximum characters of a question (the agent validates it too).
 pub const ASK_MAX_CHARS: usize = 500;
-/// Espera máxima de una respuesta de OpenClaw
+/// Maximum wait for an OpenClaw answer.
 pub const ASK_TIMEOUT: Duration = Duration::from_secs(100);
 const ANSWER_MAX_CHARS: usize = 8 * 1024;
-/// Máximo de bytes que se leen de la respuesta de /api/ask
+/// Maximum bytes read from the /api/ask response.
 const MAX_ASK_RESPONSE_BYTES: usize = 64 * 1024;
-/// Aviso cuando falta `assistant.write_token`
-pub const WRITE_DISABLED_MSG: &str = "acciones deshabilitadas: falta assistant.write_token";
+/// Notice shown when `assistant.write_token` is missing.
+pub const WRITE_DISABLED_MSG: &str = "actions disabled: assistant.write_token is missing";
 
-/// Cliente de las acciones del asistente (POST /api/action y /api/ask) contra
-/// el mismo agente que sirve el feed. Es barato de clonar (para tareas en segundo plano).
+/// Client for assistant actions (POST /api/action and /api/ask) against the same
+/// agent that serves the feed. Cheap to clone (for background tasks).
 #[derive(Clone)]
 pub struct AssistantClient {
     action_client: Client,
     ask_client: Client,
     base: String,
-    /// Token de escritura (`assistant.write_token`); el de lectura no autoriza POSTs
+    /// Write token (`assistant.write_token`); the read token does not authorise POSTs.
     write_token: Option<String>,
 }
 
@@ -110,7 +110,7 @@ impl AssistantClient {
             .iter()
             .find(|s| assistant.enabled && s.id == assistant.node_id)?;
         let build = |timeout: Duration| {
-            // Sin proxy: el agente está en la red privada (WireGuard), no detrás de un proxy
+            // No proxy: the agent is on the private network (WireGuard), not behind a proxy.
             Client::builder()
                 .timeout(timeout)
                 .no_proxy()
@@ -126,7 +126,7 @@ impl AssistantClient {
         })
     }
 
-    /// Hay token de escritura: sin él no se envía ningún POST.
+    /// Whether a write token is set; without it no POST is sent.
     pub fn can_write(&self) -> bool {
         self.write_token.is_some()
     }
@@ -139,7 +139,7 @@ impl AssistantClient {
         }
     }
 
-    /// Confirma una notificación (`ack`) o marca una tarea hecha (`done`).
+    /// Acknowledges a notification (`ack`) or marks a task as done (`done`).
     pub async fn post_action(&self, action: &str, kind: &str, id: &str) -> Result<(), String> {
         let body = serde_json::json!({ "action": action, "kind": kind, "id": id });
         match self
@@ -154,7 +154,7 @@ impl AssistantClient {
         }
     }
 
-    /// Pregunta a OpenClaw y devuelve la respuesta ya sanitizada.
+    /// Asks OpenClaw and returns the sanitised answer.
     pub async fn ask(&self, prompt: &str) -> Result<String, String> {
         let body = serde_json::json!({ "prompt": prompt });
         let resp = self
@@ -167,7 +167,7 @@ impl AssistantClient {
         let bytes = read_capped(resp, MAX_ASK_RESPONSE_BYTES).await?;
         let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
         if !status.is_success() {
-            // El agente manda {"error": "..."} sin detalles internos
+            // The agent sends {"error": "..."} without internal details.
             let msg = value
                 .get("error")
                 .and_then(|e| e.as_str())
@@ -177,17 +177,17 @@ impl AssistantClient {
         }
         match value.get("answer").and_then(|a| a.as_str()) {
             Some(a) if !a.trim().is_empty() => Ok(sanitize_answer(a)),
-            _ => Err("Respuesta vacía del asistente".to_string()),
+            _ => Err("Empty answer from the assistant".to_string()),
         }
     }
 }
 
-/// Lee el cuerpo por trozos y falla si supera `cap` bytes (no confía en Content-Length).
+/// Reads the body in chunks and fails above `cap` bytes (does not trust Content-Length).
 async fn read_capped(mut resp: reqwest::Response, cap: usize) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     while let Some(chunk) = resp.chunk().await.map_err(|e| net_error(&e))? {
         if out.len() + chunk.len() > cap {
-            return Err("Respuesta demasiado grande del agente".to_string());
+            return Err("Response from the agent is too large".to_string());
         }
         out.extend_from_slice(&chunk);
     }
@@ -196,27 +196,27 @@ async fn read_capped(mut resp: reqwest::Response, cap: usize) -> Result<Vec<u8>,
 
 fn http_error(status: reqwest::StatusCode) -> String {
     match status.as_u16() {
-        400 => "Pedido inválido (HTTP 400)".to_string(),
-        401 => "Token inválido o ausente (HTTP 401)".to_string(),
-        403 => "El agente exige token para esta acción (HTTP 403)".to_string(),
-        404 => "Función no habilitada en el agente (HTTP 404)".to_string(),
-        429 => "Demasiados pedidos, prueba en un momento (HTTP 429)".to_string(),
-        504 => "El asistente no respondió a tiempo (HTTP 504)".to_string(),
-        507 => "El agente no tiene espacio para registrar la acción (HTTP 507)".to_string(),
-        c => format!("Error del agente (HTTP {c})"),
+        400 => "Invalid request (HTTP 400)".to_string(),
+        401 => "Invalid or missing token (HTTP 401)".to_string(),
+        403 => "The agent requires a token for this action (HTTP 403)".to_string(),
+        404 => "Feature not enabled on the agent (HTTP 404)".to_string(),
+        429 => "Too many requests, try again shortly (HTTP 429)".to_string(),
+        504 => "The assistant did not answer in time (HTTP 504)".to_string(),
+        507 => "The agent has no space to record the action (HTTP 507)".to_string(),
+        c => format!("Agent error (HTTP {c})"),
     }
 }
 
 fn net_error(e: &reqwest::Error) -> String {
     if e.is_timeout() {
-        "Tiempo de espera agotado (Timeout)".to_string()
+        "Request timed out".to_string()
     } else {
-        "Sin conexión con el agente del asistente".to_string()
+        "No connection to the assistant agent".to_string()
     }
 }
 
-/// Texto remoto a mostrar: conserva saltos de línea, descarta el resto de los
-/// caracteres de control (secuencias de escape incluidas) y limita el largo.
+/// Remote text for display: keeps newlines, drops all other control characters
+/// (escape sequences included) and caps the length.
 pub fn sanitize_answer(s: &str) -> String {
     s.chars()
         .filter_map(|c| match c {
@@ -256,8 +256,8 @@ mod tests {
                 name: "O".into(),
                 address: "10.0.0.4:9095".into(),
                 alert_on_disconnect: true,
-                // El token de lectura no habilita escrituras
-                token: Some("lectura".into()),
+                // The read token does not enable writes.
+                token: Some("read".into()),
             }],
             ..Default::default()
         };
@@ -273,7 +273,7 @@ mod tests {
         assert!(!AssistantClient::new(&assistant, &remote)
             .unwrap()
             .can_write());
-        assistant.write_token = Some("escritura".into());
+        assistant.write_token = Some("write".into());
         assert!(AssistantClient::new(&assistant, &remote)
             .unwrap()
             .can_write());

@@ -52,9 +52,9 @@ pub struct AppConfig {
     #[serde(default)]
     pub assistant: AssistantConfig,
 
-    /// Archivo donde el kiosk anota avisos de ejecución (clima sin red, fallos
-    /// del teclado, recargas). Sin definir no se escribe nada: los avisos solo
-    /// quedan en memoria/pantalla (nunca se imprimen encima de la TUI).
+    /// File where the kiosk logs runtime notices (weather offline, keyboard failures,
+    /// reloads). When unset nothing is written: notices only stay in memory/on screen
+    /// (they are never printed over the TUI).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub log_file: Option<String>,
 }
@@ -77,8 +77,8 @@ fn default_language() -> String {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WeatherConfig {
-    /// Desactivado por defecto: al activarlo se consulta api.open-meteo.com
-    /// (sale a Internet con las coordenadas configuradas).
+    /// Disabled by default: when enabled, api.open-meteo.com is queried
+    /// (an Internet request carrying the configured coordinates).
     #[serde(default)]
     pub enabled: bool,
     #[serde(default = "default_city")]
@@ -93,8 +93,8 @@ pub struct WeatherConfig {
     pub temperature_unit: String,
 }
 
-// Sin ciudad por defecto; coordenadas neutras de ejemplo (Real Observatorio de
-// Greenwich, meridiano 0). Hay que configurarlas al activar el clima.
+// No default city; neutral example coordinates (Royal Observatory Greenwich,
+// meridian 0). They must be configured when weather is enabled.
 fn default_city() -> String {
     String::new()
 }
@@ -245,11 +245,11 @@ pub struct SystemConfig {
     pub alert_ram_used_percent: f32,
     #[serde(default = "default_hdd_temp_alert")]
     pub alert_hdd_temp_celsius: f32,
-    /// Cada cuántos segundos se refrescan los procesos (top de CPU); CPU/RAM
-    /// globales siguen el `update_interval_sec`. Mínimo efectivo: ese intervalo.
+    /// How often (seconds) the process list (top CPU) is refreshed; global CPU/RAM
+    /// follow `update_interval_sec`, which is also the effective minimum.
     #[serde(default = "default_processes_interval")]
     pub processes_interval_sec: u64,
-    /// Excluir el propio proceso del kiosk del top de procesos
+    /// Exclude the kiosk's own process from the top process list
     #[serde(default = "default_true")]
     pub exclude_self_from_top: bool,
 }
@@ -361,51 +361,50 @@ pub struct UiConfig {
     pub standby_show_weather: bool,
     #[serde(default = "default_true")]
     pub standby_show_calendar: bool,
-    /// Segundos que se muestra cada página del salvapantallas (0 = no rotar)
+    /// Seconds each screensaver page is shown (0 = do not rotate)
     #[serde(default = "default_standby_rotate")]
     pub standby_rotate_seconds: u64,
-    /// Ecos japoneses junto a los rótulos (requiere fuente con kanji/kana)
+    /// Japanese echoes next to labels (requires a font with kanji/kana)
     #[serde(default = "default_false")]
     pub jp_echo: bool,
-    /// Filas alternas un paso más oscuras (efecto CRT; solo en truecolor)
+    /// Alternate rows one step darker (CRT effect; truecolor only)
     #[serde(default = "default_false")]
     pub scanlines: bool,
-    /// Perfil de bajo consumo: sistema y red cada 2 s, procesos cada 5 s y tick
-    /// de UI de 500 ms (los intervalos configurados mayores se respetan).
-    /// Se aplica al arrancar; el tick de UI requiere reiniciar.
+    /// Low-power profile: system and network every 2 s, processes every 5 s and a
+    /// 500 ms UI tick (larger configured intervals are kept).
+    /// Applied at startup; the UI tick requires a restart.
     #[serde(default = "default_false")]
     pub low_power: bool,
-    /// Pintar el fondo del tema en lugar de usar el del terminal
+    /// Paint the theme background instead of using the terminal's
     #[serde(default = "default_true")]
     pub paint_background: bool,
-    /// Profundidad de color: "auto", "truecolor", "256" o "16"
+    /// Color depth: "auto", "truecolor", "256" or "16"
     #[serde(default = "default_color_mode")]
     pub color_mode: String,
-    /// `q`/`Esc` cierran el programa (por defecto). En un kiosk bajo systemd
-    /// conviene `false`: si no, cada `q` sale y systemd lo vuelve a lanzar.
+    /// `q`/`Esc` quit the program (default). For a kiosk under systemd, `false` is
+    /// better: otherwise every `q` exits and systemd starts it again.
     #[serde(default = "default_true")]
     pub allow_quit: bool,
-    /// Carpeta de temas de usuario (`*.yaml`). Por defecto `themes/` junto a
-    /// config.yaml.
+    /// User themes directory (`*.yaml`). Defaults to `themes/` next to config.yaml.
     #[serde(default)]
     pub themes_dir: Option<String>,
-    /// Paleta nocturna ámbar: "off" (defecto), "on" o "auto" (por horario)
+    /// Amber night palette: "off" (default), "on" or "auto" (scheduled)
     #[serde(default = "default_night_mode")]
     pub night_mode: String,
-    /// Inicio y fin del horario nocturno ("HH:MM", hora local)
+    /// Start and end of the night schedule ("HH:MM", local time)
     #[serde(default = "default_night_from")]
     pub night_from: String,
     #[serde(default = "default_night_to")]
     pub night_to: String,
-    /// Distribución de la pestaña Local: "standard" (tarjetas) o "wall"
-    /// (lectura a 3 m: números grandes y mosaico de nodos)
+    /// Local tab layout: "standard" (cards) or "wall"
+    /// (readable from 3 m: large numbers and a node mosaic)
     #[serde(default = "default_layout")]
     pub layout: String,
-    /// `q`/`Esc` piden confirmación antes de salir (por defecto sí)
+    /// `q`/`Esc` ask for confirmation before quitting (default: yes)
     #[serde(default = "default_true")]
     pub confirm_quit: bool,
-    /// Perfil de pantalla: "panel" (defecto) o "vga_ruidoso" (decoración
-    /// mínima y más contraste para VGA con ruido)
+    /// Display profile: "panel" (default) or "vga_ruidoso" (minimal decoration and
+    /// higher contrast for noisy VGA output)
     #[serde(default = "default_display")]
     pub display: String,
 }
@@ -429,25 +428,24 @@ fn default_night_to() -> String {
 }
 
 impl UiConfig {
-    /// `night_from`/`night_to` tienen formato válido ("HH:MM").
+    /// `night_from`/`night_to` have a valid format ("HH:MM").
     pub fn night_active_parses(&self) -> bool {
         let ok = |s: &str| chrono::NaiveTime::parse_from_str(s.trim(), "%H:%M").is_ok();
         ok(&self.night_from) && ok(&self.night_to)
     }
 
-    /// Perfil `vga_ruidoso`: bordes simples, sin reglas ni ecos, más contraste.
+    /// `vga_ruidoso` profile: plain borders, no rules or echoes, higher contrast.
     pub fn is_vga(&self) -> bool {
         self.display.trim().eq_ignore_ascii_case("vga_ruidoso")
     }
 
-    /// Vista pared en la pestaña Local.
+    /// Wall layout on the Local tab.
     pub fn is_wall(&self) -> bool {
         self.layout.trim().eq_ignore_ascii_case("wall")
     }
 
-    /// ¿Corresponde la paleta nocturna a esta hora? Con "auto" el horario
-    /// puede cruzar la medianoche ("22:30" a "07:00"). Horas mal escritas
-    /// equivalen a "off".
+    /// Whether the night palette applies at this time. With "auto" the schedule may
+    /// cross midnight ("22:30" to "07:00"). Malformed times count as "off".
     pub fn night_active(&self, now: chrono::NaiveTime) -> bool {
         match self.night_mode.trim().to_lowercase().as_str() {
             "on" => true,
@@ -540,27 +538,27 @@ impl Default for AppConfig {
 pub struct AddonsConfig {
     #[serde(default = "default_true")]
     pub enabled: bool,
-    /// Modo legado: scripts sueltos (api 0). Solo en el kiosk.
+    /// Legacy mode: standalone scripts (api 0). Kiosk only.
     #[serde(default = "default_addons_dir")]
     pub directory: String,
-    /// Intervalo por defecto (s) de los addons que no fijan el suyo, y cada
-    /// cuánto se vuelven a descubrir (manifiestos y addons.d/)
+    /// Default interval (s) for addons that do not set their own, and how often
+    /// addons are rediscovered (manifests and addons.d/)
     #[serde(default = "default_addons_interval")]
     pub update_interval_sec: u64,
     #[serde(default)]
     pub custom_addons: Vec<CustomAddonConfig>,
-    /// Activaciones del host: `<id>.yaml` (propiedad del host; el deploy solo
-    /// toca las que llevan `# gestionado-por: sentinux-deploy`)
+    /// Host activations: `<id>.yaml` (owned by the host; deploy only touches the ones
+    /// marked `# gestionado-por: sentinux-deploy`)
     #[serde(default = "default_addons_enabled_dir")]
     pub enabled_dir: String,
-    /// Catálogo de addons v1 (`<id>/addon.yaml`), lo reemplaza el deploy
+    /// v1 addon catalog (`<id>/addon.yaml`), replaced by deploy
     #[serde(default = "default_addons_catalog_dir")]
     pub catalog_dir: String,
-    /// Usuario con el que se ejecutan los addons (unix). Sin valor: el del
-    /// proceso, como siempre. Requiere crear el usuario en el host.
+    /// User the addons run as (unix). Unset: the process user. The user must exist
+    /// on the host.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_as: Option<String>,
-    /// Addons ejecutándose a la vez como máximo
+    /// Maximum number of addons running at the same time
     #[serde(default = "default_addons_concurrency")]
     pub max_concurrency: usize,
 }
@@ -596,8 +594,8 @@ impl Default for AddonsConfig {
     }
 }
 
-/// Addon declarado en config.yaml. `command` acepta el string de siempre
-/// (partido por espacios, sin comillas) o un array sin shell.
+/// Addon declared in config.yaml. `command` accepts a string (split on spaces, no
+/// quoting) or an array, run without a shell.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CustomAddonConfig {
     pub id: String,
@@ -658,12 +656,12 @@ pub struct RemoteServerConfig {
     pub address: String,
     #[serde(default = "default_true")]
     pub alert_on_disconnect: bool,
-    /// Token bearer que exige el agente remoto (`agent.api_token` en ese servidor)
+    /// Bearer token required by the remote agent (`agent.api_token` on that server)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
 }
 
-// Debug manual para que el token nunca aparezca en logs
+// Manual Debug so the token never shows up in logs
 impl std::fmt::Debug for RemoteServerConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RemoteServerConfig")
@@ -684,37 +682,37 @@ pub struct AgentConfig {
     pub port: u16,
     #[serde(default = "default_agent_bind")]
     pub bind_address: String,
-    /// Si está definido, /api/status y /api/feed exigen `Authorization: Bearer <token>`
+    /// When set, /api/status and /api/feed require `Authorization: Bearer <token>`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_token: Option<String>,
-    /// Token distinto del de lectura: lo exigen POST /api/action y /api/ask.
-    /// Sin esto, las rutas POST responden 403 (el `api_token` no autoriza escrituras).
+    /// Token separate from the read token, required by POST /api/action and /api/ask.
+    /// Without it, POST routes answer 403 (`api_token` never authorizes writes).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub write_token: Option<String>,
-    /// Archivo JSON del feed del asistente que se sirve en /api/feed
+    /// Assistant feed JSON file served at /api/feed
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feed_file: Option<String>,
-    /// Archivo JSONL donde POST /api/action agrega las confirmaciones (ack/done).
-    /// Sin esto, la ruta responde 404.
+    /// JSONL file where POST /api/action appends confirmations (ack/done).
+    /// Without it, the route answers 404.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actions_file: Option<String>,
-    /// Proxy de preguntas al gateway local (OpenClaw) en POST /api/ask.
-    /// Sin esto, la ruta responde 404.
+    /// Question proxy to the local gateway (OpenClaw) at POST /api/ask.
+    /// Without it, the route answers 404.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<AskConfig>,
-    /// Permite arrancar con `bind_address` no loopback y SIN `api_token`.
-    /// Por defecto el agente se niega (cualquiera en la red leería las métricas).
+    /// Allows starting with a non-loopback `bind_address` and NO `api_token`.
+    /// By default the agent refuses (anyone on the network could read the metrics).
     #[serde(default)]
     pub allow_insecure_no_token: bool,
 }
 
-/// Configuración de `agent.ask`: a dónde reenviar las preguntas del asistente
+/// `agent.ask` settings: where to forward assistant questions
 #[derive(Clone, Serialize, Deserialize)]
 pub struct AskConfig {
-    /// URL del endpoint OpenAI-compatible; solo se aceptan hosts loopback
+    /// OpenAI-compatible endpoint URL; only loopback hosts are accepted
     #[serde(default = "default_ask_url")]
     pub url: String,
-    /// Token Bearer del gateway (nunca se imprime)
+    /// Gateway bearer token (never printed)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
     #[serde(default = "default_ask_model")]
@@ -725,7 +723,7 @@ pub struct AskConfig {
     pub system_prompt: String,
 }
 
-// Debug manual para que el token nunca aparezca en logs
+// Manual Debug so the token never shows up in logs
 impl std::fmt::Debug for AskConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AskConfig")
@@ -751,7 +749,7 @@ fn default_ask_system_prompt() -> String {
         .to_string()
 }
 
-// Debug manual para que los tokens nunca aparezcan en logs
+// Manual Debug so tokens never show up in logs
 impl std::fmt::Debug for AgentConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AgentConfig")
@@ -791,23 +789,23 @@ impl Default for AgentConfig {
     }
 }
 
-/// Vista "Asistente": lee el feed (/api/feed) de uno de los nodos remotos
+/// "Assistant" view: reads the feed (/api/feed) from one of the remote nodes
 #[derive(Clone, Serialize, Deserialize)]
 pub struct AssistantConfig {
     #[serde(default = "default_false")]
     pub enabled: bool,
-    /// `id` del servidor en `remote_nodes.servers` cuyo agente sirve el feed
+    /// `id` of the server in `remote_nodes.servers` whose agent serves the feed
     #[serde(default)]
     pub node_id: String,
     #[serde(default = "default_assistant_interval")]
     pub update_interval_sec: u64,
-    /// Token de escritura (`agent.write_token` del nodo) para ack/done y preguntas.
-    /// Sin esto, el kiosk solo lee: las acciones quedan deshabilitadas.
+    /// Write token (the node's `agent.write_token`) for ack/done and questions.
+    /// Without it the kiosk is read-only: actions are disabled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub write_token: Option<String>,
 }
 
-// Debug manual para que el token nunca aparezca en logs
+// Manual Debug so the token never shows up in logs
 impl std::fmt::Debug for AssistantConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AssistantConfig")
@@ -843,16 +841,15 @@ impl AppConfig {
         !self.use_nerd_fonts && self.ui.icon_style.to_lowercase() == "ascii"
     }
 
-    /// Carga la configuración. Si el archivo no existe devuelve los valores por
-    /// defecto (primer arranque); si existe pero no se puede leer o parsear
-    /// devuelve el error **sin** caer a los valores por defecto, para que nadie
-    /// guarde encima y pierda nodos/tokens.
+    /// Loads the config. If the file does not exist, returns the defaults (first run);
+    /// if it exists but cannot be read or parsed, returns the error **without** falling
+    /// back to defaults, so nobody saves over it and loses nodes/tokens.
     ///
-    /// Como root, el archivo debe ser de root y no escribible por grupo ni otros
-    /// (ver [`config_trust_error`]): config.yaml puede declarar `custom_addons`,
-    /// que se ejecutan con los privilegios del proceso. Sin esta comprobación,
-    /// `sudo sentinux` en una carpeta ajena ejecutaría comandos de otro usuario.
-    /// Se comprueba sobre el descriptor ya abierto (sin carrera entre comprobar y leer).
+    /// As root, the file must be owned by root and not writable by group or others
+    /// (see [`config_trust_error`]): config.yaml can declare `custom_addons`, which run
+    /// with the process privileges. Without this check, `sudo sentinux` in someone
+    /// else's directory would run another user's commands. The check is done on the
+    /// already opened descriptor (no race between check and read).
     pub fn load<P: AsRef<Path>>(path: P) -> Result<Self, ConfigLoadError> {
         use std::io::Read;
         let path = path.as_ref();
@@ -869,7 +866,7 @@ impl AppConfig {
         {
             use std::os::unix::fs::MetadataExt;
             let md = file.metadata().map_err(|e| err(e.to_string()))?;
-            // SAFETY: geteuid no tiene precondiciones
+            // SAFETY: geteuid has no preconditions
             let euid = unsafe { libc::geteuid() };
             if let Some(msg) = config_trust_error(md.uid(), md.mode(), euid) {
                 return Err(err(msg));
@@ -881,26 +878,26 @@ impl AppConfig {
         serde_yaml::from_str(&content).map_err(|e| err(e.to_string()))
     }
 
-    /// Como [`AppConfig::load`] pero con los valores por defecto ante cualquier
-    /// error. Solo para herramientas y tests: el kiosk y el agente usan `load`.
+    /// Like [`AppConfig::load`] but falls back to defaults on any error. Only for tools
+    /// and tests: the kiosk and the agent use `load`.
     pub fn load_or_default<P: AsRef<Path>>(path: P) -> Self {
         Self::load(path).unwrap_or_default()
     }
 
-    /// Guarda de forma atómica: escribe un temporal 0600 en el mismo directorio,
-    /// hace fsync y lo renombra encima del destino (y fsync del directorio en
-    /// unix). Un corte de luz deja el archivo viejo o el nuevo, nunca uno a medias.
-    /// Nota: serde no conserva los comentarios del YAML original.
+    /// Saves atomically: writes a 0600 temp file in the same directory, fsyncs it and
+    /// renames it over the target (plus a directory fsync on unix). A power cut leaves
+    /// either the old or the new file, never a half-written one.
+    /// Note: serde does not preserve comments from the original YAML.
     pub fn save<P: AsRef<Path>>(&self, path: P) -> anyhow::Result<()> {
         let content = serde_yaml::to_string(self)?;
         write_atomic(path.as_ref(), content.as_bytes())
     }
 }
 
-/// Regla de confianza de config.yaml (función pura, probada abajo). Solo se
-/// aplica cuando el proceso corre como root (`euid == 0`): el archivo debe ser
-/// de root y sin escritura de grupo u otros. Con otro usuario no se exige nada
-/// (los `custom_addons` corren con sus propios privilegios).
+/// Trust rule for config.yaml (pure function). It only applies when the process runs
+/// as root (`euid == 0`): the file must be owned by root and not writable by group or
+/// others. For any other user nothing is required (`custom_addons` run with that
+/// user's own privileges).
 #[cfg_attr(not(unix), allow(dead_code))]
 pub fn config_trust_error(owner_uid: u32, mode: u32, euid: u32) -> Option<String> {
     if euid != 0 {
@@ -908,21 +905,21 @@ pub fn config_trust_error(owner_uid: u32, mode: u32, euid: u32) -> Option<String
     }
     if owner_uid != 0 {
         return Some(format!(
-            "se ejecuta como root y el archivo pertenece al uid {owner_uid}; debe ser de root \
-             (no se carga: podría declarar custom_addons)"
+            "running as root and the file is owned by uid {owner_uid}; it must be owned by root \
+             (not loaded: it could declare custom_addons)"
         ));
     }
     if mode & 0o022 != 0 {
         return Some(format!(
-            "se ejecuta como root y el archivo es escribible por grupo u otros (modo {:o}); \
-             usa chmod 600 (no se carga: podría declarar custom_addons)",
+            "running as root and the file is writable by group or others (mode {:o}); \
+             use chmod 600 (not loaded: it could declare custom_addons)",
             mode & 0o7777
         ));
     }
     None
 }
 
-/// Error al cargar config.yaml (el archivo existe pero no es válido).
+/// Error loading config.yaml (the file exists but is not valid).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigLoadError {
     pub path: String,
@@ -937,8 +934,8 @@ impl std::fmt::Display for ConfigLoadError {
 
 impl std::error::Error for ConfigLoadError {}
 
-/// Escribe `data` en `path` vía temporal + fsync + rename. El temporal se crea
-/// con 0600 (guarda tokens) y con `create_new` (no sigue enlaces ni pisa nada).
+/// Writes `data` to `path` via temp file + fsync + rename. The temp file is created
+/// with 0600 (it holds tokens) and `create_new` (follows no links, overwrites nothing).
 pub fn write_atomic(path: &Path, data: &[u8]) -> anyhow::Result<()> {
     use std::io::Write;
     let dir = match path.parent() {
@@ -965,7 +962,7 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> anyhow::Result<()> {
         let mut file = opts.open(&tmp)?;
         #[cfg(unix)]
         {
-            // Por si la umask dejó otros bits
+            // In case the umask left other bits
             use std::os::unix::fs::PermissionsExt;
             file.set_permissions(fs::Permissions::from_mode(0o600))?;
         }
@@ -1012,23 +1009,23 @@ mod tests {
     #[test]
     fn debug_masks_all_tokens() {
         let yaml = "agent:
-  api_token: LEER1
-  write_token: ESCR2
+  api_token: READ1
+  write_token: WRITE2
 remote_nodes:
   servers:
     - id: o
       name: O
       address: a:1
-      token: LEER3
+      token: READ3
 assistant:
-  write_token: ESCR4
+  write_token: WRITE4
 ";
         let cfg: AppConfig = serde_yaml::from_str(yaml).unwrap();
-        assert_eq!(cfg.agent.write_token.as_deref(), Some("ESCR2"));
-        assert_eq!(cfg.assistant.write_token.as_deref(), Some("ESCR4"));
+        assert_eq!(cfg.agent.write_token.as_deref(), Some("WRITE2"));
+        assert_eq!(cfg.assistant.write_token.as_deref(), Some("WRITE4"));
         let dbg = format!("{cfg:?}");
-        for t in ["LEER1", "ESCR2", "LEER3", "ESCR4"] {
-            assert!(!dbg.contains(t), "{t} filtrado en Debug");
+        for t in ["READ1", "WRITE2", "READ3", "WRITE4"] {
+            assert!(!dbg.contains(t), "{t} leaked in Debug");
         }
     }
 
@@ -1055,7 +1052,7 @@ assistant:
     fn atomic_save_replaces_content_and_leaves_no_temp() {
         let d = tmp_dir("atomic");
         let p = d.join("config.yaml");
-        fs::write(&p, "theme: viejo\n").unwrap();
+        fs::write(&p, "theme: old\n").unwrap();
         let cfg = AppConfig {
             theme: "mocha".into(),
             ..AppConfig::default()
@@ -1067,7 +1064,7 @@ assistant:
             .flatten()
             .filter(|e| e.file_name().to_string_lossy().contains(".tmp-"))
             .count();
-        assert_eq!(leftovers, 0, "temporales sin borrar");
+        assert_eq!(leftovers, 0, "leftover temp files");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -1081,7 +1078,7 @@ assistant:
     fn load_missing_file_is_default_but_invalid_yaml_is_an_error() {
         let d = tmp_dir("invalid");
         assert_eq!(
-            AppConfig::load(d.join("no-existe.yaml")).unwrap().theme,
+            AppConfig::load(d.join("missing.yaml")).unwrap().theme,
             "sec9"
         );
 
@@ -1090,23 +1087,23 @@ assistant:
         fs::write(&p, broken).unwrap();
         let err = AppConfig::load(&p).unwrap_err();
         assert!(err.to_string().contains("config.yaml"), "{err}");
-        // Cargar no toca el archivo
+        // Loading does not touch the file
         assert_eq!(fs::read_to_string(&p).unwrap(), broken);
         let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
     fn config_trust_only_applies_to_root() {
-        // Usuario normal: no se exige nada (sus addons corren con sus privilegios)
+        // Regular user: nothing required (their addons run with their privileges)
         assert_eq!(config_trust_error(1000, 0o100666, 1000), None);
         assert_eq!(config_trust_error(0, 0o100666, 1000), None);
-        // Root: archivo de root sin escritura de grupo/otros
+        // Root: root-owned file without group/other write
         assert_eq!(config_trust_error(0, 0o100600, 0), None);
         assert_eq!(config_trust_error(0, 0o100644, 0), None);
-        // Root: archivo de otro usuario (p. ej. `sudo sentinux` en una carpeta ajena)
+        // Root: file owned by another user (e.g. `sudo sentinux` in someone else's directory)
         let e = config_trust_error(1000, 0o100600, 0).unwrap();
         assert!(e.contains("uid 1000"), "{e}");
-        // Root: archivo de root pero escribible por grupo u otros
+        // Root: root-owned but writable by group or others
         assert!(config_trust_error(0, 0o100664, 0).unwrap().contains("664"));
         assert!(config_trust_error(0, 0o100646, 0).is_some());
     }
@@ -1115,7 +1112,7 @@ assistant:
     #[test]
     fn load_checks_trust_on_the_open_file() {
         use std::os::unix::fs::PermissionsExt;
-        // SAFETY: geteuid no tiene precondiciones
+        // SAFETY: geteuid has no preconditions
         let root = unsafe { libc::geteuid() } == 0;
         let d = tmp_dir("trust");
         let p = d.join("config.yaml");
@@ -1123,7 +1120,7 @@ assistant:
         fs::set_permissions(&p, fs::Permissions::from_mode(0o666)).unwrap();
         let r = AppConfig::load(&p);
         if root {
-            // Como root, un config.yaml escribible por otros no se carga
+            // As root, a config.yaml writable by others is not loaded
             let e = r.unwrap_err();
             assert!(e.to_string().contains("666"), "{e}");
         } else {
@@ -1149,7 +1146,7 @@ assistant:
     fn night_schedule_crosses_midnight() {
         let t = |s: &str| chrono::NaiveTime::parse_from_str(s, "%H:%M").unwrap();
         let mut ui = UiConfig::default();
-        assert!(!ui.night_active(t("23:00")), "off por defecto");
+        assert!(!ui.night_active(t("23:00")), "off by default");
         ui.night_mode = "on".into();
         assert!(ui.night_active(t("12:00")));
         ui.night_mode = "auto".into();
@@ -1159,6 +1156,6 @@ assistant:
         ui.night_to = "05:00".into();
         assert!(ui.night_active(t("03:00")) && !ui.night_active(t("23:00")));
         ui.night_from = "25:99".into();
-        assert!(!ui.night_active(t("03:00")), "hora inválida = off");
+        assert!(!ui.night_active(t("03:00")), "invalid time = off");
     }
 }

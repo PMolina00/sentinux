@@ -39,7 +39,7 @@ impl Drop for TerminalCleanup {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    // 1. Analizar argumentos (parseo estricto en `cli`; error = ayuda y código 2)
+    // Strict argument parsing lives in `cli`; an error prints the help and exits with 2.
     let args: Vec<String> = std::env::args().skip(1).collect();
     let opts = match cli::parse_args(&args) {
         Ok(cli::Cli::Help) => {
@@ -66,16 +66,18 @@ async fn main() -> Result<()> {
     let custom_port = opts.port;
     let config_path = opts.config;
 
-    // 2. Cargar configuración. Si config.yaml existe pero no parsea:
-    //    - agente: se sale con código 2 (los valores por defecto escuchan en
-    //      0.0.0.0 sin token: arrancar así en silencio sería peor que no arrancar);
-    //    - kiosk: arranca con valores por defecto, alerta persistente y guardado
-    //      bloqueado (la pantalla queda útil y se puede corregir y pulsar R en Config).
+    // If config.yaml exists but does not parse:
+    //    - agent: exit with code 2 (the defaults listen on 0.0.0.0 without a
+    //      token; silently starting like that would be worse than not starting);
+    //    - kiosk: start with defaults, a persistent alert and saving blocked
+    //      (the screen stays useful; fix the file and press R in Config).
     let (mut config, load_error) = match AppConfig::load(&config_path) {
         Ok(cfg) => (cfg, None),
         Err(e) if is_agent => {
-            eprintln!("Error: configuración inválida en {e}");
-            eprintln!("Corrige el archivo (o usa --config <RUTA>); el agente no arranca con valores por defecto.");
+            eprintln!("Error: invalid configuration in {e}");
+            eprintln!(
+                "Fix the file (or use --config <PATH>); the agent does not start with defaults."
+            );
             std::process::exit(2);
         }
         Err(e) => (AppConfig::default(), Some(e)),
@@ -84,15 +86,14 @@ async fn main() -> Result<()> {
         config.agent.port = port;
     }
 
-    // Si se invoca en modo agente (--agent), ejecutar el demonio ligero sin TUI
     if is_agent {
         return agent::run_agent(config).await;
     }
 
-    // 3. Prevenir apagado o suspensión de pantalla en Linux TTY (inhibidor de consola)
+    // Keep the Linux TTY from blanking or powering down the screen.
     let inhibitor = console_inhibit::ConsoleInhibitor::enable();
 
-    // 4. Configurar Panic Hook para restaurar la terminal en caso de error imprevisto
+    // Restore the terminal on panic.
     let default_hook = panic::take_hook();
     panic::set_hook(Box::new(move |panic_info| {
         let _ = disable_raw_mode();
@@ -100,28 +101,27 @@ async fn main() -> Result<()> {
         default_hook(panic_info);
     }));
 
-    // 5. Inicializar Terminal y Salvaguarda de Restauración
     let cleanup = TerminalCleanup;
     enable_raw_mode()?;
     let mut stdout = stdout();
-    // Pegado entre corchetes: un texto pegado llega entero (sus saltos de línea no son Enter)
+    // Bracketed paste: pasted text arrives whole (its newlines are not Enter presses)
     execute!(stdout, EnterAlternateScreen, EnableBracketedPaste, Hide)?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
     terminal.clear()?;
 
-    // 6. Estado. Se dibuja enseguida con el estado vacío: los colectores corren en
-    //    segundo plano (runtime::spawn_collectors) y su primera lectura es inmediata.
+    // The first frame is drawn right away with empty state: collectors run in the
+    // background (runtime::spawn_collectors) and their first reading is immediate.
     let mut app = App::new(config);
     app.config_path = std::path::PathBuf::from(&config_path);
-    // Temas de usuario de la carpeta de config: avisos al registro desde el arranque
+    // User themes from the config folder; warnings go to the log from startup on.
     app.reload_themes();
     if let Some(e) = load_error {
         app.set_config_load_error(e.to_string());
     }
     app.reevaluate_alerts();
 
-    // 7. Bus de eventos (teclado con reintento, tick, señales) y bucle principal
+    // Event bus (keyboard with retry, tick, signals) and main loop.
     let mut events = EventHandler::with_tick(events::tick_for(app.config.ui.low_power));
     let exit = runtime::run_loop_with(
         &mut terminal,
@@ -133,7 +133,7 @@ async fn main() -> Result<()> {
     )
     .await;
 
-    // 8. Restauración limpia: brillo activo (si se salió atenuado), terminal y consola
+    // Clean shutdown: restore active brightness (if dimmed), terminal and console.
     app.brightness_mgr.restore_on_exit();
     restore_terminal(&mut terminal)?;
     drop(cleanup);
@@ -142,47 +142,47 @@ async fn main() -> Result<()> {
             drop(inhibitor);
             Ok(())
         }
-        // El inhibidor no se restaura: el proceso nuevo lo vuelve a activar
+        // The inhibitor is not restored: the new process enables it again.
         runtime::LoopExit::Reexec => Err(reexec()),
     }
 }
 
-/// `--check-config`: valida el YAML sin tocar la terminal. 0 = válido, 2 = inválido
-/// o ilegible. Un archivo inexistente es un error (a diferencia del arranque,
-/// que lo toma como primer arranque con valores por defecto).
+/// `--check-config`: validates the YAML without touching the terminal. 0 = valid,
+/// 2 = invalid or unreadable. A missing file is an error (unlike at startup,
+/// where it counts as a first run with defaults).
 fn check_config(path: &str) -> i32 {
     if !std::path::Path::new(path).exists() {
-        eprintln!("Error: no existe el archivo de configuración '{path}'");
+        eprintln!("Error: configuration file '{path}' does not exist");
         return 2;
     }
     match AppConfig::load(path) {
         Ok(_) => {
-            println!("configuración válida: {path}");
+            println!("valid configuration: {path}");
             0
         }
         Err(e) => {
-            eprintln!("Error: configuración inválida en {e}");
+            eprintln!("Error: invalid configuration in {e}");
             2
         }
     }
 }
 
-/// Reemplaza el proceso por una ejecución nueva del mismo binario con los
-/// mismos argumentos. Solo vuelve si `exec` falla.
+/// Replaces the process with a fresh run of the same binary and the same
+/// arguments. Only returns if `exec` fails.
 #[cfg(unix)]
 fn reexec() -> anyhow::Error {
     use std::os::unix::process::CommandExt;
     let exe = match std::env::current_exe() {
         Ok(p) => clean_deleted_suffix(p),
-        Err(e) => return anyhow::anyhow!("no se pudo ubicar el ejecutable: {e}"),
+        Err(e) => return anyhow::anyhow!("could not locate the executable: {e}"),
     };
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     let err = std::process::Command::new(&exe).args(args).exec();
-    anyhow::anyhow!("no se pudo reejecutar {}: {err}", exe.display())
+    anyhow::anyhow!("could not re-exec {}: {err}", exe.display())
 }
 
-/// Si el binario se reemplazó en disco (deploy), Linux informa "/ruta (deleted)":
-/// se ejecuta el archivo nuevo de esa ruta.
+/// If the binary was replaced on disk (deploy), Linux reports "/path (deleted)":
+/// run the new file at that path.
 #[cfg_attr(not(unix), allow(dead_code))]
 fn clean_deleted_suffix(p: std::path::PathBuf) -> std::path::PathBuf {
     let s = p.to_string_lossy();
@@ -194,7 +194,7 @@ fn clean_deleted_suffix(p: std::path::PathBuf) -> std::path::PathBuf {
 
 #[cfg(not(unix))]
 fn reexec() -> anyhow::Error {
-    anyhow::anyhow!("reejecutar el proceso solo está soportado en unix")
+    anyhow::anyhow!("re-executing the process is only supported on unix")
 }
 
 fn restore_terminal(terminal: &mut Terminal<CrosstermBackend<Stdout>>) -> Result<()> {

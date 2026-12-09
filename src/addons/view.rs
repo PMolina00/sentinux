@@ -1,17 +1,17 @@
-//! Addons `kind: view`: "ceder la pantalla".
+//! `kind: view` addons: "hand over the screen".
 //!
-//! Al pulsar la tecla del addon, el bucle llama a [`hand_over`]:
-//! 1. `InputHandle::pause()` y espera a que el lector suelte la terminal;
-//! 2. [`TerminalHandoff::suspend`]: sale del modo raw y de la pantalla
-//!    alternativa y muestra el cursor;
-//! 3. lanza el ejecutable heredando la TTY y espera (con `max_session_sec`
-//!    opcional);
-//! 4. [`TerminalHandoff::resume`]: vuelve a raw + pantalla alternativa;
-//!    `terminal.clear()` fuerza el redibujado completo; `resume()` del teclado.
+//! When the addon's key is pressed, the loop calls [`hand_over`]:
+//! 1. `InputHandle::pause()` and wait for the reader to release the terminal;
+//! 2. [`TerminalHandoff::suspend`]: leave raw mode and the alternate screen
+//!    and show the cursor;
+//! 3. launch the executable inheriting the TTY and wait (with an optional
+//!    `max_session_sec`);
+//! 4. [`TerminalHandoff::resume`]: back to raw + alternate screen;
+//!    `terminal.clear()` forces a full redraw; keyboard `resume()`.
 //!
-//! Los colectores siguen en segundo plano mientras tanto (solo no se dibuja).
-//! La cesión de la terminal va detrás de un trait para poder probar la
-//! secuencia con `TestBackend` y un comando falso.
+//! The collectors keep running in the background meanwhile (only drawing stops).
+//! The terminal handover sits behind a trait so the sequence can be tested
+//! with `TestBackend` and a fake command.
 
 use super::exec::{kill_group, reclaim_foreground, spawn_error, ExecEnv, SIGKILL, SIGTERM};
 use super::AddonSpec;
@@ -21,20 +21,20 @@ use ratatui::Terminal;
 use std::io;
 use std::time::Duration;
 
-/// Cómo se suelta y se recupera la terminal.
+/// How the terminal is released and reclaimed.
 pub trait TerminalHandoff<B: Backend> {
     fn suspend(&mut self, terminal: &mut Terminal<B>) -> io::Result<()>;
     fn resume(&mut self, terminal: &mut Terminal<B>) -> io::Result<()>;
 }
 
-/// Sin terminal real (tests del bucle que no prueban vistas): no cede nada.
+/// No real terminal (loop tests that do not exercise views): hands over nothing.
 pub struct NoHandoff;
 
 impl<B: Backend> TerminalHandoff<B> for NoHandoff {
     fn suspend(&mut self, _t: &mut Terminal<B>) -> io::Result<()> {
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
-            "esta sesión no puede ceder la terminal",
+            "this session cannot hand over the terminal",
         ))
     }
     fn resume(&mut self, _t: &mut Terminal<B>) -> io::Result<()> {
@@ -42,7 +42,7 @@ impl<B: Backend> TerminalHandoff<B> for NoHandoff {
     }
 }
 
-/// La terminal real del kiosk (crossterm).
+/// The kiosk's real terminal (crossterm).
 pub struct CrosstermHandoff;
 
 impl<W: io::Write> TerminalHandoff<ratatui::backend::CrosstermBackend<W>> for CrosstermHandoff {
@@ -79,7 +79,7 @@ impl<W: io::Write> TerminalHandoff<ratatui::backend::CrosstermBackend<W>> for Cr
     }
 }
 
-/// Ejecuta la vista con la TTY heredada y espera a que termine.
+/// Runs the view with the inherited TTY and waits for it to finish.
 pub async fn launch_view(env: &ExecEnv, spec: &AddonSpec) -> Result<(), String> {
     let mut cmd = env.command(spec, true)?;
     let mut child = cmd.spawn().map_err(|e| spawn_error(&spec.argv[0], &e))?;
@@ -88,8 +88,8 @@ pub async fn launch_view(env: &ExecEnv, spec: &AddonSpec) -> Result<(), String> 
         Some(limit) => match tokio::time::timeout(limit, child.wait()).await {
             Ok(r) => r,
             Err(_) => {
-                // Todo el grupo (la vista puede haber lanzado mpv, openvt...):
-                // primero SIGTERM con un margen y luego SIGKILL a lo que quede
+                // The whole group (the view may have started mpv, openvt...):
+                // SIGTERM first with a grace period, then SIGKILL whatever is left
                 if let Some(pid) = pid {
                     kill_group(pid, SIGTERM);
                 }
@@ -104,27 +104,27 @@ pub async fn launch_view(env: &ExecEnv, spec: &AddonSpec) -> Result<(), String> 
                     kill_group(pid, SIGKILL);
                 }
                 reclaim_foreground();
-                return Err(format!("sesión cerrada tras {} s", limit.as_secs()));
+                return Err(format!("session closed after {} s", limit.as_secs()));
             }
         },
         None => child.wait().await,
     };
-    // La vista tenía la terminal en primer plano: recuperarla ya, antes de
-    // tocar el teclado (si no, leerlo pararía al kiosk con SIGTTIN)
+    // The view had the terminal in the foreground: reclaim it now, before
+    // touching the keyboard (otherwise reading it would stop the kiosk with SIGTTIN)
     reclaim_foreground();
-    let status = status.map_err(|e| format!("error esperando la vista: {e}"))?;
+    let status = status.map_err(|e| format!("error waiting for the view: {e}"))?;
     if status.success() {
         Ok(())
     } else {
         Err(match status.code() {
-            Some(c) => format!("salió con código {c}"),
-            None => "terminó por una señal".to_string(),
+            Some(c) => format!("exited with code {c}"),
+            None => "terminated by a signal".to_string(),
         })
     }
 }
 
-/// Secuencia completa de cesión y recuperación de la terminal. Siempre
-/// intenta restaurar, aunque el programa no exista o falle.
+/// Full terminal handover and recovery sequence. It always tries to restore
+/// the terminal, even if the program does not exist or fails.
 pub async fn hand_over<B: Backend>(
     terminal: &mut Terminal<B>,
     handoff: &mut dyn TerminalHandoff<B>,
@@ -138,7 +138,7 @@ pub async fn hand_over<B: Backend>(
     }
     let result = match handoff.suspend(terminal) {
         Ok(()) => launch_view(env, spec).await,
-        Err(e) => Err(format!("no se pudo ceder la terminal: {e}")),
+        Err(e) => Err(format!("could not hand over the terminal: {e}")),
     };
     let restored = handoff.resume(terminal);
     let _ = terminal.clear();
@@ -147,7 +147,7 @@ pub async fn hand_over<B: Backend>(
     }
     match (result, restored) {
         (Err(e), _) => Err(e),
-        (Ok(()), Err(e)) => Err(format!("no se pudo restaurar la terminal: {e}")),
+        (Ok(()), Err(e)) => Err(format!("could not restore the terminal: {e}")),
         (Ok(()), Ok(())) => Ok(()),
     }
 }
