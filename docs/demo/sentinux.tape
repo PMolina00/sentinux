@@ -12,8 +12,8 @@ Output docs/demo/sentinux.gif
 
 Set Shell "bash"
 Set FontSize 16
-Set Width 1000
-Set Height 620
+Set Width 950
+Set Height 490
 Set Padding 10
 Set TypingSpeed 40ms
 Set Theme "Builtin Dark"

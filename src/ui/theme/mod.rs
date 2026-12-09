@@ -430,7 +430,7 @@ impl Theme {
     }
 
     /// Night palette: everything turns amber/red (less blue-green light in the
-    /// dark, `docs/dev/ui-temas-propuesta.md` §3.2). Surfaces are only changed
+    /// dark). Surfaces are only changed
     /// if the theme paints its background; text is adjusted to AA contrast on
     /// the panel. Does not apply to named-color themes (`monochrome`).
     fn apply_night(&mut self) {

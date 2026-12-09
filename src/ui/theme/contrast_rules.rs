@@ -1,6 +1,5 @@
-//! Minimum (WCAG) contrast rules per slot pair, see
-//! `docs/dev/ui-temas-propuesta.md` §2.2. Used by the built-in theme tests
-//! and as warnings when loading a user theme.
+//! Minimum (WCAG) contrast rules per slot pair. Used by the built-in theme
+//! tests and as warnings when loading a user theme.
 
 use super::{contrast_ratio, Theme};
 use ratatui::style::Color;
