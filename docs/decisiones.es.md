@@ -183,9 +183,9 @@ Este documento reúne las decisiones de diseño de Sentinux que más condicionan
 
 ## Sobre el proceso de desarrollo y el historial
 
-El proyecto se planifica con historias de usuario chicas, cada una con un identificador `SNX-NNN`: criterios de aceptación observables, una lista de lo que queda fuera de alcance y los archivos que se permite tocar. Los tests de aceptación se escriben antes de implementar, cada historia se entrega en su propia rama y se integra con un merge `--no-ff`, de modo que cada cambio queda visible como una unidad.
+El proyecto se planifica con historias de usuario chicas: criterios de aceptación observables, una lista de lo que queda fuera de alcance y los archivos que se permite tocar. Los tests de aceptación se escriben antes de implementar, cada historia se entrega en su propia rama y se integra con un merge `--no-ff`, de modo que cada cambio queda visible como una unidad.
 
-Ese proceso completo se siguió solo en las primeras historias: SNX-001 a SNX-003 (fines de octubre de 2026). Después, entre fines de octubre y el 10 de noviembre de 2026, una revisión completa del proyecto se resolvió por fases de trabajo organizadas por área (núcleo, agente, despliegue, addons e interfaz). Esos cambios se integraron con commits que no llevan identificador de historia, y no existen historias retroactivas para ellos: este documento no inventa números que no existieron.
+Ese proceso completo se siguió solo en las primeras historias: las primeras historias (fines de octubre de 2026). Después, entre fines de octubre y el 10 de noviembre de 2026, una revisión completa del proyecto se resolvió por fases de trabajo organizadas por área (núcleo, agente, despliegue, addons e interfaz). Esos cambios se integraron con commits que no llevan identificador de historia, y no se escribieron historias retroactivas para ellos.
 
 Por eso el repositorio público empieza con un historial nuevo, en la versión 0.3.1, sobre el árbol ya revisado para su publicación. El historial anterior se conserva en privado.
 

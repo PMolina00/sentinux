@@ -51,7 +51,7 @@ A real 80x24 render, taken from the test suite with sample data (the interface i
  TAB/1-9  TABS   N  GO TO   W  WALL   P  ASK   C  CONFIG   ?  HELP   Q  QUIT
 ```
 
-To print the current screens yourself: `cargo test dump_screens -- --ignored --nocapture` (the test fixtures render the Spanish locale).
+To print the current screens yourself: `cargo test dump_screens -- --ignored --nocapture` (the test fixtures render the Spanish locale, so labels and node names in that dump are in Spanish).
 
 ## Features
 
@@ -208,6 +208,8 @@ It is described by an `addon.yaml` manifest and enabled per host in `/etc/sentin
 ## Deploying to several hosts
 
 `deploy/sentinux-deploy` builds the static binaries, packages them with a manifest and installs them on the hosts listed in `deploy/hosts.yaml` through a restricted SSH key. The server side (`deploy/sentinux-install`) verifies the package, keeps previous releases and rolls back if the health check fails. Start with [deploy/INSTALAR-LADO-SERVIDOR.md](deploy/INSTALAR-LADO-SERVIDOR.md).
+
+Note: the `deploy/` command-line vocabulary (options such as `--salida` or `--nodos`, subcommands such as `limpiar`) and some file names (`INSTALAR-LADO-SERVIDOR.md`, `retirar`, `retirados/`) are intentionally in Spanish, because they are part of deployed setups. Their output messages are in English.
 
 ## Documentation
 

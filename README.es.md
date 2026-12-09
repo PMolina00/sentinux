@@ -205,6 +205,8 @@ Se describe mediante un manifiesto `addon.yaml` y se habilita por host en `/etc/
 
 `deploy/sentinux-deploy` compila los binarios estáticos, los empaqueta con un manifiesto y los instala en los hosts listados en `deploy/hosts.yaml` mediante una clave SSH restringida. El lado del servidor (`deploy/sentinux-install`) verifica el paquete, conserva los releases anteriores y revierte si falla la comprobación de salud. Empieza por [deploy/INSTALAR-LADO-SERVIDOR.es.md](deploy/INSTALAR-LADO-SERVIDOR.es.md).
 
+Nota: el vocabulario de línea de comandos de `deploy/` (opciones como `--salida` o `--nodos`, subcomandos como `limpiar`) y algunos nombres de archivo (`INSTALAR-LADO-SERVIDOR.md`, `retirar`, `retirados/`) están en español a propósito, porque forman parte de instalaciones ya desplegadas. Sus mensajes de salida están en inglés.
+
 ## Documentación
 
 Cada documento existe en inglés (`X.md`) y en español (`X.es.md`); cada archivo enlaza a su equivalente al principio.

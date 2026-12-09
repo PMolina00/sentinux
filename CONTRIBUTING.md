@@ -55,7 +55,7 @@ CI also runs `cargo deny check` (advisories, licenses and sources, configured in
 - **The physical console has limits.** No emoji in the default styles; icons come from the theme's icon set, which has an ASCII variant. Braille glyphs are used only for the history graphs on tall screens and need an ASCII fallback.
 - **Redraw only when something changes.** Do not add animations that force continuous redrawing.
 - **Tests do not touch the working directory or the environment.** Use unique temporary directories and pass paths explicitly; never call `set_current_dir` or `env::set_var`.
-- Code comments and commit messages are in Spanish. Pull request descriptions and issues can be in English or Spanish.
+- Code comments, commit messages, pull request descriptions and issues are in English (issues may also be written in Spanish). Spanish belongs only in the `es` locale tables, the `*.es.md` documents and test data that exercises Spanish.
 
 ## Pull requests and approval
 
@@ -91,13 +91,13 @@ The maintainer may use AI to help review, but approving and merging is always a 
 ## Branches, commits and merges
 
 - Work on a branch (in your fork if you are an external contributor) and open a pull request against `main`.
-- Commit messages are short and say what changed and why. When a change belongs to a tracked story, the subject starts with its identifier: `SNX-012: truncate names to the cell width`. Without a story, use the area as prefix: `agente: ...`, `deploy: ...`, `ui: ...`, `docs: ...`.
+- Commit messages are short, in English, and say what changed and why. Use Conventional Commits style with the area as scope: `fix(agent): ...`, `feat(deploy): ...`, `docs: ...`, `refactor(ui): ...`. The pull request title follows the same style.
 - `main` receives merge commits (`--no-ff`), never fast-forwards or rebased history, so each change stays visible as a unit.
 - `main` must always pass the checks above.
 
 ### How changes are planned
 
-The maintainer plans work as small user stories: observable acceptance criteria, an explicit "out of scope" list and the files the change is allowed to touch. Each story has an identifier (`SNX-NNN`) and is delivered on its own branch with tests written before the implementation.
+The maintainer plans work as small user stories: observable acceptance criteria, an explicit "out of scope" list and the files the change is allowed to touch. Each story is delivered on its own branch with tests written before the implementation.
 
 You do not need to write a story to contribute. It helps if your issue or pull request states the same three things: what should be observable when it is done, what you deliberately left out, and which areas of the code it touches.
 
