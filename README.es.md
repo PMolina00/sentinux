@@ -211,7 +211,7 @@ Cada documento existe en inglés (`X.md`) y en español (`X.es.md`); cada archiv
 
 - [ARCHITECTURE.es.md](ARCHITECTURE.es.md): diseño interno.
 - [ADDONS_GUIDE.es.md](ADDONS_GUIDE.es.md): cómo escribir addons.
-- [docs/dev/](docs/dev/): notas para desarrolladores sobre el protocolo del agente, los addons, el despliegue, el entorno de ejecución del kiosk, el addon galeria y un estudio de un posible modo gráfico.
+- [docs/dev/](docs/dev/): notas para desarrolladores sobre el protocolo del agente, los addons y el addon galeria.
 - [docs/decisiones.es.md](docs/decisiones.es.md): decisiones de diseño y sus motivos.
 - [ROADMAP.es.md](ROADMAP.es.md) y [CHANGELOG.es.md](CHANGELOG.es.md).
 

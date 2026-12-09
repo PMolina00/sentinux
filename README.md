@@ -215,7 +215,7 @@ Every document exists in English (`X.md`) and Spanish (`X.es.md`); each file lin
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): internal design.
 - [ADDONS_GUIDE.md](ADDONS_GUIDE.md): how to write addons.
-- [docs/dev/](docs/dev/): developer notes on the agent protocol, addons, deployment, the kiosk runtime, the galeria addon and a study of a possible graphical mode.
+- [docs/dev/](docs/dev/): developer notes on the agent protocol, addons and the galeria addon.
 - [docs/decisiones.md](docs/decisiones.md): design decisions and their reasons.
 - [ROADMAP.md](ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md).
 
