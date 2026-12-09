@@ -1,4 +1,4 @@
-//! Configuracion propia de la galeria y estado persistente (ultima carpeta).
+//! Gallery configuration and persistent state (last folder).
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Strategy {
-    /// mpv en otra VT (`openvt -s -w -c N -- mpv`).
+    /// mpv on another VT (`openvt -s -w -c N -- mpv`).
     Vt,
-    /// mpv en la misma TTY.
+    /// mpv on the same TTY.
     Directo,
 }
 
@@ -28,10 +28,11 @@ pub struct Config {
     pub extensions: Vec<String>,
     pub preview: bool,
     pub poll_secs: u64,
-    /// Altura (px) a partir de la cual un video se avisa como "a tirones" (decodificacion
-    /// por software). `None` = sin aviso de ningun tipo (por defecto). En nodo2: 720.
+    /// Height (px) above which a video gets a "may stutter" warning (software decoding).
+    /// `None` = no warnings at all (default). Typical for an old machine without hardware
+    /// decoding: 720.
     pub sw_decode_max_height: Option<u32>,
-    /// Codecs que se avisan (con `sw_decode_max_height` activo) aunque la altura no se pase.
+    /// Codecs that get a warning (with `sw_decode_max_height` set) even below the height limit.
     pub warn_codecs: Vec<String>,
 }
 
@@ -42,8 +43,8 @@ pub const DEFAULT_EXTS: &[&str] = &[
 impl Default for Config {
     fn default() -> Self {
         Self {
-            roots: vec!["/srv/pantalla".into(), "/mnt".into()],
-            default_dir: Some("/srv/pantalla".into()),
+            roots: vec!["/srv/media".into(), "/mnt".into()],
+            default_dir: Some("/srv/media".into()),
             strategy: Strategy::Vt,
             vt: 2,
             return_vt: 1,
@@ -71,7 +72,7 @@ impl Config {
         Ok(c)
     }
 
-    /// Valida rangos y normaliza extensiones (minusculas, sin punto).
+    /// Clamps ranges and normalizes extensions (lowercase, no dot).
     pub fn normalize(&mut self) {
         self.extensions = self
             .extensions
@@ -101,7 +102,7 @@ impl Config {
         }
     }
 
-    /// Carga la config; devuelve (config, aviso). Nunca falla: defaults si no existe o es invalida.
+    /// Loads the config; returns (config, warning). Never fails: defaults if missing or invalid.
     pub fn load() -> (Config, Option<String>) {
         let Some(p) = config_path() else {
             return (Config::default(), None);
@@ -111,7 +112,7 @@ impl Config {
                 Ok(c) => (c, None),
                 Err(e) => (
                     Config::default(),
-                    Some(format!("config invalida ({}): {e}", p.display())),
+                    Some(format!("invalid config ({}): {e}", p.display())),
                 ),
             },
             Err(_) => (Config::default(), None),
@@ -128,12 +129,11 @@ fn home_config_dir() -> Option<PathBuf> {
     Some(PathBuf::from(home).join(".config").join("sentinux"))
 }
 
-/// Directorio de config del sistema.
 const ETC_DIR: &str = "/etc/sentinux";
 
-/// Ruta de la config. Orden: `$GALERIA_CONFIG`, `$SENTINUX_CONFIG_DIR/galeria.yaml`,
-/// `/etc/sentinux/galeria.yaml`, `$SENTINUX_STATE_DIR/../galeria.yaml` (legado),
-/// `~/.config/sentinux/galeria.yaml`. Salvo `GALERIA_CONFIG`, solo se usan archivos existentes.
+/// Config path. Order: `$GALERIA_CONFIG`, `$SENTINUX_CONFIG_DIR/galeria.yaml`,
+/// `/etc/sentinux/galeria.yaml`, `$SENTINUX_STATE_DIR/../galeria.yaml` (legacy),
+/// `~/.config/sentinux/galeria.yaml`. Except for `GALERIA_CONFIG`, only existing files are used.
 pub fn config_path() -> Option<PathBuf> {
     config_path_with(Path::new(ETC_DIR), &env)
 }
@@ -167,7 +167,7 @@ pub struct State {
     pub last_dir: Option<String>,
 }
 
-/// `$SENTINUX_STATE_DIR/galeria.yaml`, o `~/.config/sentinux/galeria-estado.yaml`.
+/// `$SENTINUX_STATE_DIR/galeria.yaml`, or `~/.config/sentinux/galeria-estado.yaml`.
 pub fn state_path() -> Option<PathBuf> {
     if let Some(d) = env("SENTINUX_STATE_DIR") {
         return Some(Path::new(&d).join("galeria.yaml"));
@@ -198,7 +198,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_cuando_yaml_vacio() {
+    fn empty_yaml_gives_defaults() {
         let c = Config::from_yaml("{}").unwrap();
         assert_eq!(c, {
             let mut d = Config::default();
@@ -206,11 +206,11 @@ mod tests {
             d
         });
         assert_eq!(c.strategy, Strategy::Vt);
-        assert_eq!(c.roots, vec!["/srv/pantalla", "/mnt"]);
+        assert_eq!(c.roots, vec!["/srv/media", "/mnt"]);
     }
 
     #[test]
-    fn config_parcial_y_normalizada() {
+    fn partial_config_is_normalized() {
         let c = Config::from_yaml(
             "strategy: directo\nvt: 99\nextensions: [JPG, .Mp4]\nimage_duration: 0\n",
         )
@@ -223,13 +223,13 @@ mod tests {
     }
 
     #[test]
-    fn vo_por_defecto_y_parseado() {
+    fn vo_default_and_parsed() {
         assert_eq!(Config::from_yaml("{}").unwrap().vo, "drm");
         assert_eq!(Config::from_yaml("vo: sdl").unwrap().vo, "sdl");
     }
 
     #[test]
-    fn orden_de_busqueda_de_config() {
+    fn config_lookup_order() {
         let base = std::env::temp_dir().join(format!("galeria-cfg-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let mk = |d: &str| {
@@ -263,14 +263,14 @@ mod tests {
             config_path_with(&etc, &e(all[1..].to_vec())),
             Some(cfgdir.join("galeria.yaml"))
         );
-        // CONFIG_DIR sin archivo: cae a /etc
-        let nodir = vec![("SENTINUX_CONFIG_DIR", s(&base.join("nada")))];
+        // CONFIG_DIR without a file: falls back to /etc
+        let nodir = vec![("SENTINUX_CONFIG_DIR", s(&base.join("missing")))];
         assert_eq!(
             config_path_with(&etc, &e(nodir)),
             Some(etc.join("galeria.yaml"))
         );
-        // sin /etc: legado y luego home
-        let none = base.join("sin-etc");
+        // no /etc: legacy path, then home
+        let none = base.join("no-etc");
         assert!(config_path_with(&none, &e(all[2..3].to_vec()))
             .unwrap()
             .ends_with("run/galeria/../galeria.yaml"));
@@ -283,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn avisos_de_decodificacion_por_defecto_apagados() {
+    fn decode_warnings_off_by_default() {
         let c = Config::from_yaml("{}").unwrap();
         assert_eq!(c.sw_decode_max_height, None);
         assert_eq!(c.warn_codecs, vec!["hevc", "av1", "vp9"]);
@@ -300,18 +300,18 @@ mod tests {
     }
 
     #[test]
-    fn yaml_invalido_da_error() {
-        assert!(Config::from_yaml("strategy: [raro").is_err());
-        assert!(Config::from_yaml("strategy: otra").is_err());
+    fn invalid_yaml_is_error() {
+        assert!(Config::from_yaml("strategy: [bad").is_err());
+        assert!(Config::from_yaml("strategy: other").is_err());
     }
 
     #[test]
-    fn persistencia_ultima_carpeta() {
+    fn last_folder_persists() {
         let dir = std::env::temp_dir().join(format!("galeria-st-{}", std::process::id()));
         let p = dir.join("sub").join("galeria.yaml");
         assert_eq!(State::load_from(&p), State::default());
         let s = State {
-            last_dir: Some("/srv/pantalla/fotos".into()),
+            last_dir: Some("/srv/media/photos".into()),
         };
         s.save_to(&p).unwrap();
         assert_eq!(State::load_from(&p), s);

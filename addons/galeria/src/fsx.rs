@@ -1,4 +1,4 @@
-//! Acceso al sistema de archivos: confinamiento a raices, listado y conteo de medios.
+//! Filesystem access: confinement to roots, listing and media counting.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -11,7 +11,7 @@ pub enum Kind {
 
 const IMAGE_EXTS: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "bmp"];
 
-/// Clasifica por extension (sin distinguir mayusculas) respetando la lista permitida.
+/// Classifies by extension (case-insensitive) within the allowed list.
 pub fn classify(name: &str, exts: &[String]) -> Option<Kind> {
     let ext = Path::new(name).extension()?.to_str()?.to_lowercase();
     if !exts.contains(&ext) {
@@ -24,7 +24,7 @@ pub fn classify(name: &str, exts: &[String]) -> Option<Kind> {
     })
 }
 
-/// Raices resueltas (canonicalize); las que no existen se descartan.
+/// Canonicalized roots; missing ones are dropped.
 pub fn canonical_roots(roots: &[String]) -> Vec<PathBuf> {
     roots
         .iter()
@@ -32,9 +32,9 @@ pub fn canonical_roots(roots: &[String]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Resuelve `path` (symlinks y `..` incluidos) y devuelve la ruta canonica solo si
-/// cae dentro de alguna raiz canonica. `starts_with` compara por componentes,
-/// por lo que `/mnt2` no cuenta como dentro de `/mnt`.
+/// Resolves `path` (including symlinks and `..`) and returns the canonical path only if
+/// it lies inside a canonical root. `starts_with` compares by components,
+/// so `/mnt2` does not count as inside `/mnt`.
 pub fn confine(roots: &[PathBuf], path: &Path) -> Option<PathBuf> {
     let real = std::fs::canonicalize(path).ok()?;
     roots.iter().any(|r| real.starts_with(r)).then_some(real)
@@ -61,7 +61,7 @@ fn is_hidden(name: &str) -> bool {
     name.starts_with('.')
 }
 
-/// Archivos multimedia de `dir` (no recursivo). Descarta los que escapan de las raices.
+/// Media files in `dir` (non-recursive). Drops those that escape the roots.
 pub fn list_media(dir: &Path, exts: &[String], hidden: bool, roots: &[PathBuf]) -> Vec<MediaFile> {
     let mut out = Vec::new();
     let Ok(rd) = std::fs::read_dir(dir) else {
@@ -95,7 +95,7 @@ pub fn list_media(dir: &Path, exts: &[String], hidden: bool, roots: &[PathBuf]) 
     out
 }
 
-/// Cuenta (imagenes, videos) directos en `dir`.
+/// Counts direct (images, videos) in `dir`.
 pub fn count_media(dir: &Path, exts: &[String]) -> (usize, usize) {
     let (mut i, mut v) = (0, 0);
     if let Ok(rd) = std::fs::read_dir(dir) {
@@ -114,7 +114,7 @@ pub fn count_media(dir: &Path, exts: &[String]) -> (usize, usize) {
     (i, v)
 }
 
-/// Subdirectorios navegables (confinados) con su conteo de medios, ordenados por nombre.
+/// Browsable (confined) subfolders with their media counts, sorted by name.
 pub fn list_dirs(
     dir: &Path,
     exts: &[String],
@@ -186,81 +186,81 @@ pub mod tests {
     }
 
     #[test]
-    fn filtrado_de_extensiones() {
+    fn extension_filtering() {
         let e = exts();
         assert_eq!(classify("a.JPG", &e), Some(Kind::Image));
         assert_eq!(classify("a.webp", &e), Some(Kind::Image));
-        assert_eq!(classify("peli.MKV", &e), Some(Kind::Video));
+        assert_eq!(classify("movie.MKV", &e), Some(Kind::Video));
         assert_eq!(classify("x.m4v", &e), Some(Kind::Video));
-        assert_eq!(classify("notas.txt", &e), None);
-        assert_eq!(classify("sinext", &e), None);
+        assert_eq!(classify("notes.txt", &e), None);
+        assert_eq!(classify("noext", &e), None);
         assert_eq!(classify("jpg", &e), None);
         assert_eq!(classify("a.mp4", &["png".to_string()]), None);
     }
 
     #[test]
-    fn confinamiento_basico_y_dotdot() {
+    fn basic_confinement_and_dotdot() {
         let base = tmpdir("conf");
         let root = base.join("root");
         std::fs::create_dir_all(root.join("sub")).unwrap();
-        std::fs::create_dir_all(base.join("fuera")).unwrap();
+        std::fs::create_dir_all(base.join("outside")).unwrap();
         let roots = canonical_roots(&[root.to_string_lossy().into_owned()]);
         assert!(confine(&roots, &root.join("sub")).is_some());
         assert!(confine(&roots, &root).is_some());
-        // ".." que sale de la raiz
+        // ".." escaping the root
         assert!(confine(
             &roots,
-            &root.join("sub").join("..").join("..").join("fuera")
+            &root.join("sub").join("..").join("..").join("outside")
         )
         .is_none());
-        // hermano con prefijo de nombre parecido
+        // sibling with a similar name prefix
         std::fs::create_dir_all(base.join("root2")).unwrap();
         assert!(confine(&roots, &base.join("root2")).is_none());
-        // inexistente
-        assert!(confine(&roots, &root.join("nada")).is_none());
+        // missing
+        assert!(confine(&roots, &root.join("missing")).is_none());
         let _ = std::fs::remove_dir_all(&base);
     }
 
     #[cfg(unix)]
     #[test]
-    fn symlink_que_escapa_se_rechaza() {
+    fn escaping_symlink_is_rejected() {
         let base = tmpdir("symlink");
         let root = base.join("root");
         std::fs::create_dir_all(&root).unwrap();
-        std::fs::create_dir_all(base.join("secreto")).unwrap();
-        std::fs::write(base.join("secreto").join("a.jpg"), b"x").unwrap();
-        std::os::unix::fs::symlink(base.join("secreto"), root.join("enlace")).unwrap();
-        std::os::unix::fs::symlink(base.join("secreto").join("a.jpg"), root.join("b.jpg")).unwrap();
+        std::fs::create_dir_all(base.join("secret")).unwrap();
+        std::fs::write(base.join("secret").join("a.jpg"), b"x").unwrap();
+        std::os::unix::fs::symlink(base.join("secret"), root.join("link")).unwrap();
+        std::os::unix::fs::symlink(base.join("secret").join("a.jpg"), root.join("b.jpg")).unwrap();
         let roots = canonical_roots(&[root.to_string_lossy().into_owned()]);
-        assert!(confine(&roots, &root.join("enlace")).is_none());
-        assert!(confine(&roots, &root.join("enlace").join("a.jpg")).is_none());
+        assert!(confine(&roots, &root.join("link")).is_none());
+        assert!(confine(&roots, &root.join("link").join("a.jpg")).is_none());
         assert!(list_dirs(&root, &exts(), true, &roots).is_empty());
         assert!(list_media(&root, &exts(), true, &roots).is_empty());
         let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
-    fn listado_y_conteo() {
+    fn listing_and_counting() {
         let base = tmpdir("lista");
-        std::fs::create_dir_all(base.join("fotos")).unwrap();
-        std::fs::write(base.join("fotos").join("a.jpg"), b"12345").unwrap();
-        std::fs::write(base.join("fotos").join("b.png"), b"1").unwrap();
-        std::fs::write(base.join("fotos").join("c.mp4"), b"1").unwrap();
-        std::fs::write(base.join("fotos").join(".oculta.jpg"), b"1").unwrap();
-        std::fs::write(base.join("fotos").join("t.txt"), b"1").unwrap();
+        std::fs::create_dir_all(base.join("photos")).unwrap();
+        std::fs::write(base.join("photos").join("a.jpg"), b"12345").unwrap();
+        std::fs::write(base.join("photos").join("b.png"), b"1").unwrap();
+        std::fs::write(base.join("photos").join("c.mp4"), b"1").unwrap();
+        std::fs::write(base.join("photos").join(".hidden.jpg"), b"1").unwrap();
+        std::fs::write(base.join("photos").join("t.txt"), b"1").unwrap();
         let roots = vec![base.clone()];
         let dirs = list_dirs(&base, &exts(), false, &roots);
         assert_eq!(dirs.len(), 1);
         assert_eq!((dirs[0].images, dirs[0].videos), (2, 1));
-        let m = list_media(&base.join("fotos"), &exts(), false, &roots);
+        let m = list_media(&base.join("photos"), &exts(), false, &roots);
         assert_eq!(m.len(), 3);
-        let m2 = list_media(&base.join("fotos"), &exts(), true, &roots);
+        let m2 = list_media(&base.join("photos"), &exts(), true, &roots);
         assert_eq!(m2.len(), 4);
         let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
-    fn tamanos() {
+    fn sizes() {
         assert_eq!(human_size(10), "10 B");
         assert_eq!(human_size(2048), "2.0 KB");
         assert_eq!(human_size(5 * 1024 * 1024), "5.0 MB");

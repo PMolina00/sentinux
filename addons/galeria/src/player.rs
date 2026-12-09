@@ -1,4 +1,4 @@
-//! Construccion y ejecucion de la orden de reproduccion (mpv). Nunca pasa por shell.
+//! Builds and runs the playback command (mpv). Never goes through a shell.
 
 use crate::config::{Config, Strategy};
 use crate::fsx::{confine, Kind, MediaFile};
@@ -7,24 +7,24 @@ use std::process::Command;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// Solo el archivo seleccionado.
+    /// Only the selected file.
     Single,
-    /// Todas las imagenes de la carpeta, una vez, N segundos cada una.
+    /// All images in the folder, once, N seconds each.
     Slideshow,
-    /// Todo (imagenes y videos) en bucle.
+    /// Everything (images and videos) in a loop.
     LoopAll,
-    /// Todo en orden aleatorio, en bucle.
+    /// Everything shuffled, in a loop.
     Shuffle,
 }
 
-/// Orden lista para ejecutar: programa + argumentos (sin shell).
+/// Command ready to run: program + arguments (no shell).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cmd {
     pub program: String,
     pub args: Vec<String>,
 }
 
-/// Argumentos de mpv (sin el nombre del binario).
+/// mpv arguments (without the binary name).
 pub fn mpv_args(cfg: &Config, mode: Mode, files: &[PathBuf]) -> Vec<String> {
     let vo = if !cfg.vo.is_empty()
         && cfg
@@ -59,8 +59,8 @@ pub fn mpv_args(cfg: &Config, mode: Mode, files: &[PathBuf]) -> Vec<String> {
     a
 }
 
-/// Registro de mpv: `$SENTINUX_STATE_DIR/mpv.log` (carpeta privada del addon). Sin esa carpeta no
-/// se registra: un nombre fijo en un directorio compartido como /tmp lo puede preparar otro usuario.
+/// mpv log: `$SENTINUX_STATE_DIR/mpv.log` (the addon's private folder). Without that folder nothing
+/// is logged: another user could plant a fixed name in a shared directory such as /tmp.
 pub fn log_path() -> Option<PathBuf> {
     log_path_with(&|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
 }
@@ -69,7 +69,7 @@ fn log_path_with(get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     get("SENTINUX_STATE_DIR").map(|d| Path::new(&d).join("mpv.log"))
 }
 
-/// Crea (o trunca) el registro; se niega si la ruta es un enlace simbolico.
+/// Creates (or truncates) the log; refuses if the path is a symlink.
 fn create_log(p: &Path) -> Option<std::fs::File> {
     if std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) {
         return None;
@@ -77,21 +77,21 @@ fn create_log(p: &Path) -> Option<std::fs::File> {
     std::fs::File::create(p).ok()
 }
 
-/// Inserta `--log-file=<ruta>` antes del `--` que separa las opciones de los archivos
-/// (mpv escribe su propio registro, tambien cuando corre en otra VT con openvt).
+/// Inserts `--log-file=<path>` before the `--` separating options from files
+/// (mpv writes its own log, also when it runs on another VT via openvt).
 fn with_log_file(mut args: Vec<String>, log: &Path) -> Vec<String> {
     let at = args.iter().position(|a| a == "--").unwrap_or(args.len());
     args.insert(at, format!("--log-file={}", log.display()));
     args
 }
 
-/// Orden completa segun estrategia (sin registro).
+/// Full command for the strategy (no log).
 #[cfg(test)]
 pub fn build_cmd(cfg: &Config, mode: Mode, files: &[PathBuf]) -> Cmd {
     build_cmd_logged(cfg, mode, files, None)
 }
 
-/// Orden completa segun estrategia; con `log`, mpv escribe su registro ahi.
+/// Full command for the strategy; with `log`, mpv writes its log there.
 pub fn build_cmd_logged(cfg: &Config, mode: Mode, files: &[PathBuf], log: Option<&Path>) -> Cmd {
     let mut mpv = mpv_args(cfg, mode, files);
     if let Some(l) = log {
@@ -120,7 +120,7 @@ pub fn build_cmd_logged(cfg: &Config, mode: Mode, files: &[PathBuf], log: Option
     }
 }
 
-/// Selecciona los archivos para un modo. Re-valida cada ruta contra las raices.
+/// Picks the files for a mode. Re-validates every path against the roots.
 pub fn select_files(
     mode: Mode,
     all: &[MediaFile],
@@ -134,22 +134,22 @@ pub fn select_files(
     };
     if picked.is_empty() {
         return Err(match mode {
-            Mode::Slideshow => "no hay imagenes en esta carpeta".into(),
-            Mode::Single => "no hay archivo seleccionado".into(),
-            _ => "la carpeta no tiene medios".into(),
+            Mode::Slideshow => "no images in this folder".into(),
+            Mode::Single => "no file selected".into(),
+            _ => "the folder has no media".into(),
         });
     }
     let mut out = Vec::new();
     for f in picked {
         match confine(roots, &f.path) {
             Some(p) => out.push(p),
-            None => return Err(format!("ruta fuera de las raices permitidas: {}", f.name)),
+            None => return Err(format!("path outside the allowed roots: {}", f.name)),
         }
     }
     Ok(out)
 }
 
-/// Busca un ejecutable en PATH (sin shell).
+/// Looks up an executable in PATH (no shell).
 pub fn which(bin: &str) -> Option<PathBuf> {
     if bin.contains('/') || bin.contains('\\') {
         let p = Path::new(bin);
@@ -167,23 +167,23 @@ pub fn which(bin: &str) -> Option<PathBuf> {
     None
 }
 
-/// Comprueba dependencias antes de lanzar; devuelve mensaje claro si faltan.
+/// Checks dependencies before launching; returns a clear message if any are missing.
 pub fn check_deps(cfg: &Config) -> Result<(), String> {
     if which(&cfg.mpv_bin).is_none() {
         return Err(format!(
-            "no se encontro '{}': instalar con  apt install mpv",
+            "'{}' not found: install it with  apt install mpv",
             cfg.mpv_bin
         ));
     }
     if cfg.strategy == Strategy::Vt && which("openvt").is_none() {
-        return Err("falta 'openvt': apt install kbd (o usar strategy: directo)".into());
+        return Err("'openvt' missing: apt install kbd (or use strategy: directo)".into());
     }
     Ok(())
 }
 
-/// Ultimas `n` lineas utiles de un registro de mpv: las de error si las hay (`[e]`, `[f]`,
-/// "error", "failed"...), si no, las ultimas no vacias. Sin marcas de tiempo ni de modulo,
-/// recortadas, en orden cronologico.
+/// Last `n` useful lines of an mpv log: error lines if any (`[e]`, `[f]`, "error",
+/// "failed"...), otherwise the last non-empty ones. Without timestamp or module tags,
+/// truncated, in chronological order.
 pub fn log_tail(text: &str, n: usize) -> Vec<String> {
     fn strip(l: &str) -> String {
         let mut s = l.trim();
@@ -224,21 +224,21 @@ pub fn log_tail(text: &str, n: usize) -> Vec<String> {
     out
 }
 
-/// Mensaje de la barra de estado cuando mpv sale con error: lo ultimo del registro primero
-/// (la barra recorta por la derecha).
+/// Status bar message when mpv exits with an error: latest log lines first
+/// (the bar truncates on the right).
 pub fn failure_message(program: &str, status: &str, log: &str) -> String {
     let tail = log_tail(log, 3);
     if tail.is_empty() {
-        return format!("{program} termino con {status}");
+        return format!("{program} exited with {status}");
     }
     let rev: Vec<&str> = tail.iter().rev().map(String::as_str).collect();
-    format!("{program} termino con {status}: {}", rev.join(" | "))
+    format!("{program} exited with {status}: {}", rev.join(" | "))
 }
 
-/// Ejecuta la orden heredando stdin/stdout y espera. El llamador ya salio de raw/alternate
-/// screen. Con `log`, el stderr del proceso (openvt, o mpv en estrategia directo) va a ese
-/// archivo (se trunca en cada reproduccion) y, si sale con error, las ultimas lineas utiles
-/// van en el mensaje de error.
+/// Runs the command inheriting stdin/stdout and waits. The caller has already left raw/alternate
+/// screen. With `log`, the process stderr (openvt, or mpv with the directo strategy) goes to that
+/// file (truncated on each playback) and, on failure, the last useful lines go into the error
+/// message.
 pub fn run(cfg: &Config, cmd: &Cmd, log: Option<&Path>) -> Result<(), String> {
     let mut c = Command::new(&cmd.program);
     c.args(&cmd.args);
@@ -247,21 +247,21 @@ pub fn run(cfg: &Config, cmd: &Cmd, log: Option<&Path>) -> Result<(), String> {
     }
     let status = c
         .status()
-        .map_err(|e| format!("no se pudo ejecutar {}: {e}", cmd.program))?;
-    // Con -s openvt vuelve solo a la VT anterior; chvt es un refuerzo best-effort.
+        .map_err(|e| format!("could not run {}: {e}", cmd.program))?;
+    // With -s openvt switches back to the previous VT itself; chvt is a best-effort backup.
     if cfg.strategy == Strategy::Vt && which("chvt").is_some() {
         let _ = Command::new("chvt").arg(cfg.return_vt.to_string()).status();
     }
     if status.success() {
         Ok(())
     } else {
-        // Un archivo grande no debe agotar la memoria: solo se lee el final
+        // A large file must not exhaust memory: only the end is read
         let text = log.map(read_tail).unwrap_or_default();
         Err(failure_message(&cmd.program, &status.to_string(), &text))
     }
 }
 
-/// Ultimos 16 KiB de un archivo, como texto.
+/// Last 16 KiB of a file, as text.
 fn read_tail(p: &Path) -> String {
     use std::io::{Read, Seek, SeekFrom};
     let Ok(mut f) = std::fs::File::open(p) else {
@@ -282,13 +282,13 @@ mod tests {
 
     fn files() -> Vec<PathBuf> {
         vec![
-            PathBuf::from("/srv/pantalla/a b.jpg"),
-            PathBuf::from("/srv/pantalla/v;rm -rf.mp4"),
+            PathBuf::from("/srv/media/a b.jpg"),
+            PathBuf::from("/srv/media/v;rm -rf.mp4"),
         ]
     }
 
     #[test]
-    fn estrategia_directo() {
+    fn directo_strategy() {
         let mut c = Config::default();
         c.strategy = Strategy::Directo;
         let cmd = build_cmd(&c, Mode::Single, &files());
@@ -298,12 +298,12 @@ mod tests {
             .args
             .contains(&"--image-display-duration=inf".to_string()));
         let sep = cmd.args.iter().position(|a| a == "--").unwrap();
-        // rutas como argumentos literales, tras "--"
-        assert_eq!(cmd.args[sep + 2], "/srv/pantalla/v;rm -rf.mp4");
+        // paths as literal arguments, after "--"
+        assert_eq!(cmd.args[sep + 2], "/srv/media/v;rm -rf.mp4");
     }
 
     #[test]
-    fn vo_configurable_y_validado() {
+    fn vo_configurable_and_validated() {
         let mut c = Config::default();
         c.vo = "sdl".into();
         assert_eq!(mpv_args(&c, Mode::Single, &files())[0], "--vo=sdl");
@@ -314,7 +314,7 @@ mod tests {
     }
 
     #[test]
-    fn estrategia_vt() {
+    fn vt_strategy() {
         let mut c = Config::default();
         c.vt = 3;
         c.drm_connector = Some("VGA-1".into());
@@ -329,7 +329,7 @@ mod tests {
     }
 
     #[test]
-    fn log_de_mpv_en_el_estado_del_addon() {
+    fn mpv_log_in_addon_state_dir() {
         let get = |k: &str| {
             (k == "SENTINUX_STATE_DIR").then(|| "/run/sentinux/addons/galeria".to_string())
         };
@@ -337,22 +337,22 @@ mod tests {
             log_path_with(&get).as_deref(),
             Some(Path::new("/run/sentinux/addons/galeria/mpv.log"))
         );
-        // Sin carpeta de estado no se escribe en /tmp
+        // Without a state folder nothing is written to /tmp
         assert_eq!(log_path_with(&|_| None), None);
     }
 
     #[test]
-    fn log_file_va_antes_del_separador() {
+    fn log_file_goes_before_separator() {
         let mut c = Config::default();
         c.strategy = Strategy::Vt;
         let cmd = build_cmd_logged(&c, Mode::Single, &files(), Some(Path::new("/x/mpv.log")));
         let sep = cmd.args.iter().position(|a| a == "--").unwrap();
         let sep2 = cmd.args.iter().rposition(|a| a == "--").unwrap();
-        // el primer `--` es el de openvt; el de mpv va despues y la opcion justo antes
+        // the first `--` belongs to openvt; mpv's comes later, with the option right before it
         assert!(sep < sep2);
         assert_eq!(cmd.args[sep2 - 1], "--log-file=/x/mpv.log");
-        assert_eq!(cmd.args[sep2 + 1], "/srv/pantalla/a b.jpg");
-        // sin log, igual que antes
+        assert_eq!(cmd.args[sep2 + 1], "/srv/media/a b.jpg");
+        // without a log, same as build_cmd
         assert_eq!(
             build_cmd(&c, Mode::Single, &files()),
             build_cmd_logged(&c, Mode::Single, &files(), None)
@@ -360,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    fn cola_del_log_prefiere_errores_y_limpia() {
+    fn log_tail_prefers_errors_and_cleans() {
         let log = "[  0.001][v][cplayer] mpv 0.37\n\
                    [  0.200][v][vo/drm] probing\n\
                    [  0.300][e][vo/drm] Failed to open DRM device /dev/dri/card0: Permission denied\n\
@@ -368,7 +368,7 @@ mod tests {
                    [  0.310][e][cplayer] Error opening/initializing the selected video_out (--vo) device.\n\
                    [  0.400][i][cplayer] Exiting... (Errors when loading file)\n";
         let t = log_tail(log, 3);
-        // los duplicados seguidos se funden; la linea sin "error" no entra si hay errores
+        // consecutive duplicates are merged; non-error lines are skipped when errors exist
         assert_eq!(
             t,
             vec![
@@ -379,27 +379,27 @@ mod tests {
         );
         let m = failure_message("mpv", "exit status: 1", log);
         assert!(
-            m.starts_with("mpv termino con exit status: 1: Exiting"),
+            m.starts_with("mpv exited with exit status: 1: Exiting"),
             "{m}"
         );
         assert!(m.contains(" | Error opening"));
     }
 
     #[test]
-    fn cola_del_log_sin_errores_y_vacio() {
+    fn log_tail_without_errors_and_empty() {
         assert_eq!(log_tail("a\n\n b \nc\nd\n", 2), vec!["c", "d"]);
         assert!(log_tail("", 3).is_empty());
         assert_eq!(
             failure_message("openvt", "exit status: 1", ""),
-            "openvt termino con exit status: 1"
+            "openvt exited with exit status: 1"
         );
-        let largo = "x".repeat(300);
-        assert_eq!(log_tail(&largo, 1)[0].chars().count(), 101);
+        let long = "x".repeat(300);
+        assert_eq!(log_tail(&long, 1)[0].chars().count(), 101);
     }
 
     #[cfg(unix)]
     #[test]
-    fn run_deja_stderr_en_el_log_y_lo_resume() {
+    fn run_writes_stderr_to_log_and_summarizes() {
         let d = crate::fsx::tests::tmpdir("player-log");
         let log = d.join("mpv.log");
         let cfg = Config::default();
@@ -407,16 +407,16 @@ mod tests {
             program: "sh".into(),
             args: vec![
                 "-c".into(),
-                "echo 'Failed to open DRM' >&2; echo ruido de stderr >&2; exit 3".into(),
+                "echo 'Failed to open DRM' >&2; echo stderr noise >&2; exit 3".into(),
             ],
         };
         let e = run(&cfg, &cmd, Some(&log)).unwrap_err();
-        assert!(e.starts_with("sh termino con"), "{e}");
+        assert!(e.starts_with("sh exited with"), "{e}");
         assert!(e.contains("Failed to open DRM"), "{e}");
         assert!(std::fs::read_to_string(&log)
             .unwrap()
-            .contains("ruido de stderr"));
-        // exito: sin error
+            .contains("stderr noise"));
+        // success: no error
         let ok = Cmd {
             program: "true".into(),
             args: vec![],
@@ -426,7 +426,7 @@ mod tests {
     }
 
     #[test]
-    fn modos() {
+    fn modes() {
         let c = Config::default();
         let s = mpv_args(&c, Mode::Slideshow, &files());
         assert!(s.contains(&"--image-display-duration=5".to_string()));
@@ -447,8 +447,8 @@ mod tests {
     }
 
     #[test]
-    fn seleccion_rechaza_fuera_de_raices() {
-        let all = vec![mf("/no/existe/a.jpg", Kind::Image)];
+    fn selection_rejects_outside_roots() {
+        let all = vec![mf("/does/not/exist/a.jpg", Kind::Image)];
         let roots = vec![PathBuf::from("/srv")];
         assert!(select_files(Mode::Single, &all, Some(0), &roots).is_err());
         assert!(select_files(Mode::Single, &all, None, &roots).is_err());
@@ -457,7 +457,7 @@ mod tests {
     }
 
     #[test]
-    fn seleccion_valida_dentro_de_raiz() {
+    fn selection_valid_inside_root() {
         let d = crate::fsx::tests::tmpdir("player");
         let f = d.join("a.jpg");
         std::fs::write(&f, b"x").unwrap();

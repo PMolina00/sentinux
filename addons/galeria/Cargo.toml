@@ -2,10 +2,10 @@
 name = "sentinux-galeria"
 version = "0.1.0"
 edition = "2021"
-description = "Addon de vista de Sentinux: explorador de medios y reproduccion con mpv"
+description = "Sentinux view addon: media browser and playback with mpv"
 license = "MIT OR Apache-2.0"
 
-# Paquete independiente: no forma parte del workspace raiz.
+# Standalone package: not part of the root workspace.
 [workspace]
 
 [[bin]]

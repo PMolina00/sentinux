@@ -1,10 +1,10 @@
-//! Gráfico de área en braille: cada celda tiene 2 columnas x 4 filas de
-//! puntos, así que `h` filas dan `4h` niveles y `w` celdas, `2w` muestras.
-//! En ASCII se usa una escala de 5 caracteres por celda.
+//! Braille area chart: each cell holds 2 columns x 4 rows of dots, so `h`
+//! rows give `4h` levels and `w` cells give `2w` samples. ASCII mode uses a
+//! 5-character scale per cell.
 
-/// Reduce `values` a `n` puntos tomando el máximo de cada tramo (un pico
-/// corto no desaparece al comprimir 15 minutos en 80 columnas). Con menos
-/// muestras que puntos se alinean a la derecha (lo más nuevo, al borde).
+/// Reduces `values` to `n` points by taking the maximum of each bucket (so a
+/// short spike survives squeezing 15 minutes into 80 columns). With fewer
+/// samples than points they are right-aligned (newest at the edge).
 pub fn resample_max(values: impl ExactSizeIterator<Item = f32>, n: usize) -> Vec<Option<f32>> {
     let len = values.len();
     if n == 0 {
@@ -24,8 +24,8 @@ pub fn resample_max(values: impl ExactSizeIterator<Item = f32>, n: usize) -> Vec
     out
 }
 
-/// Filas de texto (de arriba a abajo) de un área de `width` x `height`
-/// celdas para `points` (2 por celda) con escala `0..max`.
+/// Text rows (top to bottom) of a `width` x `height` cell area for `points`
+/// (2 per cell) on a `0..max` scale.
 pub fn area_rows(
     points: &[Option<f32>],
     max: f32,
@@ -93,10 +93,10 @@ mod tests {
         let pts = vec![Some(100.0), Some(100.0), None, Some(0.0)];
         let rows = area_rows(&pts, 100.0, 2, 2, false);
         assert_eq!(rows, vec!["⣿ ", "⣿ "]);
-        // Medio: solo la fila de abajo llena
+        // Half: only the bottom row is filled
         let rows = area_rows(&[Some(50.0), Some(50.0)], 100.0, 1, 2, false);
         assert_eq!(rows, vec![" ", "⣿"]);
-        // Un valor chico se ve (al menos un punto)
+        // A small value is still visible (at least one dot)
         let rows = area_rows(&[Some(1.0), None], 100.0, 1, 2, false);
         assert_eq!(rows[1], "⡀");
         let rows = area_rows(&pts, 100.0, 2, 1, true);
@@ -105,7 +105,7 @@ mod tests {
 
     #[test]
     fn dot_mapping_bottom_up_per_column() {
-        // Una fila = 4 niveles: la columna izquierda sube ⡀⡄⡆⡇ y la derecha ⢀⢠⢰⢸
+        // One row = 4 levels: the left column rises ⡀⡄⡆⡇ and the right one ⢀⢠⢰⢸
         let left: Vec<String> = (1..=4)
             .map(|l| area_rows(&[Some(l as f32), None], 4.0, 1, 1, false).remove(0))
             .collect();
@@ -114,35 +114,35 @@ mod tests {
             .map(|l| area_rows(&[None, Some(l as f32)], 4.0, 1, 1, false).remove(0))
             .collect();
         assert_eq!(right, ["⢀", "⢠", "⢰", "⢸"]);
-        // Las dos columnas se combinan en la misma celda
+        // Both columns combine in the same cell
         assert_eq!(area_rows(&[Some(4.0), Some(1.0)], 4.0, 1, 1, false), ["⣇"]);
     }
 
     #[test]
     fn scaling_clamps_and_spans_rows() {
-        // 3 filas = 12 niveles: 6/12 llena la de abajo y media la del medio
+        // 3 rows = 12 levels: 6/12 fills the bottom row and half the middle one
         let rows = area_rows(&[Some(6.0), Some(6.0)], 12.0, 1, 3, false);
         assert_eq!(rows, [" ", "⣤", "⣿"]);
-        // Por encima del máximo se recorta (no desborda ni entra en pánico)
+        // Values above max are clamped (no overflow, no panic)
         let rows = area_rows(&[Some(500.0), Some(500.0)], 100.0, 1, 2, false);
         assert_eq!(rows, ["⣿", "⣿"]);
-        // Máximo 0 (todo en cero) no divide por cero: escala 0..1
+        // Max 0 (all zeros) does not divide by zero: scale 0..1
         let rows = area_rows(&[Some(0.0), Some(1.0)], 0.0, 1, 1, false);
         assert_eq!(rows, ["⢸"]);
-        // Negativos y NaN no dibujan
+        // Negatives and NaN draw nothing
         let rows = area_rows(&[Some(-3.0), Some(f32::NAN)], 10.0, 1, 1, false);
         assert_eq!(rows, [" "]);
     }
 
     #[test]
     fn empty_input_and_ascii_scale() {
-        // Sin puntos: área en blanco del tamaño pedido
+        // No points: blank area of the requested size
         assert_eq!(area_rows(&[], 100.0, 3, 2, false), ["   ", "   "]);
         assert!(area_rows(&[], 100.0, 3, 0, false).is_empty());
         assert!(resample_max(std::iter::empty(), 4)
             .iter()
             .all(Option::is_none));
-        // ASCII: un carácter por nivel, el mayor de las dos columnas
+        // ASCII: one character per level, the higher of the two columns
         let rows: Vec<String> = (1..=4)
             .map(|l| area_rows(&[Some(l as f32), Some(0.0)], 4.0, 1, 1, true).remove(0))
             .collect();
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn resample_of_full_history_fits_width() {
-        // 900 muestras (15 min) en 80 celdas = 160 puntos, el pico sobrevive
+        // 900 samples (15 min) in 80 cells = 160 points, the spike survives
         let mut v = vec![10.0; 900];
         v[450] = 95.0;
         let pts = resample_max(v.into_iter(), 160);

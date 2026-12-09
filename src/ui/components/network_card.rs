@@ -23,7 +23,7 @@ pub fn render_network_card(
     render_network_card_ctx(f, area, network, &ctx);
 }
 
-/// Ping con ceros a la izquierda (`0014`), o `----` sin dato.
+/// Zero-padded ping (`0014`), or `----` when there is no value.
 pub(crate) fn ping_value(ms: Option<f64>) -> String {
     match ms {
         Some(v) if v.is_finite() => pad_num(v.max(0.0).round() as u64, 4),
@@ -31,7 +31,7 @@ pub(crate) fn ping_value(ms: Option<f64>) -> String {
     }
 }
 
-/// Tasas RX/TX, enlace y ping en un `HudFrame` `NET`, con sparklines en `data`.
+/// RX/TX rates, link and ping in a `NET` `HudFrame`, with sparklines in `data`.
 pub fn render_network_card_ctx(f: &mut Frame, area: Rect, network: &NetworkMetrics, ctx: &Ctx) {
     let t = ctx.theme;
     let i18n = ctx.i18n;
@@ -44,7 +44,7 @@ pub fn render_network_card_ctx(f: &mut Frame, area: Rect, network: &NetworkMetri
         return;
     }
 
-    // 1. Tasas, enlace y ping
+    // 1. Rates, link and ping
     let rx_now = network.rx_history.back().copied().unwrap_or(0);
     let tx_now = network.tx_history.back().copied().unwrap_or(0);
     let mut spans = Readout::new("RX", NetworkMetrics::format_rate(rx_now)).spans(ctx);
@@ -62,7 +62,7 @@ pub fn render_network_card_ctx(f: &mut Frame, area: Rect, network: &NetworkMetri
         i18n.label_ping(),
         ping_value(network.ping_latency_ms.map(f64::from)),
     );
-    // Sin dato no hay unidad: `PING ----`
+    // No value, no unit: `PING ----`
     let ping = if network.ping_latency_ms.is_some() {
         ping.unit("ms")
     } else {
@@ -79,7 +79,7 @@ pub fn render_network_card_ctx(f: &mut Frame, area: Rect, network: &NetworkMetri
         f.render_widget(Paragraph::new(Line::from(spans)), r);
     }
 
-    // 2. Sparklines RX y TX, mitad del alto restante cada una
+    // 2. RX and TX sparklines, each taking half of the remaining height
     let rest = inner.height - 1;
     let rx_h = rest.div_ceil(2);
     let halves = [
@@ -156,6 +156,6 @@ mod tests {
         let buf = render_buf(60, 5, |f| {
             render_network_card_ctx(f, f.area(), &empty, &ctx)
         });
-        assert!(screen(&buf).contains('*'), "lámpara ASCII");
+        assert!(screen(&buf).contains('*'), "ASCII lamp");
     }
 }

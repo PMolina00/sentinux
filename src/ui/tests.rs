@@ -1,6 +1,6 @@
-//! Tests de layout con el backend de pruebas de ratatui: cada vista se dibuja en
-//! los tamaños de referencia (80x24, 120x40 y el panel de nodo1, 227x54) sin
-//! entrar en pánico y mostrando sus textos clave.
+//! Layout tests with ratatui's test backend: each view is drawn at the
+//! reference sizes (80x24, 120x40 and a 227x54 panel) without panicking and
+//! showing its key texts.
 
 use crate::app::{App, AskPhase, Tab, ViewMode};
 use crate::config::{AppConfig, RemoteServerConfig};
@@ -56,7 +56,7 @@ fn sample_app() -> App {
         RemoteServerConfig {
             id: "nodo3-server".into(),
             name: "Nodo3 Server".into(),
-            address: "http://192.168.10.20:9095".into(),
+            address: "http://10.0.0.3:9095".into(),
             alert_on_disconnect: true,
             token: None,
         },
@@ -70,7 +70,7 @@ fn sample_app() -> App {
     ];
     config.assistant.enabled = true;
     config.assistant.node_id = "nodo4-server".into();
-    config.assistant.write_token = Some("escritura".into());
+    config.assistant.write_token = Some("write".into());
 
     let mut app = App::new(config);
     app.system = sample_system("nodo1-server");
@@ -79,7 +79,7 @@ fn sample_app() -> App {
     let mut nodo3 = RemoteNodeMetrics::new_offline(
         "nodo3-server".into(),
         "Nodo3 Server".into(),
-        "http://192.168.10.20:9095".into(),
+        "http://10.0.0.3:9095".into(),
         true,
     );
     nodo3.is_online = true;
@@ -142,7 +142,7 @@ fn press(app: &mut App, c: char) {
     app.handle_key_event(key(KeyCode::Char(c)));
 }
 
-/// Feed v2: ids, salud, fuente del resumen, una crítica y un evento con `start`.
+/// Feed v2: ids, health, briefing source, one critical item and an event with `start`.
 fn sample_v2(app: &mut App) {
     let now = Local::now();
     app.assistant.feed = Some(AssistantFeed {
@@ -209,7 +209,7 @@ fn sample_v2(app: &mut App) {
     });
 }
 
-/// Dibuja la app y devuelve el contenido de la pantalla como texto.
+/// Draws the app and returns the screen contents as text.
 fn draw(app: &App, (w, h): (u16, u16)) -> String {
     let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
     terminal.draw(|f| super::render(f, app)).unwrap();
@@ -248,15 +248,15 @@ fn dashboard_renders_at_all_sizes() {
     let app = sample_app();
     for size in SIZES {
         let screen = draw(&app, size);
-        assert!(screen.contains("SALIR"), "barra de teclas en {size:?}");
+        assert!(screen.contains("SALIR"), "key bar at {size:?}");
         assert!(
             screen.contains("Nodo3 Server"),
-            "nodo remoto en {size:?}:
+            "remote node at {size:?}:
 {screen}"
         );
     }
     let wide = draw(&app, (227, 54));
-    assert!(wide.contains("TENDENCIAS"), "tendencias en el panel ancho");
+    assert!(wide.contains("TENDENCIAS"), "trends on the wide panel");
     assert!(wide.contains("Nodo4 Cloud"));
 }
 
@@ -266,8 +266,8 @@ fn nodes_view_renders_grid() {
     select(&mut app, Tab::Nodes);
     for size in SIZES {
         let screen = draw(&app, size);
-        assert!(screen.contains("NODO1-SERVER"), "nodo local en {size:?}");
-        assert!(screen.contains("NODO3 SERVER"), "nodo3 en {size:?}");
+        assert!(screen.contains("NODO1-SERVER"), "local node at {size:?}");
+        assert!(screen.contains("NODO3 SERVER"), "nodo3 at {size:?}");
     }
     let wide = draw(&app, (227, 54));
     assert!(wide.contains("NODO4 CLOUD"));
@@ -283,14 +283,14 @@ fn assistant_view_renders_feed() {
         let screen = draw(&app, size);
         assert!(
             screen.contains("NOTIFICACIONES"),
-            "notificaciones en {size:?}"
+            "notifications at {size:?}"
         );
-        assert!(screen.contains("AGENDA"), "agenda en {size:?}");
+        assert!(screen.contains("AGENDA"), "agenda at {size:?}");
     }
     let wide = draw(&app, (227, 54));
     assert!(wide.contains("Día despejado"));
     assert!(wide.contains("Disco nodo3"));
-    assert!(wide.contains("ATRASADA"), "tarea vencida marcada");
+    assert!(wide.contains("ATRASADA"), "overdue task marked");
     assert!(wide.contains("Reunión de prueba"));
     assert!(wide.contains("generado hace"));
 }
@@ -299,11 +299,11 @@ fn assistant_view_renders_feed() {
 fn assistant_view_without_feed_shows_message() {
     let mut app = sample_app();
     app.assistant.feed = None;
-    app.assistant.error = Some("Sin conexión con el agente del asistente".into());
+    app.assistant.error = Some("No connection to the assistant agent".into());
     select(&mut app, Tab::Assistant);
     let screen = draw(&app, (120, 40));
     assert!(screen.contains("Todavía no hay feed"));
-    assert!(screen.contains("Sin conexión"));
+    assert!(screen.contains("No connection"));
 }
 
 #[test]
@@ -323,7 +323,7 @@ fn standby_rotates_through_pages() {
     let mut app = sample_app();
     app.view_mode = ViewMode::Standby;
     app.config.ui.standby_rotate_seconds = 10;
-    // Página 0: reloj; 1: nodos; 2: asistente
+    // Page 0: clock; 1: nodes; 2: assistant
     let pages = [(0, "STANDBY"), (10, "Nodo3 Server"), (20, "NOTIFICACIONES")];
     for (offset, expected) in pages {
         app.standby_since = Instant::now()
@@ -335,7 +335,7 @@ fn standby_rotates_through_pages() {
         let screen = draw(&app, (227, 54)).to_uppercase();
         assert!(
             screen.contains(&expected.to_uppercase()),
-            "página +{offset}s debería mostrar {expected}"
+            "page +{offset}s should show {expected}"
         );
     }
 }
@@ -349,39 +349,26 @@ fn standby_without_rotation_stays_on_clock() {
 }
 
 #[test]
-fn help_overlay_renders() {
-    let mut app = sample_app();
-    app.show_help = true;
-    for size in SIZES {
-        let screen = draw(&app, size);
-        assert!(screen.contains("AYUDA"), "ayuda en {size:?}");
-    }
-}
-
-#[test]
 fn assistant_v2_renders_health_cursor_and_source() {
     let mut app = sample_app();
     sample_v2(&mut app);
     select(&mut app, Tab::Assistant);
     for size in SIZES {
         let screen = draw(&app, size);
-        assert!(screen.contains("Salud"), "línea de salud en {size:?}");
-        assert!(screen.contains("Backup"), "ítem en error en {size:?}");
-        assert!(
-            screen.contains("PREGUNTAR"),
-            "barra del asistente en {size:?}"
-        );
-        assert!(screen.contains("IA"), "fuente del resumen en {size:?}");
-        assert!(screen.contains("generado hace"), "antigüedad en {size:?}");
+        assert!(screen.contains("Salud"), "health line at {size:?}");
+        assert!(screen.contains("Backup"), "failing item at {size:?}");
+        assert!(screen.contains("PREGUNTAR"), "assistant bar at {size:?}");
+        assert!(screen.contains("IA"), "briefing source at {size:?}");
+        assert!(screen.contains("generado hace"), "age at {size:?}");
     }
     let wide = draw(&app, (120, 40));
     assert!(wide.contains("en 1 h 19 min") || wide.contains("en 1 h 20 min"));
-    // Con un ítem elegido aparece la marca de selección en todos los tamaños
+    // With an item selected the selection mark shows at every size
     press(&mut app, 'j');
     for size in SIZES {
         assert!(
             draw(&app, size).contains("▸ "),
-            "cursor de selección en {size:?}"
+            "selection cursor at {size:?}"
         );
     }
 }
@@ -392,17 +379,17 @@ fn selection_moves_and_hides_optimistically_then_restores_on_failure() {
     sample_v2(&mut app);
     select(&mut app, Tab::Assistant);
 
-    // Orden: crítica, aviso, tareas por vencimiento (con fecha antes que sin fecha)
+    // Order: critical, warning, tasks by due date (dated before undated)
     let items = app.visible_items();
     assert_eq!(items.len(), 4);
     assert_eq!(items[0].id.as_deref(), Some("n-bbbbbbbbbbbb"));
-    // Sin selección vigente nada actúa hasta que el usuario se mueve
+    // With no current selection nothing acts until the user moves
     assert!(app.selected_item().is_none());
     press(&mut app, 'a');
     assert_eq!(
         app.visible_items().len(),
         4,
-        "Enter/a/x no actúan sin mover"
+        "Enter/a/x do not act without moving"
     );
     app.handle_key_event(key(KeyCode::Down));
     assert_eq!(
@@ -418,7 +405,7 @@ fn selection_moves_and_hides_optimistically_then_restores_on_failure() {
         app.selected_item().unwrap().id.as_deref(),
         Some("n-aaaaaaaaaaaa")
     );
-    // no se pasa de los extremos
+    // does not go past the ends
     for _ in 0..10 {
         app.handle_key_event(key(KeyCode::Up));
     }
@@ -427,19 +414,19 @@ fn selection_moves_and_hides_optimistically_then_restores_on_failure() {
         Some("n-bbbbbbbbbbbb")
     );
 
-    // `x` no actúa sobre una notificación
+    // `x` does not act on a notification
     press(&mut app, 'x');
     assert_eq!(app.visible_items().len(), 4);
 
-    // Ack optimista: desaparece al instante...
+    // Optimistic ack: disappears at once...
     press(&mut app, 'a');
     assert_eq!(app.visible_items().len(), 3);
     assert!(!app.has_critical());
-    // ...y como no hay agente configurado el pedido falla: vuelve y avisa
+    // ...and since no agent is configured the request fails: it comes back with a toast
     app.poll_assist();
     assert_eq!(app.visible_items().len(), 4);
     assert!(app.has_critical());
-    let toast = app.assist.toast.as_ref().expect("aviso de error");
+    let toast = app.assist.toast.as_ref().expect("error toast");
     assert!(toast.is_error);
     let screen = draw(&app, (120, 40));
     assert!(screen.contains("vuelve a aparecer"), "{screen}");
@@ -453,7 +440,7 @@ fn selection_survives_a_refresh_that_reorders_items() {
     press(&mut app, 'j');
     press(&mut app, 'j');
     let before = app.selected_item().unwrap().id;
-    // llega un feed nuevo con una crítica extra al principio
+    // a new feed arrives with an extra critical item at the top
     let feed = app.assistant.feed.as_mut().unwrap();
     feed.notifications.insert(
         0,
@@ -469,12 +456,12 @@ fn selection_survives_a_refresh_that_reorders_items() {
 
 #[test]
 fn items_without_id_cannot_be_acted_on() {
-    let mut app = sample_app(); // feed v1: sin ids
+    let mut app = sample_app(); // feed v1: no ids
     select(&mut app, Tab::Assistant);
     assert_eq!(app.visible_items().len(), 2);
     press(&mut app, 'j');
     press(&mut app, 'a');
-    assert_eq!(app.visible_items().len(), 2, "no se oculta nada");
+    assert_eq!(app.visible_items().len(), 2, "nothing is hidden");
     assert!(app.assist.toast.as_ref().is_some_and(|t| t.is_error));
     for size in SIZES {
         draw(&app, size);
@@ -490,14 +477,14 @@ fn ask_modal_captures_keys_and_esc_does_not_quit() {
     assert!(app.assist.ask.open);
     for size in SIZES {
         let screen = draw(&app, size);
-        assert!(screen.contains("PREGUNTAR"), "título en {size:?}");
+        assert!(screen.contains("PREGUNTAR"), "title at {size:?}");
         assert!(
             screen.contains("Resumime el día"),
-            "sugerencias en {size:?}"
+            "suggestions at {size:?}"
         );
     }
 
-    // Las letras escriben: q, s, c, 1 no son atajos globales aquí
+    // Letters type: q, s, c, 1 are not global shortcuts here
     for c in "qsc1 ?".chars() {
         press(&mut app, c);
     }
@@ -511,11 +498,11 @@ fn ask_modal_captures_keys_and_esc_does_not_quit() {
     assert_eq!(app.assist.ask.input, "qsc1 ");
     assert!(draw(&app, (80, 24)).contains("qsc1"));
 
-    // Esc cierra el modal sin salir del programa
+    // Esc closes the modal without quitting
     app.handle_key_event(key(KeyCode::Esc));
     assert!(!app.assist.ask.open);
     assert!(app.running);
-    // y ahora Esc pide confirmar (no sale directo); q confirma
+    // now Esc asks for confirmation (does not quit directly); q confirms
     app.handle_key_event(key(KeyCode::Esc));
     assert!(app.running && app.quit_pending.is_some());
     app.handle_key_event(key(KeyCode::Char('q')));
@@ -534,7 +521,7 @@ fn ask_modal_limits_length_and_presets_fill_the_prompt() {
     assert_eq!(app.assist.ask.input.chars().count(), 500);
     assert!(draw(&app, (80, 24)).contains("500/500"));
 
-    // Abajo elige la primera sugerencia, Arriba vuelve al final
+    // Down picks the first suggestion, Up wraps to the last
     app.handle_key_event(key(KeyCode::Down));
     assert_eq!(app.assist.ask.input, "¿Cómo está el homelab?");
     app.handle_key_event(key(KeyCode::Up));
@@ -546,7 +533,7 @@ fn ask_without_agent_reports_error_and_retry_returns_to_input() {
     let mut app = sample_app();
     select(&mut app, Tab::Assistant);
     press(&mut app, 'p');
-    // Alt+2 envía "Resumime el día" directo; sin cliente configurado falla de inmediato
+    // Alt+2 sends the second preset directly; with no client configured it fails at once
     app.handle_key_event(KeyEvent::new(KeyCode::Char('2'), KeyModifiers::ALT));
     assert_eq!(app.assist.ask.question, "Resumime el día");
     assert_eq!(app.assist.ask.phase, AskPhase::Failed);
@@ -568,9 +555,9 @@ fn ask_waiting_and_answer_phases_render_and_scroll() {
     app.assist.ask.started = Some(Instant::now());
     for size in SIZES {
         let screen = draw(&app, size);
-        assert!(screen.contains("PROCESANDO"), "espera en {size:?}");
+        assert!(screen.contains("PROCESANDO"), "waiting at {size:?}");
     }
-    // Una segunda pregunta no se manda mientras hay una en vuelo
+    // A second question is not sent while one is in flight
     press(&mut app, 'a');
     assert_eq!(app.assist.ask.phase, AskPhase::Waiting);
 
@@ -581,11 +568,11 @@ fn ask_waiting_and_answer_phases_render_and_scroll() {
         .join("\n");
     for size in SIZES {
         let screen = draw(&app, size);
-        assert!(screen.contains("línea 1 de"), "respuesta en {size:?}");
+        assert!(screen.contains("línea 1 de"), "answer at {size:?}");
     }
     app.handle_key_event(key(KeyCode::PageDown));
     let screen = draw(&app, (120, 40));
-    assert!(!screen.contains("línea 1 de la"), "se desplazó");
+    assert!(!screen.contains("línea 1 de la"), "scrolled");
     assert!(screen.contains("línea 12 de"));
     app.handle_key_event(key(KeyCode::End));
     assert!(draw(&app, (120, 40)).contains("línea 60 de"));
@@ -601,10 +588,10 @@ fn critical_banner_shows_on_every_view_including_standby() {
         select(&mut app, tab);
         for size in SIZES {
             let screen = draw(&app, size);
-            assert!(screen.contains("CRÍTICO"), "banner en {tab:?} {size:?}");
+            assert!(screen.contains("CRÍTICO"), "banner on {tab:?} {size:?}");
             assert!(
                 screen.contains("Servicio caído"),
-                "detalle en {tab:?} {size:?}"
+                "detail on {tab:?} {size:?}"
             );
         }
     }
@@ -621,16 +608,16 @@ fn critical_banner_shows_on_every_view_including_standby() {
             );
         }
     }
-    // La crítica pisa la rotación: se queda el detalle del asistente
+    // A critical item overrides rotation: the assistant detail stays
     assert_eq!(app.standby_page(), crate::app::StandbyPage::Assistant);
 
-    // Despertar con una crítica pendiente lleva directo al Asistente
+    // Waking with a pending critical item goes straight to the Assistant
     select(&mut app, Tab::Local);
     press(&mut app, ' ');
     assert_eq!(app.view_mode, ViewMode::Dashboard);
     assert_eq!(app.current_tab(), Tab::Assistant);
 
-    // Confirmada, el banner desaparece
+    // Once acknowledged, the banner disappears
     app.assist.hidden.insert("n-bbbbbbbbbbbb".into());
     assert!(!draw(&app, (120, 40)).contains("CRÍTICO ("));
 }
@@ -654,18 +641,18 @@ fn wake_key_processes_results_without_waking_standby() {
 fn standby_shows_next_event_countdown_page() {
     let mut app = sample_app();
     sample_v2(&mut app);
-    // sin crítica para que la rotación funcione
+    // no critical item, so rotation works
     app.assist.hidden.insert("n-bbbbbbbbbbbb".into());
     app.view_mode = ViewMode::Standby;
     app.config.ui.standby_rotate_seconds = 10;
-    // reloj, nodos, asistente, próximo evento
+    // clock, nodes, assistant, next event
     app.standby_since = Instant::now().checked_sub(Duration::from_secs(30)).unwrap();
     assert_eq!(app.standby_page(), crate::app::StandbyPage::NextEvent);
     for size in SIZES {
         let screen = draw(&app, size);
-        assert!(screen.contains("PRÓXIMO EVENTO"), "título en {size:?}");
-        assert!(screen.contains("Dentista"), "evento en {size:?}");
-        assert!(screen.contains("en 1 h"), "cuenta regresiva en {size:?}");
+        assert!(screen.contains("PRÓXIMO EVENTO"), "title at {size:?}");
+        assert!(screen.contains("Dentista"), "event at {size:?}");
+        assert!(screen.contains("en 1 h"), "countdown at {size:?}");
     }
 }
 
@@ -675,10 +662,11 @@ fn help_overlay_lists_assistant_keys() {
     app.show_help = true;
     for size in SIZES {
         let screen = draw(&app, size);
-        assert!(screen.contains("ASISTENTE"), "sección en {size:?}");
+        assert!(screen.contains("AYUDA"), "help at {size:?}");
+        assert!(screen.contains("ASISTENTE"), "section at {size:?}");
         assert!(
             screen.contains("Preguntar al asistente"),
-            "tecla p en {size:?}"
+            "p key at {size:?}"
         );
     }
 }
@@ -692,15 +680,17 @@ fn footer_is_contextual_to_the_assistant_tab() {
     select(&mut app, Tab::Assistant);
     press(&mut app, 'j');
     let screen = draw(&app, (80, 24));
-    assert!(screen.contains("CONFIRMAR"), "notificación resaltada");
-    assert!(screen.contains("SALIR"), "salir siempre visible");
+    assert!(screen.contains("CONFIRMAR"), "notification highlighted");
+    assert!(screen.contains("SALIR"), "quit always visible");
     press(&mut app, 'j');
     press(&mut app, 'j');
-    assert!(draw(&app, (80, 24)).contains("HECHA"), "tarea resaltada");
+    assert!(draw(&app, (80, 24)).contains("HECHA"), "task highlighted");
 }
 
+/// Prints the ask modal for visual review:
+/// `cargo test dump_modal -- --ignored --nocapture`
 #[test]
-#[ignore]
+#[ignore = "manual visual check: prints the ask modal"]
 fn dump_modal() {
     let mut app = sample_app();
     sample_v2(&mut app);
@@ -711,10 +701,10 @@ fn dump_modal() {
     println!("{}", draw(&app, (120, 40)));
 }
 
-/// Imprime las vistas para revisarlas a ojo:
+/// Prints the views for visual review:
 /// `cargo test dump_screens -- --ignored --nocapture`
 #[test]
-#[ignore]
+#[ignore = "manual visual check: prints every view at every size"]
 fn dump_screens() {
     let mut app = sample_app();
     for tab in [Tab::Local, Tab::Nodes, Tab::Assistant] {
@@ -725,7 +715,7 @@ fn dump_screens() {
     }
 }
 
-/// Selecciona el primer ítem y avanza `n` más (los tests parten sin selección).
+/// Selects the first item and moves `index` more (tests start with no selection).
 fn move_to(app: &mut App, index: usize) {
     for _ in 0..=index {
         press(app, 'j');
@@ -741,14 +731,14 @@ fn actions_do_nothing_after_an_action_until_the_user_moves() {
     press(&mut app, 'a');
     assert_eq!(app.visible_items().len(), 3);
     assert!(app.assist.selected_key.is_none());
-    // Pasado el enfriamiento, sin haberse movido, Enter/a/x siguen sin actuar
+    // After the cooldown, without moving, Enter/a/x still do nothing
     app.assist.last_action = Some(Instant::now().checked_sub(Duration::from_secs(5)).unwrap());
     app.handle_key_event(key(KeyCode::Enter));
     press(&mut app, 'a');
     press(&mut app, 'x');
     assert_eq!(app.visible_items().len(), 3);
     assert!(app.selected_item().is_none());
-    // Al moverse vuelve a haber un ítem seleccionado
+    // Moving selects an item again
     press(&mut app, 'j');
     assert!(app.selected_item().is_some());
 }
@@ -761,10 +751,10 @@ fn action_keys_are_ignored_for_400ms_after_an_action() {
     move_to(&mut app, 0);
     press(&mut app, 'a');
     assert_eq!(app.visible_items().len(), 3);
-    // Se mueve y actúa enseguida: dentro de los 400 ms no hace nada
+    // Moving and acting right away: nothing happens within 400 ms
     press(&mut app, 'j');
     press(&mut app, 'a');
-    assert_eq!(app.visible_items().len(), 3, "enfriamiento");
+    assert_eq!(app.visible_items().len(), 3, "cooldown");
     app.assist.last_action = Some(
         Instant::now()
             .checked_sub(Duration::from_millis(500))
@@ -779,20 +769,20 @@ fn done_task_needs_a_second_x_within_the_window() {
     let mut app = sample_app();
     sample_v2(&mut app);
     select(&mut app, Tab::Assistant);
-    move_to(&mut app, 2); // primera tarea
+    move_to(&mut app, 2); // first task
     assert_eq!(app.selected_item().unwrap().kind, ItemKind::Task);
     let before = app.visible_items().len();
 
-    // Primera pulsación: solo avisa
+    // First press only warns
     press(&mut app, 'x');
     assert_eq!(app.visible_items().len(), before);
-    let toast = app.assist.toast.as_ref().expect("aviso de confirmación");
+    let toast = app.assist.toast.as_ref().expect("confirmation toast");
     assert!(!toast.is_error);
     assert!(toast.text.contains("x de nuevo para confirmar"));
     assert!(toast.until > Instant::now() + Duration::from_secs(2));
     assert!(draw(&app, (120, 40)).contains("x de nuevo"));
 
-    // Segunda pulsación: se hace (optimista)
+    // Second press does it (optimistically)
     press(&mut app, 'x');
     assert_eq!(app.visible_items().len(), before - 1);
 }
@@ -805,7 +795,7 @@ fn done_confirmation_expires_and_is_cancelled_by_moving() {
     move_to(&mut app, 2);
     let before = app.visible_items().len();
     press(&mut app, 'x');
-    // Vence la ventana: la segunda pulsación vuelve a pedir confirmación
+    // Window expired: the second press asks for confirmation again
     let key_id = app.assist.confirm.as_ref().unwrap().0.clone();
     app.assist.confirm = Some((
         key_id,
@@ -813,7 +803,7 @@ fn done_confirmation_expires_and_is_cancelled_by_moving() {
     ));
     press(&mut app, 'x');
     assert_eq!(app.visible_items().len(), before);
-    // Moverse la cancela
+    // Moving cancels it
     press(&mut app, 'j');
     assert!(app.assist.confirm.is_none());
     press(&mut app, 'k');
@@ -825,24 +815,20 @@ fn done_confirmation_expires_and_is_cancelled_by_moving() {
 fn without_write_token_actions_are_disabled_with_a_toast() {
     let mut app = sample_app();
     app.config.assistant.write_token = None;
-    // Se reconstruye la app para que el cliente tome la config sin token
+    // Rebuild the app so the client picks up the config without a token
     let mut app2 = App::new(app.config.clone());
     app2.assistant.feed = app.assistant.feed.take();
     sample_v2(&mut app2);
     select(&mut app2, Tab::Assistant);
     move_to(&mut app2, 0);
     press(&mut app2, 'a');
-    assert_eq!(
-        app2.visible_items().len(),
-        4,
-        "no se oculta ni se envía nada"
-    );
-    let toast = app2.assist.toast.as_ref().expect("aviso");
+    assert_eq!(app2.visible_items().len(), 4, "nothing is hidden or sent");
+    let toast = app2.assist.toast.as_ref().expect("toast");
     assert!(toast.is_error);
     assert!(toast
         .text
-        .contains("acciones deshabilitadas: falta assistant.write_token"));
-    // Preguntar tampoco envía
+        .contains(crate::collectors::feed_collector::WRITE_DISABLED_MSG));
+    // Asking does not send either
     press(&mut app2, 'p');
     for c in "hola".chars() {
         press(&mut app2, c);
@@ -877,12 +863,12 @@ fn idless_critical_can_be_dismissed_locally() {
 
     press(&mut app, 'j');
     app.handle_key_event(key(KeyCode::Enter));
-    assert!(!app.has_critical(), "descartada en esta sesión");
+    assert!(!app.has_critical(), "dismissed for this session");
     assert!(!draw(&app, (120, 40)).contains("CRÍTICO ("));
     assert!(app.visible_items().is_empty());
     assert!(app.assist.toast.as_ref().is_some_and(|t| !t.is_error));
 
-    // Mientras el feed la siga trayendo sigue descartada; si desaparece se limpia la marca
+    // Stays dismissed while the feed keeps sending it; the mark clears once it is gone
     app.poll_assist();
     assert!(!app.has_critical());
     app.assistant.feed.as_mut().unwrap().notifications.clear();
@@ -897,13 +883,13 @@ fn standby_stops_pinning_a_critical_after_30_minutes_but_keeps_an_indicator() {
     app.config.ui.standby_rotate_seconds = 10;
     app.view_mode = ViewMode::Standby;
     app.standby_since = Instant::now().checked_sub(Duration::from_secs(10)).unwrap();
-    // Recién vista: fija el detalle del asistente
+    // Just seen: pins the assistant detail
     app.check_idle_timeout();
     assert!(app.critical_locks_standby());
     assert_eq!(app.standby_page(), crate::app::StandbyPage::Assistant);
     assert!(!app.critical_compact());
 
-    // Pasados 30 min la rotación sigue normal (sin tapar con el detalle)
+    // After 30 min rotation resumes (the detail no longer covers it)
     for t in app.assist.critical_seen.values_mut() {
         *t = Instant::now()
             .checked_sub(crate::app::CRITICAL_STANDBY_MAX + Duration::from_secs(1))
@@ -920,16 +906,16 @@ fn standby_stops_pinning_a_critical_after_30_minutes_but_keeps_an_indicator() {
             app.standby_page()
         })
         .collect();
-    assert!(pages.iter().any(|p| *p != pages[0]), "rota: {pages:?}");
-    // El indicador chico sigue visible en todos los tamaños
+    assert!(pages.iter().any(|p| *p != pages[0]), "rotates: {pages:?}");
+    // The small indicator stays visible at every size
     for size in SIZES {
         assert!(
             draw(&app, size).contains("CRÍTICO"),
-            "indicador en {size:?}"
+            "indicator at {size:?}"
         );
     }
 
-    // Una crítica nueva vuelve a fijar el salvapantallas
+    // A new critical item pins the screensaver again
     app.assistant
         .feed
         .as_mut()
@@ -944,10 +930,10 @@ fn standby_stops_pinning_a_critical_after_30_minutes_but_keeps_an_indicator() {
     assert!(app.critical_locks_standby());
 }
 
-// ---- SNX-001: repreguntar con contexto en la ventana del asistente ----
+// ---- Follow-up questions with context in the assistant window ----
 
-/// Agente falso de /api/ask: responde con las `answers` en orden y manda cada
-/// prompt recibido por el canal. Un prompt con "FALLA" da HTTP 500 la primera vez.
+/// Fake /api/ask agent: replies with `answers` in order and sends each received
+/// prompt through the channel. A prompt containing "FALLA" gets HTTP 500 the first time.
 fn fake_ask_agent(answers: Vec<String>) -> (String, std::sync::mpsc::Receiver<String>) {
     use std::io::{Read, Write};
     use std::sync::{mpsc, Arc, Mutex};
@@ -964,7 +950,7 @@ fn fake_ask_agent(answers: Vec<String>) -> (String, std::sync::mpsc::Receiver<St
                 let mut buf: Vec<u8> = Vec::new();
                 let mut chunk = [0u8; 4096];
                 loop {
-                    // Una petición completa: cabeceras + Content-Length bytes
+                    // One full request: headers + Content-Length bytes
                     let (head_end, len) = loop {
                         if let Some(p) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
                             let head = String::from_utf8_lossy(&buf[..p]).to_lowercase();
@@ -1000,7 +986,7 @@ fn fake_ask_agent(answers: Vec<String>) -> (String, std::sync::mpsc::Receiver<St
                                 serde_json::json!({"error": "boom"}),
                             )
                         } else {
-                            let a = st.0.next().unwrap_or_else(|| "sin respuesta".into());
+                            let a = st.0.next().unwrap_or_else(|| "no answer".into());
                             ("200 OK", serde_json::json!({ "answer": a }))
                         }
                     };
@@ -1019,7 +1005,7 @@ fn fake_ask_agent(answers: Vec<String>) -> (String, std::sync::mpsc::Receiver<St
     (addr, rx)
 }
 
-/// App cuyo agente de nodo4 es el agente falso; el runtime debe vivir mientras dure el test.
+/// App whose nodo4 agent is the fake one; the runtime must live as long as the test.
 fn ask_app(
     answers: &[&str],
 ) -> (
@@ -1053,17 +1039,17 @@ fn ask_app(
     (app, rt, rx)
 }
 
-/// Espera a que termine la pregunta en vuelo (respuesta o fallo).
+/// Waits for the in-flight question to finish (answer or failure).
 fn wait_ask(app: &mut App) {
     let t0 = Instant::now();
     while app.assist.ask.phase == AskPhase::Waiting {
-        assert!(t0.elapsed() < Duration::from_secs(5), "sin respuesta");
+        assert!(t0.elapsed() < Duration::from_secs(5), "no answer");
         std::thread::sleep(Duration::from_millis(10));
         app.poll_assist();
     }
 }
 
-/// Pulsa 'p', escribe la pregunta y la envía; devuelve el prompt que recibió el agente.
+/// Presses 'p', types the question and sends it; returns the prompt the agent received.
 fn ask_turn(
     app: &mut App,
     rt: &tokio::runtime::Runtime,
@@ -1080,31 +1066,31 @@ fn ask_turn(
     rx.recv_timeout(Duration::from_secs(2)).expect("prompt")
 }
 
-/// Límites (fila sup., fila inf., col. izq., col. der.) de la ventana de respuesta.
+/// Bounds (top row, bottom row, left col, right col) of the answer window.
 fn answer_popup(screen: &str) -> (usize, usize, usize, usize) {
     const TITLE: &str = "RESPUESTA DEL ASISTENTE";
     let rows: Vec<Vec<char>> = screen.lines().map(|l| l.chars().collect()).collect();
     let top = screen
         .lines()
         .position(|l| l.contains(TITLE))
-        .expect("ventana de respuesta");
+        .expect("answer window");
     let title = screen.lines().nth(top).unwrap();
     let title_col = title[..title.find(TITLE).unwrap()].chars().count();
     let left = (0..title_col)
         .rev()
         .find(|&c| "╭┌┏╔╱".contains(rows[top][c]))
-        .expect("esquina izquierda");
+        .expect("left corner");
     let right = (title_col..rows[top].len())
         .rev()
         .find(|&c| "╮┐┓╗".contains(rows[top][c]))
-        .expect("esquina derecha");
+        .expect("right corner");
     let bottom = (top + 1..rows.len())
         .find(|&r| "╰└┗╚".contains(rows[r][left]))
-        .expect("borde inferior");
+        .expect("bottom border");
     (top, bottom, left, right)
 }
 
-/// Texto de la ventana de respuesta, sin bordes, una cadena por fila.
+/// Answer window text without borders, one string per row.
 fn popup_rows(screen: &str) -> Vec<String> {
     let (top, bottom, left, right) = answer_popup(screen);
     screen
@@ -1124,15 +1110,15 @@ fn followup_prompt_carries_previous_question_and_answer() {
     let p1 = ask_turn(&mut app, &rt, &rx, "preg-uno");
     assert_eq!(
         p1, "preg-uno",
-        "sin historial el prompt es solo la pregunta"
+        "without history the prompt is just the question"
     );
     assert_eq!(app.assist.ask.phase, AskPhase::Answer);
 
-    // 'p' desde la respuesta y una segunda pregunta
+    // 'p' from the answer and a second question
     let p2 = ask_turn(&mut app, &rt, &rx, "preg-dos");
-    assert!(p2.contains("preg-uno"), "pregunta previa: {p2}");
-    assert!(p2.contains("resp-uno es esto"), "respuesta previa: {p2}");
-    assert!(p2.contains("preg-dos"), "pregunta nueva: {p2}");
+    assert!(p2.contains("preg-uno"), "previous question: {p2}");
+    assert!(p2.contains("resp-uno es esto"), "previous answer: {p2}");
+    assert!(p2.contains("preg-dos"), "new question: {p2}");
     assert!(p2.chars().count() <= 500);
     assert!(p2.rfind("preg-dos") > p2.find("resp-uno es esto"));
 }
@@ -1143,15 +1129,11 @@ fn followup_prompt_is_trimmed_to_ask_max_chars_dropping_the_oldest() {
     let (mut app, rt, rx) = ask_app(&[&long, "ok"]);
     ask_turn(&mut app, &rt, &rx, "antiguo-pregunta");
     let p2 = ask_turn(&mut app, &rt, &rx, "preg-nueva");
-    assert!(
-        p2.chars().count() <= 500,
-        "{} caracteres",
-        p2.chars().count()
-    );
-    assert!(p2.contains("preg-nueva"), "la pregunta nueva no se recorta");
+    assert!(p2.chars().count() <= 500, "{} chars", p2.chars().count());
+    assert!(p2.contains("preg-nueva"), "the new question is not trimmed");
     assert!(
         !p2.contains("antiguo-pregunta"),
-        "se recorta lo más antiguo"
+        "the oldest part is trimmed"
     );
 }
 
@@ -1166,18 +1148,15 @@ fn two_turns_render_in_the_window_at_wide_sizes() {
         let at = |needle: &str| {
             rows.iter()
                 .position(|r| r.contains(needle))
-                .unwrap_or_else(|| panic!("{needle} en la ventana {size:?}"))
+                .unwrap_or_else(|| panic!("{needle} in the window {size:?}"))
         };
-        assert!(
-            at("resp-uno") < at("resp-dos"),
-            "historial encima, {size:?}"
-        );
+        assert!(at("resp-uno") < at("resp-dos"), "history above, {size:?}");
         assert!(at("preg-uno") < at("resp-uno"));
         assert!(at("preg-dos") < at("resp-dos"));
         for q in ["› preg-uno", "› preg-dos"] {
             assert!(
                 rows.iter().any(|r| r.trim_start().starts_with(q)),
-                "pregunta marcada con '?': {q} en {size:?}"
+                "question marked with '›': {q} at {size:?}"
             );
         }
         for c in rows.iter().flat_map(|r| r.chars()) {
@@ -1186,7 +1165,7 @@ fn two_turns_render_in_the_window_at_wide_sizes() {
                 !(0x2800..=0x28FF).contains(&cp)
                     && !(0x2600..=0x27BF).contains(&cp)
                     && cp < 0x1F000,
-                "glifo no permitido {c:?} en {size:?}"
+                "disallowed glyph {c:?} at {size:?}"
             );
         }
     }
@@ -1197,7 +1176,7 @@ fn many_turns_stay_scrollable_and_inside_the_popup_at_80x24() {
     let answers: Vec<String> = (1..=4)
         .map(|t| {
             (1..=30)
-                .map(|i| format!("zqx t{t} linea {i}"))
+                .map(|i| format!("zqx t{t} line {i}"))
                 .collect::<Vec<_>>()
                 .join("\n")
         })
@@ -1215,7 +1194,7 @@ fn many_turns_stay_scrollable_and_inside_the_popup_at_80x24() {
                     let rest: String = l.chars().skip(c).collect();
                     assert!(
                         !rest.starts_with("zqx") && !rest.starts_with("preg-t"),
-                        "texto fuera del popup en fila {r}, col {c}"
+                        "text outside the popup at row {r}, col {c}"
                     );
                 }
             }
@@ -1226,20 +1205,20 @@ fn many_turns_stay_scrollable_and_inside_the_popup_at_80x24() {
     app.handle_key_event(key(KeyCode::Home));
     let home = draw(&app, (80, 24));
     inside_popup(&home);
-    assert!(home.contains("preg-t1"), "arriba está el turno más antiguo");
-    assert!(!home.contains("zqx t4 linea 30"));
+    assert!(home.contains("preg-t1"), "the oldest turn is at the top");
+    assert!(!home.contains("zqx t4 line 30"));
 
     app.handle_key_event(key(KeyCode::PageDown));
     let paged = draw(&app, (80, 24));
     inside_popup(&paged);
-    assert_ne!(home, paged, "PageDown desplaza");
+    assert_ne!(home, paged, "PageDown scrolls");
 
     app.handle_key_event(key(KeyCode::End));
     let end = draw(&app, (80, 24));
     inside_popup(&end);
     assert!(
-        end.contains("zqx t4 linea 30"),
-        "al final está la última línea"
+        end.contains("zqx t4 line 30"),
+        "the last line is at the end"
     );
 }
 
@@ -1248,30 +1227,30 @@ fn history_survives_closing_and_failed_turns_stay_out_of_it() {
     let (mut app, rt, rx) = ask_app(&["resp-uno", "resp-dos", "resp-tres"]);
     ask_turn(&mut app, &rt, &rx, "preg-uno");
 
-    // Esc cierra y la ventana vuelve a abrirse en la misma sesión
+    // Esc closes and the window reopens in the same session
     app.handle_key_event(key(KeyCode::Esc));
     assert!(!app.assist.ask.open);
     let failed = ask_turn(&mut app, &rt, &rx, "FALLA preg-dos");
     assert!(failed.contains("preg-uno") && failed.contains("resp-uno"));
     assert_eq!(app.assist.ask.phase, AskPhase::Failed);
 
-    // Enter reintenta con el mismo contexto (si pasa por Input, otro Enter envía)
+    // Enter retries with the same context (if it goes through Input, another Enter sends)
     let _guard = rt.enter();
     app.handle_key_event(key(KeyCode::Enter));
     if app.assist.ask.phase == AskPhase::Input {
         app.handle_key_event(key(KeyCode::Enter));
     }
     wait_ask(&mut app);
-    let retry = rx.recv_timeout(Duration::from_secs(2)).expect("reintento");
-    assert_eq!(retry, failed, "mismo contexto y misma pregunta");
+    let retry = rx.recv_timeout(Duration::from_secs(2)).expect("retry");
+    assert_eq!(retry, failed, "same context and same question");
     assert_eq!(
         retry.matches("FALLA").count(),
         1,
-        "el fallo no entró al historial"
+        "the failure did not enter the history"
     );
     assert_eq!(app.assist.ask.phase, AskPhase::Answer);
 
-    // El turno ya respondido sí entra: la siguiente pregunta lo lleva
+    // The answered turn does enter it: the next question carries it
     let p3 = ask_turn(&mut app, &rt, &rx, "preg-tres");
     assert!(p3.contains("preg-uno") && p3.contains("resp-dos"), "{p3}");
 }
@@ -1285,12 +1264,12 @@ fn history_keeps_only_the_last_six_turns() {
     for n in 1..=8 {
         prompts.push(ask_turn(&mut app, &rt, &rx, &format!("preg-{n:02}")));
     }
-    // Con 6 turnos en el historial todavía entra el primero
+    // With 6 turns in the history the first one still fits
     assert!(prompts[6].contains("preg-01") && prompts[6].contains("resp-06"));
-    // Al llegar la séptima respuesta se descarta el turno más antiguo
+    // When the seventh answer arrives the oldest turn is dropped
     assert!(!prompts[7].contains("preg-01") && !prompts[7].contains("resp-01"));
     for n in 2..=7 {
-        assert!(prompts[7].contains(&format!("preg-{n:02}")), "turno {n}");
+        assert!(prompts[7].contains(&format!("preg-{n:02}")), "turn {n}");
     }
     assert!(prompts[7].chars().count() <= 500);
 }
@@ -1413,8 +1392,6 @@ fn system_card_process_name_threshold_counts_chars_not_bytes() {
     assert!(screen.contains("sshd") && !screen.contains("sshd..."));
 }
 
-// ---------------------------------------------------------------- fase UI (U1-U11)
-
 fn alt(c: char) -> KeyEvent {
     KeyEvent::new(KeyCode::Char(c), KeyModifiers::ALT)
 }
@@ -1425,10 +1402,10 @@ fn dashboard_shows_global_status_line_and_priority_footer() {
     let mut app = sample_app();
     for size in SIZES {
         let s = draw(&app, size);
-        assert!(s.contains("● TODO NOMINAL"), "U1 en {size:?}");
-        assert!(s.contains("1/2 NODOS"), "U1 nodos en {size:?}");
-        assert!(s.contains("DATOS"), "U10 en {size:?}");
-        // U2: ? p c siempre en el pie
+        assert!(s.contains("● TODO NOMINAL"), "status line at {size:?}");
+        assert!(s.contains("1/2 NODOS"), "node count at {size:?}");
+        assert!(s.contains("DATOS"), "data freshness at {size:?}");
+        // ? p c are always in the footer
         let last = s.lines().last().unwrap();
         assert!(
             last.contains(" ?  AYUDA") && last.contains(" P  PREGUNTAR"),
@@ -1438,18 +1415,18 @@ fn dashboard_shows_global_status_line_and_priority_footer() {
     }
     app.alert_manager.set_alerts(vec![Alert {
         id: "d".into(),
-        title: "Disco /almacen 93%".into(),
+        title: "Disco /storage 93%".into(),
         message: String::new(),
         severity: AlertSeverity::Warning,
         timestamp: Local::now(),
     }]);
     for size in SIZES {
         assert!(
-            draw(&app, size).contains("▲ 1 ATENCIÓN: Disco /almacen 93%"),
+            draw(&app, size).contains("▲ 1 ATENCIÓN: Disco /storage 93%"),
             "{size:?}"
         );
     }
-    // Sin asistente no se ofrece preguntar
+    // Without an assistant, asking is not offered
     app.config.assistant.enabled = false;
     let last = draw(&app, (80, 24)).lines().last().unwrap().to_string();
     assert!(!last.contains("PREGUNTAR"), "{last}");
@@ -1476,24 +1453,24 @@ fn quit_needs_confirmation_and_other_keys_cancel() {
 #[test]
 fn n_plus_initial_jumps_between_tabs_and_zero_is_the_tenth() {
     let mut app = sample_app();
-    // Pestañas: Local, Nodo3 Server, Nodo4 Cloud, Nodos, Asistente
+    // Tabs: Local, Nodo3 Server, Nodo4 Cloud, Nodes, Assistant
     press(&mut app, 'n');
     assert!(draw(&app, (80, 24)).contains("Ir a"));
     press(&mut app, 'n');
     assert_eq!(app.current_tab(), Tab::Remote(0));
-    // Nodo3 y Nodo4 comparten inicial: repetirla avanza a la siguiente
+    // Nodo3 and Nodo4 share an initial: repeating it moves to the next
     press(&mut app, 'n');
     press(&mut app, 'n');
     assert_eq!(app.current_tab(), Tab::Remote(1));
     press(&mut app, 'n');
     press(&mut app, 'a');
     assert_eq!(app.current_tab(), Tab::Assistant);
-    // Una inicial inexistente no mueve nada y no deja pendiente el prefijo
+    // An unknown initial moves nothing and does not leave the prefix pending
     press(&mut app, 'n');
     press(&mut app, 'z');
     assert_eq!(app.current_tab(), Tab::Assistant);
     assert!(app.jump_pending.is_none());
-    // Con más de 9 pestañas, 0 es la décima
+    // With more than 9 tabs, 0 is the tenth
     for i in 0..8 {
         let mut n = app.remote_nodes[0].clone();
         n.id = format!("x{i}");
@@ -1503,7 +1480,7 @@ fn n_plus_initial_jumps_between_tabs_and_zero_is_the_tenth() {
     assert!(app.total_tabs() > 9);
     press(&mut app, '0');
     assert_eq!(app.active_tab, 9);
-    // La cabecera sigue mostrando la activa con su posición
+    // The header still shows the active tab with its position
     let total = app.total_tabs();
     for size in SIZES {
         assert!(
@@ -1535,7 +1512,7 @@ fn history_opens_from_any_view_and_lists_notices() {
     assert!(app.show_notices);
     app.handle_key_event(key(KeyCode::Esc));
     assert!(!app.show_notices && app.running);
-    // Se acota a 100 entradas
+    // Capped at 100 entries
     for i in 0..150 {
         app.log_notice(format!("aviso {i}"));
     }
@@ -1562,7 +1539,7 @@ fn f1_is_help_in_the_ask_modal_and_alt_digits_pick_presets() {
     }
     app.handle_key_event(alt('3'));
     assert_eq!(app.assist.ask.question, "¿Qué pasó anoche?");
-    // `p` pregunta desde cualquier pestaña cuando hay asistente
+    // `p` asks from any tab when the assistant is enabled
     let mut app = sample_app();
     press(&mut app, 'p');
     assert!(app.assist.ask.open);
@@ -1612,7 +1589,7 @@ fn vga_profile_drops_decoration_and_raises_contrast() {
             !s.contains('┏') && !s.contains('┄') && !s.contains('┊'),
             "{size:?}"
         );
-        assert!(!s.contains("監視"), "sin ecos jp");
+        assert!(!s.contains("監視"), "no jp echoes");
     }
     let theme = crate::ui::theme::Theme::get("sec9", false);
     let vga = super::vga_theme(theme);
@@ -1636,16 +1613,16 @@ fn opening_frame_shows_while_a_view_is_being_handed_over() {
 
 #[test]
 fn text_captures_for_the_report() {
-    // Capturas de texto citadas en el informe de la fase (se ven con --nocapture)
+    // Text captures of the dashboard and wall view (visible with --nocapture)
     let mut app = sample_app();
     app.alert_manager.set_alerts(vec![crate::models::Alert {
         id: "d".into(),
-        title: "Disco /almacen 93%".into(),
+        title: "Disco /storage 93%".into(),
         message: String::new(),
         severity: crate::models::AlertSeverity::Warning,
         timestamp: Local::now(),
     }]);
     println!("--- dashboard 80x24 ---\n{}", draw(&app, (80, 24)));
     press(&mut app, 'w');
-    println!("--- pared 170x48 ---\n{}", draw(&app, (170, 48)));
+    println!("--- wall 170x48 ---\n{}", draw(&app, (170, 48)));
 }

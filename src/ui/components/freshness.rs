@@ -1,6 +1,6 @@
-//! Frescura del dato de cada tarjeta: fresco / retrasado / obsoleto / sin
-//! datos, con la edad visible en el borde superior de la tarjeta. Los
-//! tiempos los anota `App::apply_update` por colector (`App::data_at`).
+//! Data freshness of each card: fresh / delayed / stale / no data, with the
+//! age shown on the card's top border. Timestamps are recorded per collector
+//! by `App::apply_update` (`App::data_at`).
 
 use crate::app::App;
 use crate::events::CollectorKind;
@@ -14,17 +14,17 @@ use std::time::Duration;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Freshness {
     Fresh,
-    /// Llegó tarde (segundos desde el último dato)
+    /// Arrived late (seconds since the last data)
     Delayed(u64),
-    /// Muy viejo: se muestra el último valor, atenuado
+    /// Very old: the last value is shown, dimmed
     Stale(u64),
-    /// Todavía no llegó ningún dato
+    /// No data has arrived yet
     NoData,
 }
 
-/// Retrasado si la edad supera 1,5 intervalos (y al menos intervalo + 4 s,
-/// para que un colector de 1 s no parpadee); obsoleto pasados 3 intervalos
-/// (y al menos intervalo + 15 s).
+/// Delayed if the age exceeds 1.5 intervals (and at least interval + 4 s, so
+/// a 1 s collector does not flicker); stale after 3 intervals (and at least
+/// interval + 15 s).
 pub fn classify(age: Option<Duration>, interval: Duration) -> Freshness {
     let Some(age) = age else {
         return Freshness::NoData;
@@ -46,9 +46,9 @@ pub fn of(app: &App, kind: CollectorKind) -> Freshness {
     classify(age, interval)
 }
 
-/// Pinta la frescura en el borde superior de la tarjeta dibujada en `area`,
-/// a la izquierda de su código (`SYS.01`, `NET`...). Obsoleto además atenúa
-/// el contenido (se sigue viendo el último valor). Fresco no dibuja nada.
+/// Paints the freshness on the top border of the card drawn in `area`, left
+/// of its code (`SYS.01`, `NET`...). Stale also dims the content (the last
+/// value stays visible). Fresh draws nothing.
 pub fn overlay(buf: &mut Buffer, area: Rect, code: &str, fresh: Freshness, ctx: &Ctx) {
     let area = area.intersection(buf.area);
     if area.width < 12 || area.height < 3 || fresh == Freshness::Fresh {
@@ -70,23 +70,23 @@ pub fn overlay(buf: &mut Buffer, area: Rect, code: &str, fresh: Freshness, ctx: 
     };
     let text = format!(" {text} ");
     let y = area.y;
-    // Posición del código en la fila superior (lo dibuja HudFrame)
+    // Position of the code in the top row (drawn by HudFrame)
     let row: String = (area.left()..area.right())
         .map(|x| buf[(x, y)].symbol().chars().next().unwrap_or(' '))
         .collect();
-    // El código va a la derecha y entre espacios (`NOD` no es `NODOS`)
+    // The code is on the right and between spaces (`NOD` is not `NODOS`)
     let code_x = row
         .rfind(&format!(" {code} "))
         .map_or(area.width.saturating_sub(2), |byte| {
             row[..byte].chars().count() as u16 + 1
         });
     let tw = cell_width(&text) as u16;
-    // Deja una celda de borde entre el texto y el código (o el esquinero)
+    // Leave one border cell between the text and the code (or the corner)
     let end = area.x + code_x.saturating_sub(2);
     if end < area.x + 4 + tw {
         return;
     }
-    // Solo sobre borde libre: no pisa el título, el eco japonés ni la regla
+    // Only over free border: never covers the title, the Japanese echo or the ruler
     let start = end - tw;
     let free = (start - 1..end + 1).all(|x| {
         buf[(x, y)].symbol().chars().all(|c| {
@@ -154,7 +154,7 @@ mod tests {
             let dimmed = buf[(2, 2)].fg == fx.theme.stale;
             assert_eq!(dimmed, matches!(fresh, Freshness::Stale(_)), "{word}");
         }
-        // Fresco: nada
+        // Fresh: nothing
         let buf = ts::render(60, 6, |f| {
             let a = f.area();
             HudFrame::new("RED")
@@ -169,16 +169,16 @@ mod tests {
     fn threshold_boundaries() {
         let s = Duration::from_secs;
         let ms = Duration::from_millis;
-        // 10 s: retrasado pasado max(15, 14) s, obsoleto pasado max(30, 25) s
+        // 10 s: delayed after max(15, 14) s, stale after max(30, 25) s
         assert_eq!(classify(Some(s(15)), s(10)), Freshness::Fresh);
         assert_eq!(classify(Some(ms(15_001)), s(10)), Freshness::Delayed(15));
         assert_eq!(classify(Some(s(30)), s(10)), Freshness::Delayed(30));
         assert_eq!(classify(Some(ms(30_001)), s(10)), Freshness::Stale(30));
-        // Clima (1 h): retrasado a la hora y media, obsoleto a las 3 h
+        // Weather (1 h): delayed after 1.5 h, stale after 3 h
         assert_eq!(classify(Some(s(5400)), s(3600)), Freshness::Fresh);
         assert_eq!(classify(Some(s(5401)), s(3600)), Freshness::Delayed(5401));
         assert_eq!(classify(Some(s(10_801)), s(3600)), Freshness::Stale(10_801));
-        // Intervalo 0 cuenta como 1 s (no todo obsoleto)
+        // Interval 0 counts as 1 s (not everything stale)
         assert_eq!(classify(Some(s(2)), s(0)), Freshness::Fresh);
         assert_eq!(classify(Some(s(0)), s(0)), Freshness::Fresh);
     }
@@ -186,7 +186,7 @@ mod tests {
     #[test]
     fn overlay_never_covers_title_and_matches_whole_code() {
         let fx = Fixture::new(false);
-        // NODOS contiene NOD: la marca va junto al código, no al título
+        // NODOS contains NOD: the mark goes next to the code, not the title
         let buf = ts::render(60, 4, |f| {
             let a = f.area();
             HudFrame::new("NODOS REMOTOS")
@@ -199,7 +199,7 @@ mod tests {
             top.contains("NODOS REMOTOS") && top.contains("SIN DATOS ─ NOD"),
             "{top}"
         );
-        // Tarjeta angosta: no hay sitio libre, no se dibuja
+        // Narrow card: no free room, nothing drawn
         let buf = ts::render(24, 4, |f| {
             let a = f.area();
             HudFrame::new("ALMACENAMIENTO")

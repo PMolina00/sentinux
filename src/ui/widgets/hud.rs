@@ -1,7 +1,7 @@
-//! Widgets HUD del sistema DENNŌ traducidos a celdas de terminal.
+//! HUD widgets of the DENNŌ design system, mapped to terminal cells.
 //!
-//! Todos son sin estado: se construyen, se dibujan y se tiran. Las animaciones
-//! (lámpara con parpadeo, escáner) dependen solo de `Ctx::frame` (250 ms).
+//! All are stateless: build, draw, drop. Animations (blinking lamp, scanner)
+//! depend only on `Ctx::frame` (250 ms).
 
 use crate::i18n::Language;
 use crate::ui::Ctx;
@@ -14,10 +14,10 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 // ---------------------------------------------------------------------------
-// Texto
+// Text
 // ---------------------------------------------------------------------------
 
-/// Ancho de `s` en celdas de terminal (CJK y emoji ocupan 2).
+/// Width of `s` in terminal cells (CJK and emoji take 2).
 pub fn cell_width(s: &str) -> usize {
     UnicodeWidthStr::width(s)
 }
@@ -27,8 +27,8 @@ pub fn spans_width(spans: &[Span]) -> usize {
     spans.iter().map(|s| cell_width(&s.content)).sum()
 }
 
-/// Corta `s` para que ocupe como máximo `max` celdas, sin partir grafemas.
-/// Si corta, termina en `…` (que cuenta 1 celda).
+/// Truncates `s` to at most `max` cells without splitting graphemes.
+/// When it cuts, it ends with `…` (which counts as 1 cell).
 pub fn truncate_cells(s: &str, max: usize) -> String {
     if cell_width(s) <= max {
         return s.to_string();
@@ -68,16 +68,16 @@ fn put(buf: &mut Buffer, x: u16, y: u16, s: &str, style: Style) {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum FrameVariant {
-    /// Borde fino con esquineros gruesos.
+    /// Thin border with heavy corner brackets.
     #[default]
     Bracket,
-    /// Como `Bracket` con chaflán `╱` arriba-izquierda y abajo-derecha.
+    /// Like `Bracket` with a `╱` chamfer top-left and bottom-right.
     Plate,
-    /// Sin borde: solo la cabecera en una fila.
+    /// No border: just the header on one row.
     Bare,
 }
 
-/// Marco de tarjeta: label + eco japonés + código + regla opcional.
+/// Card frame: label + Japanese echo + code + optional ruler.
 #[derive(Clone, Debug, Default)]
 pub struct HudFrame<'a> {
     pub label: &'a str,
@@ -116,13 +116,13 @@ impl<'a> HudFrame<'a> {
         self
     }
 
-    /// Atajo para dibujar sobre el `Frame`.
+    /// Shortcut to draw onto the `Frame`.
     pub fn render_frame(self, f: &mut Frame, area: Rect, ctx: &Ctx) -> Rect {
         self.render(f.buffer_mut(), area, ctx)
     }
 
-    /// Dibuja el marco y devuelve el interior utilizable. Con un área menor a
-    /// 3x3 no dibuja nada y devuelve un `Rect` vacío.
+    /// Draws the frame and returns the usable interior. With an area smaller
+    /// than 3x3 it draws nothing and returns an empty `Rect`.
     pub fn render(self, buf: &mut Buffer, area: Rect, ctx: &Ctx) -> Rect {
         let area = area.intersection(buf.area);
         if area.width < 3 || area.height < 3 {
@@ -193,8 +193,8 @@ impl<'a> HudFrame<'a> {
         put(buf, r, top, c[1], line);
         put(buf, l, bottom, c[2], line);
         put(buf, r, bottom, c[3], line);
-        // Perfil VGA ruidoso: borde fino sin esquineros gruesos (el foco se marca
-        // con el color de las cuatro esquinas)
+        // Noisy VGA profile: thin border without heavy brackets (focus is shown
+        // by the color of the four corners)
         if ctx.vga {
             for (x, y, sym) in [
                 (l, top, c[0]),
@@ -207,7 +207,7 @@ impl<'a> HudFrame<'a> {
             return;
         }
 
-        // Esquineros de 2 celdas
+        // 2-cell corner brackets
         let (hh, vv, k, chamfer) = if ctx.ascii {
             ("-", "|", ["+", "+", "+", "+"], "/")
         } else {
@@ -229,7 +229,7 @@ impl<'a> HudFrame<'a> {
         }
     }
 
-    /// Cabecera en `width` celdas desde `x`: ` LABEL ` + eco jp + código a la derecha.
+    /// Header in `width` cells from `x`: ` LABEL ` + jp echo + right-aligned code.
     fn draw_header(&self, buf: &mut Buffer, x: u16, y: u16, width: u16, ctx: &Ctx) {
         let t = ctx.theme;
         let avail = width as usize;
@@ -278,14 +278,14 @@ impl<'a> HudFrame<'a> {
 // SegmentMeter
 // ---------------------------------------------------------------------------
 
-/// Medidor segmentado `▰▰▰▱▱▱ 42%` con umbrales de precaución y límite.
+/// Segmented meter `▰▰▰▱▱▱ 42%` with caution and limit thresholds.
 #[derive(Clone, Debug)]
 pub struct SegmentMeter {
-    /// Fracción 0..1 (se recorta; NaN cuenta como 0).
+    /// Fraction 0..1 (clamped; NaN counts as 0).
     pub value: f64,
-    /// Cantidad fija de segmentos; `None` = según el ancho (8..24).
+    /// Fixed segment count; `None` = derived from the width (8..24).
     pub segments: Option<u16>,
-    /// Texto tras la barra; `None` = porcentaje.
+    /// Text after the bar; `None` = percentage.
     pub readout: Option<String>,
     pub warn: f64,
     pub crit: f64,
@@ -323,7 +323,7 @@ impl SegmentMeter {
         }
     }
 
-    /// Palabra de nivel: `ALTO`/`HIGH` (≥ warn) o `LÍMITE`/`LIMIT` (≥ crit).
+    /// Level word: `ALTO`/`HIGH` (≥ warn) or `LÍMITE`/`LIMIT` (≥ crit).
     pub fn level_word(&self, ctx: &Ctx) -> Option<&'static str> {
         let v = self.clamped();
         let en = is_lang_en(ctx);
@@ -336,7 +336,7 @@ impl SegmentMeter {
         }
     }
 
-    /// La línea completa para un ancho de `width` celdas (para usar en `Paragraph`).
+    /// The full line for a `width`-cell row (for use in a `Paragraph`).
     pub fn line(&self, width: u16, ctx: &Ctx) -> Line<'static> {
         let t = ctx.theme;
         let v = self.clamped();
@@ -344,7 +344,7 @@ impl SegmentMeter {
             .readout
             .clone()
             .unwrap_or_else(|| format!("{}%", (v * 100.0).round() as u32));
-        // Palabra de nivel con glifo: ▲ ALTO / ✕ LÍMITE (el color nunca va solo)
+        // Level word with glyph: ▲ HIGH / ✕ LIMIT (color is never the only cue)
         let word = self.level_word(ctx).map(|w| {
             let g = match (v >= self.crit, ctx.ascii) {
                 (true, false) => "✕",
@@ -423,7 +423,7 @@ pub enum LampState {
 }
 
 impl LampState {
-    /// Palabra fija del estado (siempre se muestra: el color nunca va solo).
+    /// Fixed state word (always shown: color is never the only cue).
     pub fn word(self, lang: Language) -> &'static str {
         let (es, en) = match self {
             LampState::Nominal => ("EN LÍNEA", "ONLINE"),
@@ -453,13 +453,13 @@ impl LampState {
     }
 }
 
-/// Lámpara de estado: `● PALABRA [label]`.
+/// Status lamp: `● WORD [label]`.
 #[derive(Clone, Debug)]
 pub struct StatusLamp {
     pub state: LampState,
     pub label: Option<String>,
     pub blink: bool,
-    /// Reemplaza la palabra fija del estado cuando hay una más precisa (GUARDADO).
+    /// Replaces the fixed state word when a more precise one exists (e.g. SAVED).
     pub word: Option<String>,
 }
 
@@ -485,7 +485,7 @@ impl StatusLamp {
         self
     }
 
-    /// Con `blink`, el LED se apaga la mitad de cada segundo (2 ticks on, 2 off).
+    /// With `blink`, the LED is off half of each second (2 ticks on, 2 off).
     pub fn led_on(&self, frame: u64) -> bool {
         !self.blink || frame % 4 < 2
     }
@@ -555,7 +555,7 @@ impl Tone {
     }
 }
 
-/// Lectura numérica: `LABEL 0014 ms`.
+/// Numeric readout: `LABEL 0014 ms`.
 #[derive(Clone, Debug)]
 pub struct Readout<'a> {
     pub label: &'a str,
@@ -611,7 +611,7 @@ impl<'a> Readout<'a> {
     }
 }
 
-/// Número con ceros a la izquierda: `pad_num(14, 4)` → `"0014"`.
+/// Zero-padded number: `pad_num(14, 4)` → `"0014"`.
 pub fn pad_num(v: u64, width: usize) -> String {
     format!("{v:0width$}")
 }
@@ -626,7 +626,7 @@ pub enum HazardTone {
     Alert,
 }
 
-/// Franja de peligro: `╱╱╱` + chapa invertida `CAUTION`/`WARNING` + título + cuerpo.
+/// Hazard banner: `╱╱╱` stripes + inverted `CAUTION`/`WARNING` plate + title + body.
 #[derive(Clone, Debug)]
 pub struct HazardBanner<'a> {
     pub tone: HazardTone,
@@ -647,7 +647,7 @@ impl<'a> HazardBanner<'a> {
         self
     }
 
-    /// Alto ideal: franja + título + cuerpo + franja.
+    /// Ideal height: stripe + title + body + stripe.
     pub fn height(&self) -> u16 {
         (self.body.len() as u16).saturating_add(3)
     }
@@ -691,7 +691,7 @@ impl<'a> HazardBanner<'a> {
         };
         buf.set_style(content, Style::default().bg(soft).fg(t.ink));
 
-        // Fila de título: chapa invertida + título
+        // Title row: inverted plate + title
         let word = match (self.tone, ctx.jp) {
             (HazardTone::Caution, false) => " CAUTION ",
             (HazardTone::Caution, true) => " CAUTION 注意 ",
@@ -735,7 +735,7 @@ impl<'a> HazardBanner<'a> {
 // Scanner
 // ---------------------------------------------------------------------------
 
-/// Barrido de 16 celdas que va y vuelve, un paso por tick.
+/// 16-cell back-and-forth sweep, one step per tick.
 #[derive(Clone, Copy, Debug)]
 pub struct Scanner {
     pub frame: u64,
@@ -748,7 +748,7 @@ impl Scanner {
         Self { frame }
     }
 
-    /// Posición de la cabeza (0..16) en un vaivén de período 30.
+    /// Head position (0..16) in a back-and-forth cycle of period 30.
     pub fn head(&self) -> usize {
         let period = (Self::WIDTH as u64 - 1) * 2;
         let p = (self.frame % period) as usize;
@@ -788,7 +788,7 @@ impl Scanner {
 // kbd
 // ---------------------------------------------------------------------------
 
-/// Chip de tecla invertido: ` Q `.
+/// Inverted key chip: ` Q `.
 pub fn kbd(key: &str, ctx: &Ctx) -> Span<'static> {
     Span::styled(format!(" {} ", key.to_uppercase()), ctx.theme.chip_style())
 }
@@ -797,13 +797,13 @@ pub fn kbd(key: &str, ctx: &Ctx) -> Span<'static> {
 // TitleCard
 // ---------------------------------------------------------------------------
 
-/// Tarjeta de título al estilo de los rótulos de episodio: número enorme en
-/// dígitos de bloque (`signal`), a la derecha el título en MAYÚSCULAS BOLD
-/// (`ink`) y debajo `meta` (`ink_dim`). El eco japonés va vertical, un carácter
-/// por fila, pegado al borde derecho y solo con `ctx.jp`.
+/// Episode-style title card: a large number in block digits (`signal`), the
+/// title in BOLD UPPERCASE (`ink`) to its right and `meta` (`ink_dim`) below.
+/// The Japanese echo runs vertically, one character per row, against the
+/// right edge, and only with `ctx.jp`.
 ///
-/// Con menos de 3 filas o sin ancho para los dígitos se reduce a una línea:
-/// `304 TÍTULO · meta`. No se anima.
+/// With fewer than 3 rows or no room for the digits it collapses to one line:
+/// `304 TITLE · meta`. Not animated.
 #[derive(Clone, Debug, Default)]
 pub struct TitleCard<'a> {
     pub number: String,
@@ -829,12 +829,12 @@ impl<'a> TitleCard<'a> {
         self
     }
 
-    /// Alto ideal (los dígitos de bloque).
+    /// Ideal height (the block digits).
     pub fn height(&self) -> u16 {
         crate::ui::widgets::big_clock::DIGIT_ROWS
     }
 
-    /// Ancho ideal en celdas: dígitos + separación + el texto más largo + eco.
+    /// Ideal width in cells: digits + gap + the longest text + echo.
     pub fn width(&self, ctx: &Ctx) -> u16 {
         let num = crate::ui::widgets::BigClock::width(&self.number) as usize;
         let text = cell_width(&self.title).max(self.meta.as_deref().map_or(0, cell_width));
@@ -854,7 +854,7 @@ impl<'a> TitleCard<'a> {
         let meta_style = Style::default().fg(t.ink_dim);
         let title = self.title.to_uppercase();
 
-        // Eco vertical: una columna de 2 celdas a la derecha
+        // Vertical echo: a 2-cell column on the right
         let jp_chars: Vec<String> = match (ctx.jp, self.jp) {
             (true, Some(jp)) => jp.graphemes(true).map(str::to_string).collect(),
             _ => Vec::new(),
@@ -878,7 +878,7 @@ impl<'a> TitleCard<'a> {
             }
             let tx = area.x + num_w + 2;
             let tw = (body_w - num_w - 2) as usize;
-            // Título en la fila del medio de los dígitos, meta debajo
+            // Title on the middle digit row, meta below
             let ty = area.y + 1;
             buf.set_stringn(tx, ty, truncate_cells(&title, tw), tw, title_style);
             if let Some(meta) = &self.meta {
@@ -887,7 +887,7 @@ impl<'a> TitleCard<'a> {
                 }
             }
         } else {
-            // Una línea: número normal + título + meta
+            // One line: plain number + title + meta
             let w = body_w as usize;
             let mut spans = vec![
                 Span::styled(self.number.clone(), num_style),
@@ -988,7 +988,7 @@ mod title_card_tests {
         assert!(r[0].starts_with("▀▀█ █▀█ █ █"), "{r:?}");
         assert!(r[1].contains("SESIÓN DE PRUEBA"), "{r:?}");
         assert!(r[2].contains("SÁBADO 31 OCT"), "{r:?}");
-        assert!(!r.concat().contains('電'), "sin eco con jp=false");
+        assert!(!r.concat().contains('電'), "no echo with jp=false");
         assert_eq!(buf[(0, 0)].fg, theme.signal);
         assert!(buf[(0, 0)].modifier.contains(Modifier::BOLD));
         let x = r[1].find("SES").unwrap();
@@ -1036,7 +1036,7 @@ mod title_card_tests {
             }
             let r = rows(&buf);
             assert!(r[0].starts_with("304 SESIÓN DE PRUEBA - SÁBADO"), "{r:?}");
-            // ASCII: dígitos con '#'
+            // ASCII: digits drawn with '#'
             let mut buf = Buffer::empty(Rect::new(0, 0, 60, 3));
             {
                 let a = buf.area;
@@ -1091,7 +1091,7 @@ mod tests {
         }
     }
 
-    /// Área "todo": los widgets la recortan contra el buffer.
+    /// "Everything" area: widgets clip it against the buffer.
     const ALL: Rect = Rect {
         x: 0,
         y: 0,
@@ -1119,7 +1119,7 @@ mod tests {
         assert_eq!(cell_width(&truncate_cells("Proceso-ñandú", 12)), 12);
         assert_eq!(truncate_cells("Proceso-ñandú", 1), "…");
         assert_eq!(truncate_cells("Proceso-ñandú", 0), "");
-        // Grafema combinado (n + tilde combinante) no se parte
+        // A combined grapheme (n + combining tilde) is not split
         let comb = "man\u{0303}ana";
         assert_eq!(truncate_cells(comb, 4), "man\u{0303}…");
     }
@@ -1129,7 +1129,7 @@ mod tests {
         let s = "数据库服务进程名称很长";
         assert_eq!(cell_width(s), 22);
         let t = truncate_cells(s, 10);
-        // 4 ideogramas (8 celdas) + … ; no cabe un 5º en 9 celdas
+        // 4 ideographs (8 cells) + …; a 5th does not fit in 9 cells
         assert_eq!(t, "数据库服…");
         assert!(cell_width(&t) <= 10);
         let t = truncate_cells(s, 2);
@@ -1138,12 +1138,12 @@ mod tests {
 
     #[test]
     fn truncate_emoji_zwj() {
-        let s = "👨‍👩‍👧 familia";
+        let s = "👨‍👩‍👧 family";
         let fam = "👨‍👩‍👧";
         for max in 0..=cell_width(s) + 1 {
             let t = truncate_cells(s, max);
             assert!(cell_width(&t) <= max, "max={max} -> {t:?}");
-            // Nunca se parte la familia: o está entera o no está
+            // The family emoji is never split: either whole or absent
             let has_part = t.contains('👨') || t.contains('👧');
             assert_eq!(has_part, t.starts_with(fam), "max={max} -> {t:?}");
         }
@@ -1190,7 +1190,7 @@ mod tests {
         assert!(row(&buf, 23).starts_with("┗━──"));
         assert!(row(&buf, 23).ends_with("──━┛"));
         assert_eq!(buf[(0, 0)].fg, fx.theme.signal);
-        assert_eq!(buf[(5, 0)].fg, fx.theme.signal); // label activo
+        assert_eq!(buf[(5, 0)].fg, fx.theme.signal); // active label
         assert_eq!(buf[(10, 5)].bg, fx.theme.panel);
     }
 
@@ -1236,7 +1236,7 @@ mod tests {
         let top = row(&buf, 0);
         assert!(top.starts_with(" NODOS 節"), "{top}");
         assert!(top.trim_end().ends_with("NOD"), "{top}");
-        // Sin jp no aparece el eco
+        // Without jp the echo is not shown
         let mut buf = Buffer::empty(Rect::new(0, 0, 30, 4));
         HudFrame::new("nodos")
             .jp("節点")
@@ -1353,7 +1353,7 @@ mod tests {
         let l = lamp.line(&off_ctx);
         assert_eq!(l.spans[0].content, "○");
         assert_eq!(l.spans[2].style.fg, Some(fx.theme.data));
-        assert!(StatusLamp::new(LampState::Busy).led_on(3)); // sin blink, siempre on
+        assert!(StatusLamp::new(LampState::Busy).led_on(3)); // without blink, always on
         let ascii = Ctx {
             ascii: true,
             ..fx.ctx()
@@ -1389,14 +1389,14 @@ mod tests {
     fn hazard_banner_layout() {
         let fx = Fixture::new("sec9", "es");
         let ctx = fx.ctx();
-        let b = HazardBanner::new(HazardTone::Caution, "Confirmar reinicio")
-            .body(vec![Line::from("¿Reiniciar nodo1?")]);
+        let b = HazardBanner::new(HazardTone::Caution, "Confirm restart")
+            .body(vec![Line::from("Restart nodo1?")]);
         assert_eq!(b.height(), 4);
         let mut buf = Buffer::empty(Rect::new(0, 0, 40, 4));
         b.render(&mut buf, ALL, &ctx);
         assert_eq!(row(&buf, 0), "╱".repeat(40));
-        assert!(row(&buf, 1).starts_with(" CAUTION  Confirmar reinicio"));
-        assert!(row(&buf, 2).starts_with(" ¿Reiniciar nodo1?"));
+        assert!(row(&buf, 1).starts_with(" CAUTION  Confirm restart"));
+        assert!(row(&buf, 2).starts_with(" Restart nodo1?"));
         assert_eq!(row(&buf, 3), "╱".repeat(40));
         assert_eq!(buf[(1, 1)].bg, fx.theme.caution);
         assert_eq!(buf[(1, 1)].fg, fx.theme.on_caution);
@@ -1408,7 +1408,7 @@ mod tests {
             ..fx.ctx()
         };
         let mut buf = Buffer::empty(Rect::new(0, 0, 40, 3));
-        HazardBanner::new(HazardTone::Alert, "Disco lleno").render(&mut buf, ALL, &jp);
+        HazardBanner::new(HazardTone::Alert, "Disk full").render(&mut buf, ALL, &jp);
         assert_eq!(row(&buf, 0), "/".repeat(40));
         assert!(row(&buf, 1).contains("WARNING 警"));
         assert_eq!(buf[(1, 1)].bg, fx.theme.alert);
@@ -1451,7 +1451,7 @@ mod tests {
         assert_eq!(s.style.bg, Some(fx.theme.signal));
     }
 
-    // --- Todos los temas y modos ---
+    // --- All themes and modes ---
 
     #[test]
     fn all_widgets_all_themes_no_panic() {

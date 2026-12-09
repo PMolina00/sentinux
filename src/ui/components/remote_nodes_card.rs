@@ -25,8 +25,8 @@ pub fn render_remote_nodes_card(
     render_remote_nodes_card_ctx(f, area, nodes, &ctx);
 }
 
-/// Resumen de nodos remotos en un `HudFrame` `NOD`: lámpara de estado, ping
-/// y CPU/RAM/disco con umbrales.
+/// Remote node summary in a `NOD` `HudFrame`: status lamp, ping and
+/// CPU/RAM/disk with thresholds.
 pub fn render_remote_nodes_card_ctx(
     f: &mut Frame,
     area: Rect,
@@ -35,7 +35,7 @@ pub fn render_remote_nodes_card_ctx(
 ) {
     let t = ctx.theme;
     let i18n = ctx.i18n;
-    // La regla solo si no le quita filas a los nodos
+    // Show the ruler only if it does not take rows away from the nodes
     let needed = (nodes.len().max(1) * 2) as u16;
     let inner = HudFrame::new(i18n.hud_label_nodes())
         .jp("節点")
@@ -54,17 +54,17 @@ pub fn render_remote_nodes_card_ctx(
         return;
     }
 
-    // Separar los nodos con una línea en blanco solo si entran todos así
+    // Separate nodes with a blank line only if they all still fit
     let rows_needed = nodes.len() as u16 * 3 - 1;
     let spaced = inner.height >= rows_needed;
     let muted = Style::default().fg(t.ink_muted);
 
     let mut lines = Vec::new();
     for (idx, node) in nodes.iter().enumerate() {
-        let tab_num = idx + 2; // Pestaña 1 es local, 2+ son nodos remotos
+        let tab_num = idx + 2; // Tab 1 is local, 2+ are remote nodes
 
-        // Línea 1: [n] ● ESTADO Nombre · ping o antigüedad del último dato
-        // (el modelo no distingue "reconectando": sin parpadeo)
+        // Line 1: [n] ● STATE Name · ping or age of the last data
+        // (the model has no "reconnecting" state, so no blinking)
         let state = if node.is_online {
             LampState::Nominal
         } else {
@@ -99,7 +99,7 @@ pub fn render_remote_nodes_card_ctx(
         }
         lines.push(Line::from(l1));
 
-        // Línea 2: métricas resumidas, o el motivo de la desconexión
+        // Line 2: summary metrics, or the reason for the disconnection
         if node.is_online {
             let mut l2 = vec![Span::raw("    ")];
             l2.extend(pct_spans("CPU", node.cpu_percent(), ctx));
@@ -209,7 +209,7 @@ mod tests {
         assert!(s.contains("CPU 95 % ✕ LÍMITE") && s.contains("DISCO / 80 % ▲ ALTO"));
         assert!(s.contains("HTTP 401") && s.contains("sin datos desde el arranque"));
         assert!(s.contains("数据库服务"));
-        // El nombre ancho no rompe el borde derecho
+        // A wide name does not break the right border
         for y in 2..9 {
             assert_eq!(buf[(89, y)].symbol(), "│");
         }

@@ -23,16 +23,16 @@ pub fn render_weather_card(
     render_weather_card_ctx(f, area, weather, &ctx);
 }
 
-/// Atribución que exige la licencia CC BY 4.0 de los datos de Open-Meteo.
+/// Attribution required by the CC BY 4.0 licence of the Open-Meteo data.
 pub const ATTRIBUTION: &str = "Weather data: Open-Meteo.com (CC BY 4.0)";
 
-/// Clima actual y pronóstico en un `HudFrame` `WX`: datos en `ink`, días en `ink_dim`.
+/// Current weather and forecast in a `WX` `HudFrame`: data in `ink`, days in `ink_dim`.
 pub fn render_weather_card_ctx(f: &mut Frame, area: Rect, weather: &WeatherData, ctx: &Ctx) {
     let t = ctx.theme;
     let i18n = ctx.i18n;
     let icons = ctx.icons;
-    // Con datos (clima activo) se acredita la fuente: los datos de Open-Meteo son
-    // CC BY 4.0. Va en una línea propia si hay sitio y, si no, en el rótulo.
+    // With data (weather enabled) the source is credited, since Open-Meteo data is
+    // CC BY 4.0. It gets its own line if there is room, otherwise it goes in the label.
     let has_data = !weather.daily_forecast.is_empty() || !weather.last_updated_str.is_empty();
     let roomy = area.height >= 6;
     let mut label = if weather.city_name.is_empty() {
@@ -56,9 +56,9 @@ pub fn render_weather_card_ctx(f: &mut Frame, area: Rect, weather: &WeatherData,
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(2),                 // Clima actual
-            Constraint::Min(1),                    // Pronóstico semanal
-            Constraint::Length(u16::from(credit)), // Atribución
+            Constraint::Length(2),                 // Current weather
+            Constraint::Min(1),                    // Weekly forecast
+            Constraint::Length(u16::from(credit)), // Attribution
         ])
         .split(inner);
     if credit {
@@ -71,7 +71,7 @@ pub fn render_weather_card_ctx(f: &mut Frame, area: Rect, weather: &WeatherData,
         );
     }
 
-    // 1. Clima actual
+    // 1. Current weather
     let ink = Style::default().fg(t.ink);
     let mut line1 = vec![Span::styled(
         icons.weather_icon(weather.weather_code),
@@ -112,7 +112,7 @@ pub fn render_weather_card_ctx(f: &mut Frame, area: Rect, weather: &WeatherData,
         chunks[0],
     );
 
-    // 2. Pronóstico semanal
+    // 2. Weekly forecast
     if !weather.daily_forecast.is_empty() && chunks[1].height >= 1 {
         let forecast_count = weather.daily_forecast.len().min(5);
         let day_chunks = Layout::default()
@@ -189,7 +189,7 @@ mod tests {
         assert!(s.contains("10°/20°") && s.contains("14°/24°") && !s.contains("15°/25°"));
         assert!(
             s.contains(ATTRIBUTION),
-            "falta la atribución de Open-Meteo: {s}"
+            "Open-Meteo attribution missing: {s}"
         );
     }
 
@@ -197,13 +197,13 @@ mod tests {
     fn attribution_only_with_data_and_in_label_when_small() {
         let fx = Fx::new();
         let ctx = fx.ctx(false);
-        // Sin datos (clima desactivado): sin atribución
+        // No data (weather disabled): no attribution
         let empty = WeatherData::default();
         let s = screen(&render_buf(70, 8, |f| {
             render_weather_card_ctx(f, f.area(), &empty, &ctx)
         }));
         assert!(!s.contains("Open-Meteo"), "{s}");
-        // Tarjeta baja: la fuente va en el rótulo
+        // Short card: the source goes in the label
         let w = weather();
         let s = screen(&render_buf(70, 5, |f| {
             render_weather_card_ctx(f, f.area(), &w, &ctx)

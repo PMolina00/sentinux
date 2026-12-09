@@ -1,5 +1,5 @@
-//! Historial de avisos y acciones (U8, tecla `L`/`F2`) y el cuadro
-//! "Abriendo `<addon>`…" (U11). Los dos son paneles centrados sobre la vista.
+//! Notice and action history (`L`/`F2` key) and the "Opening `<addon>`…"
+//! box. Both are panels centred over the view.
 
 use crate::app::App;
 use crate::models::AlertSeverity;
@@ -22,8 +22,8 @@ fn centered(area: Rect, width: u16, height: u16) -> Rect {
     }
 }
 
-/// Panel con las alertas activas y, debajo, los avisos y acciones recientes
-/// (el más nuevo primero, con hora). Se desplaza con `App::history_scroll`.
+/// Panel with the active alerts and, below, recent notices and actions
+/// (newest first, with time). Scrolled with `App::history_scroll`.
 pub fn render_history_overlay(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let area = area.intersection(f.area());
     if area.width < 20 || area.height < 6 {
@@ -102,7 +102,7 @@ pub fn render_history_overlay(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
         ]));
     }
 
-    // Última fila: ayuda de teclas; el resto es el cuerpo desplazable
+    // Last row: key help; the rest is the scrollable body
     let body_h = inner.height as usize - 1;
     let max_scroll = lines.len().saturating_sub(body_h);
     let scroll = app.history_scroll.get().min(max_scroll);
@@ -128,8 +128,8 @@ pub fn render_history_overlay(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     );
 }
 
-/// Cuadro corto "Abriendo `<nombre>`…" que se ve un instante antes de ceder
-/// la terminal a una vista de addon.
+/// Short "Opening `<name>`…" box shown for a moment before handing the
+/// terminal over to an addon view.
 pub fn render_opening(f: &mut Frame, area: Rect, name: &str, ctx: &Ctx) {
     let area = area.intersection(f.area());
     if area.width < 12 || area.height < 3 {
@@ -177,11 +177,11 @@ mod tests {
     #[test]
     fn lists_alerts_and_recent_notices_newest_first() {
         let mut app = app();
-        app.log_notice("clima sin red".into());
-        app.log_notice("addon de vista Galería: salió con error".into());
+        app.log_notice("weather offline".into());
+        app.log_notice("view addon Galería: exited with error".into());
         app.alert_manager.set_alerts(vec![Alert {
             id: "a".into(),
-            title: "Disco /almacen 93%".into(),
+            title: "Disk /data 93%".into(),
             message: String::new(),
             severity: AlertSeverity::Warning,
             timestamp: chrono::Local::now(),
@@ -189,10 +189,10 @@ mod tests {
         for (w, h) in [(80, 24), (170, 48), (227, 54)] {
             let s = draw(&app, w, h);
             assert!(s.contains("HISTORIAL DE AVISOS"), "{w}x{h}");
-            assert!(s.contains("▲ Disco /almacen 93%"), "{w}x{h}");
-            let new = s.find("Galería").expect("aviso nuevo");
-            let old = s.find("clima sin red").expect("aviso viejo");
-            assert!(new < old, "el más nuevo va primero");
+            assert!(s.contains("▲ Disk /data 93%"), "{w}x{h}");
+            let new = s.find("Galería").expect("new notice");
+            let old = s.find("weather offline").expect("old notice");
+            assert!(new < old, "newest goes first");
         }
     }
 

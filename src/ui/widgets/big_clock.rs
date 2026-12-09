@@ -1,24 +1,24 @@
-//! Dígitos de bloque de 3 filas (reloj del salvapantallas, `TitleCard`).
+//! 3-row block digits (screensaver clock, `TitleCard`).
 //!
-//! Cada dígito ocupa 3 celdas de ancho y el `:` 1; entre glifos va una celda
-//! de separación. Sin estado: el parpadeo del `:` lo decide quien llama.
+//! Each digit is 3 cells wide and `:` is 1; glyphs are separated by one
+//! cell. Stateless: the caller decides when the `:` blinks.
 
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 pub struct BigClock;
 
-/// Alto de los dígitos en filas.
+/// Digit height in rows.
 pub const DIGIT_ROWS: u16 = 3;
 
 impl BigClock {
-    /// Compatibilidad: dígitos de bloque Unicode con el `:` siempre visible.
+    /// Unicode block digits with the `:` always visible.
     pub fn render_time(time_str: &str, style: Style) -> Vec<Line<'static>> {
         Self::lines(time_str, style, true, false)
     }
 
-    /// Las 3 filas de `text`. Con `colon_on = false` los `:` quedan en blanco
-    /// (mismo ancho, así nada se corre al parpadear). `ascii` usa `#`.
+    /// The 3 rows of `text`. With `colon_on = false` each `:` is blank
+    /// (same width, so nothing shifts while blinking). `ascii` uses `#`.
     pub fn lines(text: &str, style: Style, colon_on: bool, ascii: bool) -> Vec<Line<'static>> {
         let mut rows: [String; 3] = Default::default();
         for (i, ch) in text.chars().enumerate() {
@@ -39,7 +39,7 @@ impl BigClock {
             .collect()
     }
 
-    /// Ancho en celdas de `text` dibujado con dígitos de bloque.
+    /// Cell width of `text` drawn with block digits.
     pub fn width(text: &str) -> u16 {
         let n = text.chars().count();
         let glyphs: usize = text.chars().map(Self::glyph_width).sum();
@@ -54,7 +54,7 @@ impl BigClock {
         }
     }
 
-    /// Las 3 filas de un glifo. Caracteres sin dibujo quedan en blanco.
+    /// The 3 rows of a glyph. Characters without a drawing are blank.
     pub fn glyph(ch: char, ascii: bool) -> [&'static str; 3] {
         if ascii {
             return match ch {

@@ -19,36 +19,36 @@ use ratatui::widgets::{Paragraph, Sparkline, Wrap};
 use ratatui::Frame;
 use std::time::Duration;
 
-/// Segundos sin dato nuevo a partir de los cuales una lectura se considera
-/// vieja cuando no se conoce el intervalo del colector de nodos.
+/// Seconds without new data after which a reading is stale when the node
+/// collector interval is unknown.
 pub(crate) const STALE_SECS: i64 = 30;
-/// Alto máximo de la sparkline de CPU en cada tarjeta de nodo
+/// Maximum height of the CPU sparkline in each node card
 const SPARK_HEIGHT: u16 = 6;
-/// Filas fijas de una tarjeta con datos: estado, CPU, RAM, disco, uptime
+/// Fixed rows of a card with data: state, CPU, RAM, disk, uptime
 const FIXED_ROWS: u16 = 5;
-/// Ancho mínimo de una tarjeta de la grilla
+/// Minimum width of a grid card
 const CARD_MIN_WIDTH: u16 = 40;
 
-/// Resumen de un nodo (local o remoto) para la grilla.
+/// Summary of a node (local or remote) for the grid.
 struct NodeSummary<'a> {
     tab: usize,
     name: &'a str,
     local: bool,
     online: bool,
     latency_ms: Option<f64>,
-    /// Segundos desde el último dato (remotos); `None` = nunca visto o local
+    /// Seconds since the last data (remote); `None` = never seen or local
     age_secs: Option<i64>,
-    /// Intervalo del colector de nodos (para la frescura de `age_secs`)
+    /// Node collector interval (for the freshness of `age_secs`)
     interval: Option<Duration>,
     system: Option<&'a SystemMetrics>,
     disk: Option<(&'a str, f64)>,
     error: Option<&'a str>,
-    /// Aviso discreto: desajuste de versión o "reintento en N s"
+    /// Discreet notice: version mismatch or "retry in N s"
     note: Option<String>,
     history: Option<&'a History>,
 }
 
-/// Pestaña "Nodos": cabecera más la grilla de nodos.
+/// "Nodes" tab: header plus the node grid.
 pub fn render_nodes_view(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -58,8 +58,8 @@ pub fn render_nodes_view(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     render_nodes_grid(f, chunks[1], app, ctx);
 }
 
-/// Grilla con el servidor local y todos los remotos lado a lado
-/// (también se usa como página del salvapantallas).
+/// Grid with the local server and all remotes side by side
+/// (also used as a screensaver page).
 pub fn render_nodes_grid(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let area = area.intersection(f.area());
     if area.width == 0 || area.height == 0 {
@@ -98,7 +98,7 @@ pub fn render_nodes_grid(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
         });
     }
 
-    // Columnas según el ancho (mínimo ~40 columnas por tarjeta)
+    // Columns by width (at least ~40 cells per card)
     let cols = ((area.width / CARD_MIN_WIDTH).max(1) as usize).min(nodes.len());
     let rows = nodes.len().div_ceil(cols);
     let row_chunks = Layout::default()
@@ -120,7 +120,7 @@ pub fn render_nodes_grid(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     }
 }
 
-/// Disco más lleno: (punto de montaje, % usado).
+/// Fullest disk: (mount point, % used).
 fn worst_disk(disks: &[DiskMetrics]) -> Option<(&str, f64)> {
     disks
         .iter()
@@ -128,7 +128,7 @@ fn worst_disk(disks: &[DiskMetrics]) -> Option<(&str, f64)> {
         .map(|d| (d.mount_point.as_str(), d.used_percent))
 }
 
-/// `● EN LÍNEA` / `● FALLO` según el estado del nodo.
+/// `● ONLINE` / `● FAULT` depending on the node state.
 pub(crate) fn node_lamp(online: bool) -> StatusLamp {
     StatusLamp::new(if online {
         LampState::Nominal
@@ -137,9 +137,9 @@ pub(crate) fn node_lamp(online: bool) -> StatusLamp {
     })
 }
 
-/// Frescura del último dato de un nodo con la clasificación de `freshness`
-/// y el intervalo del colector de nodos. Sin intervalo, el umbral fijo de
-/// antes: obsoleto pasados `STALE_SECS` (nunca retrasado).
+/// Freshness of a node's last data, using the `freshness` classification and
+/// the node collector interval. Without an interval, a fixed threshold:
+/// stale after `STALE_SECS` (never delayed).
 pub(crate) fn node_freshness(age_secs: i64, interval: Option<Duration>) -> Freshness {
     let secs = age_secs.max(0) as u64;
     match interval {
@@ -149,9 +149,9 @@ pub(crate) fn node_freshness(age_secs: i64, interval: Option<Duration>) -> Fresh
     }
 }
 
-/// Antigüedad del último dato: `ink_dim` si es reciente, `caution` si viene
-/// retrasada y `stale_style` si es vieja o el nodo está caído. `interval` es
-/// el del colector de nodos (`App::data_age(RemoteNodes)`).
+/// Age of the last data: `ink_dim` when recent, `caution` when delayed and
+/// `stale_style` when stale or the node is down. `interval` is the node
+/// collector's (`App::data_age(RemoteNodes)`).
 pub(crate) fn age_span(
     age_secs: Option<i64>,
     online: bool,
@@ -173,7 +173,7 @@ pub(crate) fn age_span(
     }
 }
 
-/// `PING 0003 ms` en `data` (lo remoto).
+/// `PING 0003 ms` in `data` (remote colour).
 pub(crate) fn ping_spans(latency_ms: Option<f64>, ctx: &Ctx) -> Vec<Span<'static>> {
     Readout::new(ctx.i18n.label_ping(), ping_value(latency_ms))
         .unit("ms")
@@ -181,7 +181,7 @@ pub(crate) fn ping_spans(latency_ms: Option<f64>, ctx: &Ctx) -> Vec<Span<'static
         .spans(ctx)
 }
 
-/// `LABEL ▰▰▰▱▱ 42.0%` con el label rellenado a `label_w` celdas.
+/// `LABEL ▰▰▰▱▱ 42.0%` with the label padded to `label_w` cells.
 fn meter_line(label: &str, label_w: usize, pct: f64, width: u16, ctx: &Ctx) -> Line<'static> {
     let label = format!("{} ", pad_cells(label, label_w));
     let meter_w = width.saturating_sub(label_w as u16 + 1);
@@ -195,7 +195,7 @@ fn meter_line(label: &str, label_w: usize, pct: f64, width: u16, ctx: &Ctx) -> L
     Line::from(spans)
 }
 
-/// Contenedor con lámpara: ACTIVO si está sano o arriba, PRECAUCIÓN si no.
+/// Container with a lamp: ACTIVE if healthy or up, CAUTION otherwise.
 pub(crate) fn container_line(
     c: &DockerContainerInfo,
     name_cells: usize,
@@ -233,7 +233,7 @@ fn render_node_card(f: &mut Frame, area: Rect, node: &NodeSummary, ctx: &Ctx) {
         return;
     }
 
-    // Fila 0: lámpara + LOCAL/REMOTO + ping y antigüedad (remotos)
+    // Row 0: lamp + LOCAL/REMOTE + ping and age (remote)
     let mut status = node_lamp(node.online).spans(ctx);
     status.push(gap());
     if node.local {
@@ -248,7 +248,7 @@ fn render_node_card(f: &mut Frame, area: Rect, node: &NodeSummary, ctx: &Ctx) {
             status.extend(ping_spans(node.latency_ms, ctx));
         }
     }
-    // La antigüedad va en la fila 0 si entra; si no, al final de la fila 4
+    // The age goes on row 0 if it fits; otherwise after row 4
     let mut age = (!node.local).then(|| age_span(node.age_secs, node.online, node.interval, ctx));
     if let Some(a) = age.take_if(|a| {
         spans_width(&status) + 2 + cell_width(&a.content) <= inner.width as usize
@@ -257,7 +257,7 @@ fn render_node_card(f: &mut Frame, area: Rect, node: &NodeSummary, ctx: &Ctx) {
         status.push(gap());
         status.push(a);
     }
-    // Aviso discreto (versión distinta) en la fila 0 solo si entra
+    // Discreet notice (version mismatch) on row 0 only if it fits
     if let Some(n) = node.note.as_deref().filter(|_| node.online) {
         if spans_width(&status) + 2 + cell_width(n) <= inner.width as usize {
             status.push(gap());
@@ -269,7 +269,7 @@ fn render_node_card(f: &mut Frame, area: Rect, node: &NodeSummary, ctx: &Ctx) {
     }
 
     let Some(sys) = node.system else {
-        // Caído o sin datos: el motivo en `alert`
+        // Down or no data: the reason in `alert`
         if inner.height > 2 {
             let mut msg = node.error.unwrap_or_else(|| i18n.no_response()).to_string();
             if let Some(n) = node.note.as_deref().filter(|_| !node.online) {
@@ -294,7 +294,7 @@ fn render_node_card(f: &mut Frame, area: Rect, node: &NodeSummary, ctx: &Ctx) {
         return;
     };
 
-    // Filas 1-3: medidores con el label alineado
+    // Rows 1-3: meters with aligned labels
     let disk_label = node.disk.map_or_else(
         || "DSK".to_string(),
         |(mount, _)| format!("DSK {}", truncate_cells(mount, 10)),
@@ -331,7 +331,7 @@ fn render_node_card(f: &mut Frame, area: Rect, node: &NodeSummary, ctx: &Ctx) {
         f.render_widget(Paragraph::new(line), r);
     }
 
-    // Fila 4: uptime y contenedores activos
+    // Row 4: uptime and running containers
     let mut info = Readout::new(i18n.hud_uptime_label(), sys.format_uptime()).spans(ctx);
     if sys.docker_active {
         info.push(gap());
@@ -346,13 +346,13 @@ fn render_node_card(f: &mut Frame, area: Rect, node: &NodeSummary, ctx: &Ctx) {
     if let Some(r) = row(inner, 4) {
         f.render_widget(Paragraph::new(Line::from(info)), r);
     }
-    // Fila 5 (solo si la antigüedad no entró en la fila 0)
+    // Row 5 (only if the age did not fit on row 0)
     let fixed = FIXED_ROWS + u16::from(age.is_some());
     if let (Some(a), Some(r)) = (age, row(inner, FIXED_ROWS)) {
         f.render_widget(Paragraph::new(Line::from(a)), r);
     }
 
-    // Sparkline de CPU: `signal` lo local, `data` lo remoto
+    // CPU sparkline: `signal` for local, `data` for remote
     let rest = inner.height.saturating_sub(fixed);
     let spark_h = SPARK_HEIGHT.min(rest);
     if let Some(h) = node.history.filter(|_| spark_h > 0) {
@@ -371,7 +371,7 @@ fn render_node_card(f: &mut Frame, area: Rect, node: &NodeSummary, ctx: &Ctx) {
         );
     }
 
-    // Con alto de sobra: contenedores en el pozo
+    // With spare height: containers in the well
     let well_h = rest - spark_h;
     if well_h > 1 && !sys.docker_containers.is_empty() {
         let well = Rect {
@@ -422,7 +422,7 @@ mod tests {
                 "{w}x{h}\n{s}"
             );
             assert!(s.contains("EN LÍNEA") && s.contains("LOCAL") && s.contains("REMOTO"));
-            assert!(s.contains("▰"), "medidores en {w}x{h}");
+            assert!(s.contains("▰"), "meters at {w}x{h}");
         }
         let s = screen(&grid(&app, 120, 40));
         assert!(s.contains("PING 0003 ms"), "{s}");
@@ -440,7 +440,7 @@ mod tests {
         assert_eq!(buf[(x, y)].fg, fx.theme.signal);
         let (x, y) = find_cells(&buf, "REMOTO", 2).unwrap();
         assert_eq!(buf[(x, y)].fg, fx.theme.data);
-        // Sparklines: alguna celda de barra en signal (columna local) y en data
+        // Sparklines: some bar cell in signal (local column) and in data
         let bars = |color| {
             (0..40).any(|y| {
                 (0..120).any(|x| {
@@ -461,28 +461,28 @@ mod tests {
         assert!(s.contains("NODO4 CLOUD") && s.contains("NOD.03"));
         assert!(s.contains("FALLO"), "{s}");
         assert!(s.contains("HTTP 401") && s.contains("visto hace 5 min"));
-        let (x, y) = find_cells(&buf, "Token", 2).unwrap();
+        let (x, y) = find_cells(&buf, "token", 2).unwrap();
         assert_eq!(buf[(x, y)].fg, fx.theme.alert);
         let (x, y) = find_cells(&buf, "visto hace 5", 2).unwrap();
         assert_eq!(buf[(x, y)].fg, fx.theme.ink_dim);
         assert!(
             buf[(x, y)].modifier.contains(Modifier::ITALIC),
-            "dato viejo"
+            "stale data"
         );
     }
 
     #[test]
     fn node_age_uses_collector_interval() {
         let s = Duration::from_secs;
-        // Sin intervalo: el umbral fijo de antes (obsoleto pasados 30 s)
+        // No interval: fixed threshold (stale after 30 s)
         assert_eq!(node_freshness(30, None), Freshness::Fresh);
         assert_eq!(node_freshness(31, None), Freshness::Stale(31));
         assert_eq!(node_freshness(-3, None), Freshness::Fresh);
-        // Intervalo 5 s: retrasado pasados 9 s, obsoleto pasados 20 s
+        // 5 s interval: delayed after 9 s, stale after 20 s
         assert_eq!(node_freshness(9, Some(s(5))), Freshness::Fresh);
         assert_eq!(node_freshness(12, Some(s(5))), Freshness::Delayed(12));
         assert_eq!(node_freshness(25, Some(s(5))), Freshness::Stale(25));
-        // Intervalo 60 s: 45 s es normal (antes salía viejo)
+        // 60 s interval: 45 s is normal
         assert_eq!(node_freshness(45, Some(s(60))), Freshness::Fresh);
         assert_eq!(node_freshness(200, Some(s(60))), Freshness::Stale(200));
 
@@ -495,7 +495,7 @@ mod tests {
         assert_eq!(fg(25, true, Some(s(5))), t.stale_style().fg);
         assert_eq!(fg(25, true, None), Some(t.ink_dim));
         assert_eq!(fg(31, true, None), t.stale_style().fg);
-        // Caído: siempre viejo
+        // Down: always stale
         assert_eq!(fg(1, false, Some(s(5))), t.stale_style().fg);
     }
 
@@ -505,12 +505,12 @@ mod tests {
         let mut app = app();
         let idx = app.remote_nodes.iter().position(|n| n.is_online).unwrap();
         app.remote_nodes[idx].last_seen = Some(Local::now() - chrono::Duration::seconds(12));
-        // Intervalo 5 s: 12 s es retrasado (caution)
+        // 5 s interval: 12 s is delayed (caution)
         app.config.remote_nodes.update_interval_sec = 5;
         let buf = grid(&app, 120, 40);
         let (x, y) = find_cells(&buf, "visto hace 12", 2).unwrap();
         assert_eq!(buf[(x, y)].fg, fx.theme.caution);
-        // Intervalo 60 s: los mismos 12 s son normales
+        // 60 s interval: the same 12 s are normal
         app.config.remote_nodes.update_interval_sec = 60;
         let buf = grid(&app, 120, 40);
         let (x, y) = find_cells(&buf, "visto hace 12", 2).unwrap();
@@ -541,14 +541,14 @@ mod tests {
             }
         };
         check(&app);
-        // Nodo en línea pero sin datos todavía
+        // Node online but no data yet
         app.remote_nodes[0].system = None;
         app.remote_nodes[0].disks.clear();
         app.remote_cpu_history.clear();
         check(&app);
         let s = screen(&grid(&app, 120, 40));
         assert!(s.contains("NODO3 SERVER"));
-        // Sin nodos remotos y sin datos locales
+        // No remote nodes and no local data
         app.remote_nodes.clear();
         app.system = Default::default();
         app.disks.clear();

@@ -1,13 +1,13 @@
-//! Temas como datos: `ThemeDef` (lo que se escribe en YAML) y su conversión a
-//! [`Theme`] con herencia (`extends`) y derivación de los slots omitidos.
+//! Themes as data: `ThemeDef` (what is written in YAML) and its conversion to
+//! [`Theme`] with inheritance (`extends`) and derivation of omitted slots.
 
 use super::{mix, Theme, BLACK_RGB};
 use ratatui::style::Color;
 use serde::{Deserialize, Deserializer};
 use std::str::FromStr;
 
-/// Un color de tema: `"#rrggbb"`, `"rrggbb"`, `[r, g, b]`, un nombre ANSI
-/// (`white`, `darkgray`...), un índice 0-255 o `reset` (el del terminal).
+/// A theme color: `"#rrggbb"`, `"rrggbb"`, `[r, g, b]`, an ANSI name
+/// (`white`, `darkgray`...), an index 0-255 or `reset` (the terminal's own).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ThemeColor(pub Color);
 
@@ -20,11 +20,11 @@ impl ThemeColor {
             return Ok(Self(Color::Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)));
         }
         if s.starts_with('#') {
-            return Err(format!("color inválido: {s}"));
+            return Err(format!("invalid color: {s}"));
         }
         Color::from_str(&s.to_lowercase())
             .map(Self)
-            .map_err(|_| format!("color inválido: {s}"))
+            .map_err(|_| format!("invalid color: {s}"))
     }
 }
 
@@ -45,7 +45,7 @@ impl<'de> Deserialize<'de> for ThemeColor {
     }
 }
 
-/// Claro u oscuro: decide hacia dónde se ajusta el contraste.
+/// Light or dark: decides which way contrast is adjusted.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Scheme {
@@ -56,7 +56,7 @@ pub enum Scheme {
 
 macro_rules! color_table {
     ($($slot:ident),* $(,)?) => {
-        /// Tabla de colores con nombre: cada slot es opcional (se hereda o se deriva).
+        /// Named color table: every slot is optional (inherited or derived).
         #[derive(Clone, Copy, Debug, Default, Deserialize)]
         #[serde(default)]
         pub struct ColorTable {
@@ -64,13 +64,13 @@ macro_rules! color_table {
         }
 
         impl ColorTable {
-            /// `self` gana; lo que falte viene de `base`.
+            /// `self` wins; anything missing comes from `base`.
             fn over(self, base: &ColorTable) -> ColorTable {
                 ColorTable { $($slot: self.$slot.or(base.$slot),)* }
             }
         }
 
-        /// Nombres de los slots (para avisar de claves desconocidas).
+        /// Slot names (to warn about unknown keys).
         pub const SLOT_NAMES: &[&str] = &[$(stringify!($slot)),*];
     };
 }
@@ -102,33 +102,33 @@ color_table!(
     stale,
 );
 
-/// Definición de un tema tal como se escribe en YAML.
+/// A theme definition as written in YAML.
 #[derive(Clone, Debug, Deserialize)]
 pub struct ThemeDef {
     pub id: String,
-    /// Tema del que se heredan los slots no declarados. En temas de usuario,
-    /// `sec9` si se omite; los incluidos no heredan.
+    /// Theme that undeclared slots are inherited from. For user themes it
+    /// defaults to `sec9`; built-in themes do not inherit.
     #[serde(default)]
     pub extends: Option<String>,
     #[serde(default)]
     pub scheme: Option<Scheme>,
-    /// `false` = usar el fondo del terminal (bg/panel/panel2 = reset)
+    /// `false` = use the terminal background (bg/panel/panel2 = reset)
     #[serde(default)]
     pub paint_background: Option<bool>,
     #[serde(default)]
     pub colors: ColorTable,
-    /// Colores de series de gráficos: CPU, RAM, RX, TX, disco, extra
+    /// Chart series colors: CPU, RAM, RX, TX, disk, extra
     #[serde(default)]
     pub series: Option<Vec<ThemeColor>>,
-    /// Rampa bajo -> crítico (5 pasos)
+    /// Low -> critical ramp (5 steps)
     #[serde(default)]
     pub ramp: Option<Vec<ThemeColor>>,
 }
 
 impl ThemeDef {
-    /// Mezcla `self` sobre `base` (herencia de `extends`). Si el hijo cambia
-    /// un acento sin dar su versión suave, la suave se vuelve a derivar del
-    /// acento nuevo en lugar de heredar la del padre.
+    /// Layers `self` over `base` (`extends` inheritance). If the child changes
+    /// an accent without giving its soft variant, the soft one is re-derived
+    /// from the new accent instead of inheriting the parent's.
     pub fn over(&self, base: &ThemeDef) -> ThemeDef {
         let c = &self.colors;
         let mut b = base.colors;
@@ -170,8 +170,8 @@ impl ThemeDef {
         self.scheme.unwrap_or_default()
     }
 
-    /// Construye el tema base (24 bits, sin atenuar). `fallback` completa los
-    /// slots obligatorios que falten (sec9).
+    /// Builds the base theme (24-bit, not dimmed). `fallback` fills in missing
+    /// required slots (sec9).
     pub fn build(&self, id: &'static str, fallback: &ColorTable) -> Theme {
         let c = self.colors;
         let req = |own: Option<ThemeColor>, fb: Option<ThemeColor>| {
@@ -266,7 +266,7 @@ impl ThemeDef {
     }
 }
 
-/// Claves de primer nivel y de `colors` que no se reconocen (aviso, no error).
+/// Unrecognized top-level and `colors` keys (a warning, not an error).
 pub fn unknown_keys(yaml: &serde_yaml::Value) -> Vec<String> {
     const TOP: &[&str] = &[
         "id",
@@ -312,7 +312,7 @@ mod tests {
         assert_eq!(p("White"), Ok(Color::White));
         assert_eq!(p("darkgray"), Ok(Color::DarkGray));
         assert!(p("#12345").is_err());
-        assert!(p("verde-raro").is_err());
+        assert!(p("weird-green").is_err());
         let v: Vec<ThemeColor> = serde_yaml::from_str("[[1, 2, 3], \"#ffffff\", 42]").unwrap();
         assert_eq!(v[0].0, Color::Rgb(1, 2, 3));
         assert_eq!(v[1].0, Color::Rgb(255, 255, 255));
@@ -322,8 +322,8 @@ mod tests {
     #[test]
     fn unknown_keys_are_reported() {
         let y: serde_yaml::Value =
-            serde_yaml::from_str("id: x\nfoo: 1\ncolors:\n  ink: '#ffffff'\n  tinta: '#000000'\n")
+            serde_yaml::from_str("id: x\nfoo: 1\ncolors:\n  ink: '#ffffff'\n  inky: '#000000'\n")
                 .unwrap();
-        assert_eq!(unknown_keys(&y), vec!["foo", "colors.tinta"]);
+        assert_eq!(unknown_keys(&y), vec!["foo", "colors.inky"]);
     }
 }
