@@ -14,7 +14,7 @@ This document gathers the Sentinux design decisions that most shape the code, wi
 - It works over SSH, on a TTY or in a kiosk, with the same code.
 - The interface is limited to what a console can draw (see "Physical console constraints").
 - A browser in kiosk mode was evaluated and ruled out for the panel: on an old Atom processor it is estimated at 150 to 600 MB of RAM. A web view remains reasonable as a remote view (phone or PC), not as the server's own screen.
-- The possible evolution to a dedicated graphical mode, without a browser, is studied in [docs/dev/modo-grafico.md](dev/modo-grafico.md); it is not implemented.
+- The possible evolution to a dedicated graphical mode, without a browser, has been studied; it is not implemented.
 
 ## Static musl binary
 

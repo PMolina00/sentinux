@@ -203,7 +203,7 @@ Se describe mediante un manifiesto `addon.yaml` y se habilita por host en `/etc/
 
 ## Despliegue en varios hosts
 
-`deploy/sentinux-deploy` compila los binarios estáticos, los empaqueta con un manifiesto y los instala en los hosts listados en `deploy/hosts.yaml` mediante una clave SSH restringida. El lado del servidor (`deploy/sentinux-install`) verifica el paquete, conserva los releases anteriores y revierte si falla la comprobación de salud. Empieza por [docs/dev/despliegue.es.md](docs/dev/despliegue.es.md).
+`deploy/sentinux-deploy` compila los binarios estáticos, los empaqueta con un manifiesto y los instala en los hosts listados en `deploy/hosts.yaml` mediante una clave SSH restringida. El lado del servidor (`deploy/sentinux-install`) verifica el paquete, conserva los releases anteriores y revierte si falla la comprobación de salud. Empieza por [deploy/INSTALAR-LADO-SERVIDOR.es.md](deploy/INSTALAR-LADO-SERVIDOR.es.md).
 
 ## Documentación
 

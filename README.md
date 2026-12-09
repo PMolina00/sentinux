@@ -207,7 +207,7 @@ It is described by an `addon.yaml` manifest and enabled per host in `/etc/sentin
 
 ## Deploying to several hosts
 
-`deploy/sentinux-deploy` builds the static binaries, packages them with a manifest and installs them on the hosts listed in `deploy/hosts.yaml` through a restricted SSH key. The server side (`deploy/sentinux-install`) verifies the package, keeps previous releases and rolls back if the health check fails. Start with [docs/dev/despliegue.md](docs/dev/despliegue.md).
+`deploy/sentinux-deploy` builds the static binaries, packages them with a manifest and installs them on the hosts listed in `deploy/hosts.yaml` through a restricted SSH key. The server side (`deploy/sentinux-install`) verifies the package, keeps previous releases and rolls back if the health check fails. Start with [deploy/INSTALAR-LADO-SERVIDOR.md](deploy/INSTALAR-LADO-SERVIDOR.md).
 
 ## Documentation
 

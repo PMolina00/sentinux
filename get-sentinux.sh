@@ -2,7 +2,7 @@
 # ==============================================================================
 # Installs Sentinux on ONE host from the published releases (downloads, checks the sha256
 # and runs install.sh with sudo). Several hosts can be managed with deploy/sentinux-deploy
-# (see docs/dev/despliegue.md).
+# (see deploy/INSTALAR-LADO-SERVIDOR.md).
 #
 # Usage:
 #   curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/PMolina00/sentinux/main/get-sentinux.sh | bash

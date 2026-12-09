@@ -22,7 +22,7 @@ RuntimeDirectoryPreserve=yes
 
 # Moderate hardening. ProtectKernelTunables/ProtectSystem are NOT enabled: the kiosk writes the
 # brightness to /sys/class/backlight and addons may need to write to the system.
-# Try it first on a host with the heaviest addon enabled (docs/dev/despliegue.md).
+# Try it first on a host with the heaviest addon enabled.
 NoNewPrivileges=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 RestrictNamespaces=yes

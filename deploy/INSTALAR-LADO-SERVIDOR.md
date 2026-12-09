@@ -2,7 +2,7 @@
 
 **English** | [Español](INSTALAR-LADO-SERVIDOR.es.md)
 
-This document is a runbook for whoever administers the Sentinux fleet of hosts. It describes a procedure that already exists and is implemented in `deploy/`, but that has to be run by hand once per host. The verifications on real hosts mentioned as pending remain pending for the project. The design of the deployment system is in `docs/dev/despliegue.md`.
+This document is a runbook for whoever administers the Sentinux fleet of hosts. It describes a procedure that already exists and is implemented in `deploy/`, but that has to be run by hand once per host. The verifications on real hosts mentioned as pending remain pending for the project.
 
 The examples use a fleet of four hosts: `nodo1` (main kiosk with a physical panel), `nodo2` (second kiosk, with the gallery), `nodo3` (storage server, agent only) and `nodo4` (remote cloud server, agent only, aarch64, over WireGuard). `build` is the machine you compile and deploy from.
 
@@ -17,8 +17,8 @@ Conventions: `H` = host name. The deployment user may differ on each host; in th
 ## 0. Prerequisites
 
 1. The repo is in `~/proyectos/sentinux` on the build machine, with this tree (branch `main`) already merged and the
-   repo's `sentinux-deploy` installed in `~/.local/bin` (if not, follow "Preparing the build machine in 5 steps"
-   in `docs/dev/despliegue.md`).
+   repo's `sentinux-deploy` installed in `~/.local/bin` (if not, copy
+   `deploy/sentinux-deploy` there and make it executable).
 2. **nodo3 and nodo2 have `agent.api_token` configured** (an agent that exposes port 9095 outside
    loopback must require a token). Without that, do not continue: the deployment works, but the agent is left open.
 3. SSH alias `sx-nodo2` in the build machine's `~/.ssh/config` (in the example, those of the other hosts already exist). Copy the
