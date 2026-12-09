@@ -18,10 +18,9 @@ Para quienes administran unas pocas máquinas en casa o en una oficina pequeña 
 
 ## Cómo se ve
 
-<!-- MARCADOR DE VISUAL: docs/demo/sentinux.gif aún no se ha generado.
-     Ejecuta scripts/demo-gif.sh (necesita vhs) y sustituye este comentario por:
-     ![Panel de Sentinux](docs/demo/sentinux.gif) -->
-> **Animación pendiente:** `docs/demo/sentinux.gif` se genera con [`scripts/demo-gif.sh`](scripts/demo-gif.sh) a partir de [`docs/demo/sentinux.tape`](docs/demo/sentinux.tape) con [vhs](https://github.com/charmbracelet/vhs), usando la configuración de demostración neutra de [`docs/demo/`](docs/demo/).
+![Panel de Sentinux](docs/demo/sentinux.gif)
+
+Grabado con [vhs](https://github.com/charmbracelet/vhs) a partir de [`docs/demo/sentinux.tape`](docs/demo/sentinux.tape) y una configuración de demostración neutra; se regenera con [`scripts/demo-gif.sh`](scripts/demo-gif.sh).
 
 Una captura real de 80x24, tomada de la suite de pruebas (la interfaz está disponible en español e inglés):
 
@@ -212,7 +211,7 @@ Cada documento existe en inglés (`X.md`) y en español (`X.es.md`); cada archiv
 
 - [ARCHITECTURE.es.md](ARCHITECTURE.es.md): diseño interno.
 - [ADDONS_GUIDE.es.md](ADDONS_GUIDE.es.md): cómo escribir addons.
-- [docs/dev/](docs/dev/): notas para desarrolladores sobre el protocolo del agente, los addons, el despliegue, el entorno de ejecución del kiosk y la interfaz.
+- [docs/dev/](docs/dev/): notas para desarrolladores sobre el protocolo del agente, los addons, el despliegue, el entorno de ejecución del kiosk, el addon galeria y un estudio de un posible modo gráfico.
 - [docs/decisiones.es.md](docs/decisiones.es.md): decisiones de diseño y sus motivos.
 - [ROADMAP.es.md](ROADMAP.es.md) y [CHANGELOG.es.md](CHANGELOG.es.md).
 

@@ -18,10 +18,9 @@ People who run a handful of machines at home or in a small office and want an al
 
 ## What it looks like
 
-<!-- VISUAL PLACEHOLDER: docs/demo/sentinux.gif has not been generated yet.
-     Run scripts/demo-gif.sh (needs vhs) and replace this comment with:
-     ![Sentinux dashboard](docs/demo/sentinux.gif) -->
-> **Animation pending:** `docs/demo/sentinux.gif` is produced by [`scripts/demo-gif.sh`](scripts/demo-gif.sh) from [`docs/demo/sentinux.tape`](docs/demo/sentinux.tape) with [vhs](https://github.com/charmbracelet/vhs), using the neutral demo configuration in [`docs/demo/`](docs/demo/).
+![Sentinux dashboard](docs/demo/sentinux.gif)
+
+Recorded with [vhs](https://github.com/charmbracelet/vhs) from [`docs/demo/sentinux.tape`](docs/demo/sentinux.tape) and a neutral demo configuration; regenerate it with [`scripts/demo-gif.sh`](scripts/demo-gif.sh).
 
 A real 80x24 render, taken from the test suite with sample data (the interface is available in English and Spanish):
 
@@ -216,7 +215,7 @@ Every document exists in English (`X.md`) and Spanish (`X.es.md`); each file lin
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): internal design.
 - [ADDONS_GUIDE.md](ADDONS_GUIDE.md): how to write addons.
-- [docs/dev/](docs/dev/): developer notes on the agent protocol, addons, deployment, the kiosk runtime and the interface.
+- [docs/dev/](docs/dev/): developer notes on the agent protocol, addons, deployment, the kiosk runtime, the galeria addon and a study of a possible graphical mode.
 - [docs/decisiones.md](docs/decisiones.md): design decisions and their reasons.
 - [ROADMAP.md](ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md).
 

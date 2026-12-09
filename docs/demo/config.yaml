@@ -23,7 +23,8 @@ storage:
       label: "System"
       is_network: false
 network:
-  ping_target: "127.0.0.1"
+  # Latency probe (a TCP connect) to the local demo agent
+  ping_target: "127.0.0.1:19095"
 brightness:
   enabled: false
 docker:
