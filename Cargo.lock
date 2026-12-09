@@ -1256,7 +1256,6 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "sysinfo",
- "thiserror",
  "tokio",
  "unicode-segmentation",
  "unicode-width 0.2.0",
