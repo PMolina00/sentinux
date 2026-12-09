@@ -1,12 +1,12 @@
-# /etc/sudoers.d/sentinux-deploy   (root:root, modo 0440; validar SIEMPRE con: visudo -cf <archivo>)
+# /etc/sudoers.d/sentinux-deploy   (root:root, mode 0440; ALWAYS validate with: visudo -cf <file>)
 #
-# El usuario con el que entra la llave de despliegue (puede ser distinto en cada host)
-# puede ejecutar SOLO sentinux-install como root, sin contraseña.
-# Sustituye <USUARIO> antes de instalarlo.
+# The user the deploy key logs in as (it may differ on each host)
+# can run ONLY sentinux-install as root, without a password.
+# Replace <USUARIO> before installing.
 #
-# IMPORTANTE:
-# - sentinux-install instala y ejecuta como root el paquete que recibe. Por eso esta regla equivale a dar
-#   root a quien controle esa cuenta o la llave de despliegue, SALVO que exista /etc/sentinux/deploy.pub:
-#   con esa clave pública de minisign instalada solo se aceptan paquetes firmados (recomendado).
-# - /usr/local/sbin/sentinux-install debe ser root:root 0755 y NO escribible por <USUARIO>.
+# IMPORTANT:
+# - sentinux-install installs and runs the package it receives as root. This rule is therefore equivalent
+#   to giving root to whoever controls that account or the deploy key, UNLESS /etc/sentinux/deploy.pub
+#   exists: with that minisign public key installed only signed packages are accepted (recommended).
+# - /usr/local/sbin/sentinux-install must be root:root 0755 and NOT writable by <USUARIO>.
 <USUARIO> ALL=(root) NOPASSWD: /usr/local/sbin/sentinux-install

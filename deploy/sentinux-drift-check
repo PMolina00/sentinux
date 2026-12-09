@@ -1,34 +1,34 @@
 #!/usr/bin/env bash
-# sentinux-drift-check (O9/V1): detecta deriva de versiones y agentes caídos en la flota.
-# Pensado para un timer systemd en nodo4 (cada 10 min, ver deploy/units/sentinux-drift-check.*).
-# No usa SSH ni privilegios: solo HTTP.
+# sentinux-drift-check: detects version drift and down agents across the fleet.
+# Meant for a systemd timer on nodo4 (every 10 min, see deploy/units/sentinux-drift-check.*).
+# Uses no SSH and no privileges: HTTP only.
 #
-# Nodos: la FUENTE es hosts.yaml (los hosts con rol `agent`; por defecto /opt/sentinux/hosts.yaml, que
-# viaja en el paquete de sentinux-deploy). Las URL y los tokens NO van en hosts.yaml (sin secretos ni IP
-# privadas): se leen de /etc/sentinux/drift-nodos, una línea por nodo:
-#     <nombre> <url_base> [<fichero_con_token>]   # ej: nodo3 http://192.0.2.20:9095 /etc/sentinux/tokens/nodo3
-#   Líneas vacías o con # se ignoran; el token se envía como "Authorization: Bearer".
-#   Un host con rol agent en hosts.yaml sin línea en drift-nodos sale como `sin_configurar` (aviso).
-#   Si no existe hosts.yaml se usan todos los nodos de drift-nodos (modo anterior).
-# Para cada nodo consulta GET /api/version (commit y versión) y, si el agente aún no lo tiene,
-# GET /health (solo dice si está vivo). Compara el commit con el esperado:
-#   --esperado <sha>, o /etc/sentinux/commit-esperado (lo escribe sentinux-deploy en nodo4 tras
-#   desplegar), o, si no hay ninguno, el commit más frecuente entre los nodos que contestan.
-# Detecta: agente caído (critical), commit distinto (warning), nodo sin /api/version (info) y nodo sin
-# configurar (warning). NO puede detectar "unidad no enabled" por HTTP (un agente vivo pero no habilitado
-# en el arranque responde igual): eso lo muestra `sentinux-deploy --estado` (campo habilitadas de
-# `sentinux-install estado`, por SSH).
-# Salida: JSON atómico en --salida (por defecto /var/lib/sentinux/drift.json, modo 0644):
+# Nodes: the SOURCE is hosts.yaml (hosts with the `agent` role; default /opt/sentinux/hosts.yaml,
+# which ships in the sentinux-deploy bundle). URLs and tokens do NOT go in hosts.yaml (no secrets and
+# no private IPs): they are read from /etc/sentinux/drift-nodos, one line per node:
+#     <name> <base_url> [<token_file>]   # e.g.: nodo3 http://192.0.2.20:9095 /etc/sentinux/tokens/nodo3
+#   Empty lines and lines starting with # are ignored; the token is sent as "Authorization: Bearer".
+#   A host with the agent role in hosts.yaml and no line in drift-nodos is reported as `sin_configurar` (warning).
+#   If hosts.yaml does not exist, every node in drift-nodos is used.
+# For each node it queries GET /api/version (commit and version) and, if the agent does not have it yet,
+# GET /health (only says whether it is alive). It compares the commit with the expected one:
+#   --esperado <sha>, or /etc/sentinux/commit-esperado (written by sentinux-deploy on nodo4 after
+#   deploying), or, if neither exists, the most common commit among the nodes that answer.
+# Detects: agent down (critical), different commit (warning), node without /api/version (info) and
+# unconfigured node (warning). It CANNOT detect a "unit not enabled" over HTTP (a live agent that is not
+# enabled at boot answers the same): `sentinux-deploy --estado` shows that (the `habilitadas` field of
+# `sentinux-install estado`, over SSH).
+# Output: atomic JSON at --salida (default /var/lib/sentinux/drift.json, mode 0644):
 #   { "version":1, "generated_at":..., "esperado":..., "nodos":[{nombre,commit,version,estado}],
 #     "notifications":[{id,time,title,body,severity,source}] }
-#   "notifications" tiene la forma de FeedNotification (src/models/feed.rs).
-# Salida de proceso: 0 sin deriva, 3 si hay deriva o nodos caídos, 2 error de uso.
-# Aviso por ntfy (opcional): si se da una URL de tema (--ntfy <url>, $SENTINUX_DRIFT_NTFY o la primera linea
-#   de /etc/sentinux/drift-ntfy), se hace POST solo cuando CAMBIA el conjunto de problemas (critical/warning;
-#   los info no avisan): anti-rebote con el ultimo estado en --estado-ntfy (por defecto
-#   /var/lib/sentinux/drift-ntfy.estado). Al volver a estar todo al dia se avisa una vez. Si el POST falla no se
-#   guarda el estado (se reintenta en la siguiente pasada) y el exit code no cambia.
-# Requisitos: bash 4+, curl. Usa python3 o jq si existen para leer el JSON (si no, sed).
+#   "notifications" has the shape of FeedNotification (src/models/feed.rs).
+# Exit status: 0 no drift, 3 if there is drift or down nodes, 2 usage error.
+# Optional ntfy notification: if a topic URL is given (--ntfy <url>, $SENTINUX_DRIFT_NTFY or the first line
+#   of /etc/sentinux/drift-ntfy), a POST is made only when the SET of problems changes (critical/warning;
+#   info does not notify): debounced using the last state in --estado-ntfy (default
+#   /var/lib/sentinux/drift-ntfy.estado). When everything is up to date again, one notice is sent. If the
+#   POST fails the state is not saved (retried on the next run) and the exit code does not change.
+# Requirements: bash 4+, curl. Uses python3 or jq if available to read JSON (otherwise sed).
 set -euo pipefail
 export LC_ALL=C
 
@@ -49,18 +49,18 @@ while [ $# -gt 0 ]; do
         --ntfy) NTFY=$2; shift ;;
         --estado-ntfy) NTFY_ESTADO=$2; shift ;;
         -h | --help) sed -n '2,/^[^#]/{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *) echo "opcion desconocida: $1" >&2; exit 2 ;;
+        *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
     shift
 done
-[ -f "$NODOS" ] || { echo "falta $NODOS" >&2; exit 2; }
-command -v curl > /dev/null || { echo "falta curl" >&2; exit 2; }
+[ -f "$NODOS" ] || { echo "missing $NODOS" >&2; exit 2; }
+command -v curl > /dev/null || { echo "missing curl" >&2; exit 2; }
 if [ -z "$esperado" ] && [ -r "$ESPERADO_FILE" ]; then esperado=$(tr -cd '0-9a-f' < "$ESPERADO_FILE" | cut -c1-12); fi
-if [ -n "$esperado" ] && [[ ! $esperado =~ ^[0-9a-f]{7,40}$ ]]; then echo "commit esperado no valido" >&2; exit 2; fi
+if [ -n "$esperado" ] && [[ ! $esperado =~ ^[0-9a-f]{7,40}$ ]]; then echo "invalid expected commit" >&2; exit 2; fi
 
 js() { printf '%s' "${1:-}" | tr -cd 'A-Za-z0-9._+:/@ -'; }
 
-# json_get <clave> <cuerpo> : primer valor escalar con esa clave, a cualquier profundidad ("" si no hay)
+# json_get <key> <body>: first scalar value with that key, at any depth ("" if none)
 PYSRC='
 import json, sys
 k = sys.argv[1]
@@ -96,7 +96,7 @@ json_get() {
     fi
 }
 
-# Hosts con rol agent de hosts.yaml (misma sintaxis flow que lee sentinux-deploy)
+# Hosts with the agent role in hosts.yaml (same flow syntax that sentinux-deploy reads)
 agentes_de_hosts_yaml() {
     awk '
     /^  [a-z0-9_-]+:[ \t]*\{/ {
@@ -113,7 +113,7 @@ orden_nodos=()
 while read -r nombre url tokf _; do
     [ -n "${nombre:-}" ] && [[ $nombre != \#* ]] || continue
     if [[ ! $nombre =~ ^[a-z0-9_-]+$ || ! ${url:-} =~ ^https?://[][A-Za-z0-9.:-]+$ ]]; then
-        echo "linea no valida en $NODOS: $nombre" >&2
+        echo "invalid line in $NODOS: $nombre" >&2
         continue
     fi
     URL_DE[$nombre]=$url
@@ -127,16 +127,16 @@ if [ -f "$HOSTS_YAML" ]; then
         [ -n "$n" ] && objetivos+=("$n")
     done < <(agentes_de_hosts_yaml "$HOSTS_YAML")
     for n in ${orden_nodos[@]+"${orden_nodos[@]}"}; do
-        [[ " ${objetivos[*]:-} " == *" $n "* ]] || echo "aviso: $n esta en $NODOS pero no es un agente de $HOSTS_YAML; se ignora" >&2
+        [[ " ${objetivos[*]:-} " == *" $n "* ]] || echo "warning: $n is in $NODOS but is not an agent in $HOSTS_YAML; ignored" >&2
     done
 else
     objetivos=(${orden_nodos[@]+"${orden_nodos[@]}"})
 fi
 
 nombres=() commits=() versiones=() estados=()
-# pedir <fichero_token|""> <args de curl...>
-# El token va a curl por un fichero de configuración en un descriptor (-K), no como argumento: así no
-# aparece en `ps` ni en /proc/<pid>/cmdline. Ojo: con URLs http:// el token viaja en claro (solo LAN/VPN).
+# pedir <token_file|""> <curl args...>
+# The token reaches curl through a config file on a descriptor (-K), not as an argument: that way it
+# does not show up in `ps` or /proc/<pid>/cmdline. Note: with http:// URLs the token travels in clear (LAN/VPN only).
 pedir() {
     local tokf=$1 tok=""
     shift
@@ -157,7 +157,7 @@ for nombre in ${objetivos[@]+"${objetivos[@]}"}; do
         if cuerpo=$(pedir "$tokf" -- "$url/api/version" 2> /dev/null); then
             commit=$(json_get commit "$cuerpo" | cut -c1-12)
             version=$(json_get version "$cuerpo")
-            # El agente real responde {"protocol":1,"agent_version":"0.3.0+<sha12>"}
+            # The real agent answers {"protocol":1,"agent_version":"0.3.0+<sha12>"}
             av=$(json_get agent_version "$cuerpo")
             if [ -z "$commit" ] && [[ $av == *+* ]]; then commit=${av#*+}; commit=${commit:0:12}; fi
             if [ -z "$version" ] && [ -n "$av" ]; then version=${av%%+*}; fi
@@ -169,7 +169,7 @@ for nombre in ${objetivos[@]+"${objetivos[@]}"}; do
     nombres+=("$nombre") commits+=("$commit") versiones+=("$version") estados+=("$estado")
 done
 
-# Esperado por mayoría si no se dio
+# Expected commit by majority if none was given
 if [ -z "$esperado" ] && [ "${#commits[@]}" -gt 0 ]; then
     esperado=$(printf '%s\n' "${commits[@]}" | sed '/^$/d' | sort | uniq -c | sort -rn | awk 'NR==1{print $2}')
 fi
@@ -181,12 +181,12 @@ for ((i = 0; i < ${#nombres[@]}; i++)); do
     n=${nombres[$i]} c=${commits[$i]} e=${estados[$i]}
     sev="" titulo="" cuerpo=""
     case $e in
-        sin_respuesta) sev=critical; titulo="$n no responde"; cuerpo="El agente de $n no contesta a /api/version ni a /health." ;;
-        sin_configurar) sev=warning; titulo="$n sin URL"; cuerpo="$n es un agente en hosts.yaml pero no tiene linea en drift-nodos." ;;
-        vivo_sin_version) sev=info; titulo="$n sin /api/version"; cuerpo="$n esta vivo pero su version es anterior al protocolo /api/version." ;;
+        sin_respuesta) sev=critical; titulo="$n not responding"; cuerpo="The $n agent answers neither /api/version nor /health." ;;
+        sin_configurar) sev=warning; titulo="$n has no URL"; cuerpo="$n is an agent in hosts.yaml but has no line in drift-nodos." ;;
+        vivo_sin_version) sev=info; titulo="$n without /api/version"; cuerpo="$n is alive but its version predates the /api/version protocol." ;;
         ok)
             if [ -n "$esperado" ] && [ "${c:0:7}" != "${esperado:0:7}" ]; then
-                sev=warning; titulo="$n desfasado"; cuerpo="$n corre ${c:-?}; lo esperado es ${esperado:0:12}. Ejecuta sentinux-deploy en build."
+                sev=warning; titulo="$n out of date"; cuerpo="$n runs ${c:-?}; expected ${esperado:0:12}. Run sentinux-deploy on the build host."
             fi
             ;;
     esac
@@ -208,26 +208,26 @@ printf '{"version":1,"generated_at":"%s","esperado":"%s","nodos":[%s],"notificat
 chmod 0644 "$tmp"
 mv -f -- "$tmp" "$SALIDA"
 
-# Aviso por ntfy solo al cambiar el estado (anti-rebote)
+# ntfy notification only when the state changes (debounce)
 if [ -z "$NTFY" ] && [ -r "$NTFY_FILE" ]; then NTFY=$(head -n1 -- "$NTFY_FILE" | tr -d '\r\n'); fi
 if [ -n "$NTFY" ]; then
     if [[ ! $NTFY =~ ^https?://[][A-Za-z0-9.:/_-]+$ ]]; then
-        echo "URL de ntfy no valida; sin aviso" >&2
+        echo "invalid ntfy URL; no notification" >&2
     else
         previa=""
         [ -r "$NTFY_ESTADO" ] && previa=$(head -n1 -- "$NTFY_ESTADO" | tr -d '\r\n')
         if [ "$firma_ntfy" != "$previa" ]; then
             if [ -n "$firma_ntfy" ]; then
-                titulo_n="Sentinux: deriva o agentes caidos"; prio=high; tags=warning; cuerpo_n=$resumen_ntfy
+                titulo_n="Sentinux: drift or down agents"; prio=high; tags=warning; cuerpo_n=$resumen_ntfy
             else
-                titulo_n="Sentinux: flota al dia"; prio=default; tags=white_check_mark; cuerpo_n="Todos los agentes responden y estan en el commit esperado (${esperado:0:12})."
+                titulo_n="Sentinux: fleet up to date"; prio=default; tags=white_check_mark; cuerpo_n="All agents respond and are on the expected commit (${esperado:0:12})."
             fi
             if curl -s -m 8 -f -o /dev/null -H "Title: $titulo_n" -H "Priority: $prio" -H "Tags: $tags"                 -d "$cuerpo_n" -- "$NTFY" 2> /dev/null; then
                 mkdir -p -- "$(dirname -- "$NTFY_ESTADO")"
                 printf '%s
 ' "$firma_ntfy" > "$NTFY_ESTADO"
             else
-                echo "aviso: no se pudo notificar a ntfy; se reintentara" >&2
+                echo "warning: could not notify ntfy; will retry" >&2
             fi
         fi
     fi

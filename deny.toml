@@ -1,19 +1,19 @@
-# cargo-deny: avisos de seguridad, licencias, duplicados y origen de las dependencias.
-# Uso: cargo deny check          (y en addons/galeria: cargo deny --manifest-path addons/galeria/Cargo.toml check)
+# cargo-deny: security advisories, licenses, duplicates and origin of the dependencies.
+# Usage: cargo deny check          (and in addons/galeria: cargo deny --manifest-path addons/galeria/Cargo.toml check)
 
 [advisories]
-# Avisos aceptados, con motivo. Ninguno es explotable en Sentinux tal como se usa cada crate;
-# se quitan de aquí cuando se suba la dependencia que los arrastra.
+# Accepted advisories, with reasons. None is exploitable in Sentinux as each crate is used here;
+# remove them when the dependency that pulls them in is upgraded.
 ignore = [
-    { id = "RUSTSEC-2024-0436", reason = "paste (sin mantenimiento) es una macro de compilacion que llega por ratatui 0.29." },
-    { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml (sin mantenimiento) llega por serde_yaml 0.9; solo se parsean archivos de configuracion locales. Pendiente: migrar de serde_yaml." },
-    { id = "RUSTSEC-2026-0543", reason = "chrono sin mantenimiento (aviso informativo, sin vulnerabilidad conocida ni version corregida). Se usa en ~30 modulos para fechas locales y formato; migrar a jiff/time es un cambio amplio que queda en la hoja de ruta." },
+    { id = "RUSTSEC-2024-0436", reason = "paste (unmaintained) is a compile-time macro pulled in by ratatui 0.29." },
+    { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml (unmaintained) is pulled in by serde_yaml 0.9; only local configuration files are parsed. Pending: migrate away from serde_yaml." },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained (informational advisory, no known vulnerability or fixed version). It is used in ~30 modules for local dates and formatting; migrating to jiff/time is a broad change." },
 ]
-# Los avisos unsound de lru 0.12 (RUSTSEC-2026-0002, RUSTSEC-2026-0253, via ratatui 0.29) no los
-# reporta cargo-deny para dependencias transitivas; se aceptan para `cargo audit` en .cargo/audit.toml.
+# cargo-deny does not report the unsound advisories of lru 0.12 (RUSTSEC-2026-0002, RUSTSEC-2026-0253,
+# via ratatui 0.29) for transitive dependencies; they are accepted for `cargo audit` in .cargo/audit.toml.
 
 [licenses]
-# Sentinux es MIT OR Apache-2.0: solo se admiten licencias permisivas compatibles.
+# Sentinux is MIT OR Apache-2.0: only compatible permissive licenses are allowed.
 allow = [
     "MIT",
     "Apache-2.0",

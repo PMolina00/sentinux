@@ -3,8 +3,8 @@
 # install.sh: MANUAL installation of Sentinux on ONE host.
 #
 # To manage several hosts you can instead use deploy/sentinux-deploy (on the build
-# machine) + deploy/sentinux-install (on each host); see docs/dev/despliegue.en.md and
-# deploy/INSTALAR-LADO-SERVIDOR.en.md.
+# machine) + deploy/sentinux-install (on each host); see docs/dev/despliegue.md and
+# deploy/INSTALAR-LADO-SERVIDOR.md.
 #
 # What it does: copies the binary to /opt/sentinux, creates config.yaml/events.yaml if
 # missing (mode 0600, owned by root), copies the example addons to addons.d/ (legacy mode,
@@ -95,5 +95,5 @@ Sentinux installed. Next steps (pick what fits this host):
                                sudo systemctl enable --now sentinux   (plain unit on tty1)
 
 Sentinux runs as root: read SECURITY.md before exposing the agent on a network.
-To manage several hosts with sentinux-deploy, see deploy/INSTALAR-LADO-SERVIDOR.en.md.
+To manage several hosts with sentinux-deploy, see deploy/INSTALAR-LADO-SERVIDOR.md.
 FIN

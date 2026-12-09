@@ -1,6 +1,6 @@
-# cargo-about: genera THIRD-PARTY-LICENSES.md (avisos de las dependencias que entran en el
-# binario publicado). Uso: scripts/third-party-licenses.sh  (lo ejecuta la CI al hacer el release).
-# Misma lista blanca que deny.toml.
+# cargo-about: generates THIRD-PARTY-LICENSES.md (notices for the dependencies that go into the
+# published binary). Usage: scripts/third-party-licenses.sh  (CI runs it when making the release).
+# Same allowlist as deny.toml.
 accepted = [
     "MIT",
     "Apache-2.0",
@@ -13,9 +13,9 @@ accepted = [
     "Unlicense",
     "CDLA-Permissive-2.0",
 ]
-# Solo lo que se compila en los binarios publicados (musl x86_64 y aarch64)
+# Only what is compiled into the published binaries (musl x86_64 and aarch64)
 targets = ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"]
 ignore-build-dependencies = true
 ignore-dev-dependencies = true
-# ring y rustls traen ficheros de licencia no estandar; cargo-about trae aclaraciones para ellos
+# ring and rustls ship non-standard license files; cargo-about has clarifications for them
 workarounds = ["ring", "rustls"]

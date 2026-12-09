@@ -1,33 +1,33 @@
-# Inventario de despliegue de Sentinux (O3). SIN SECRETOS: aquí no van tokens, claves ni IP privadas.
+# Sentinux deployment inventory. NO SECRETS: no tokens, keys or private IPs go here.
 #
-# EJEMPLO: los cuatro hosts de abajo (nodo1..nodo4) y los archivos de deploy/hosts/<host>/ son una flota
-# de muestra. Sustitúyelos por los tuyos; los alias `ssh:` son entradas de tu ~/.ssh/config.
+# EXAMPLE: the four hosts below (nodo1..nodo4) and the files under deploy/hosts/<host>/ are a sample
+# fleet. Replace them with your own; the `ssh:` aliases are entries in your ~/.ssh/config.
 #
-# Es la FUENTE de qué nodos existen: la leen sentinux-deploy (build) y sentinux-drift-check (nodo4,
-# la copia viaja en el paquete como /opt/sentinux/hosts.yaml). Formato deliberadamente simple, leído con
-# awk, no con una librería YAML. SOLO se admite esto (cualquier otra cosa hace fallar la validación, que
-# se puede lanzar sola con `sentinux-deploy --validar-hosts deploy/hosts.yaml`):
+# This is the SOURCE of which nodes exist: sentinux-deploy (build host) and sentinux-drift-check
+# (nodo4; the copy ships in the package as /opt/sentinux/hosts.yaml) read it. The format is deliberately
+# simple, read with awk rather than a YAML library. ONLY this is supported (anything else fails
+# validation, which can be run on its own with `sentinux-deploy --validar-hosts deploy/hosts.yaml`):
 #
-#   canario: <host>                  # opcional, una línea
-#   hosts:                           # obligatoria, sin sangría
-#     <nombre>: { arch: x86_64|aarch64, ssh: <alias en ~/.ssh/config de build>,
-#                 roles: [kiosk, agent], addons: [<id>, ...] }     # TODO en UNA línea, 2 espacios de sangría
+#   canario: <host>                  # optional, one line
+#   hosts:                           # required, no indentation
+#     <name>: { arch: x86_64|aarch64, ssh: <alias in the build host's ~/.ssh/config>,
+#               roles: [kiosk, agent], addons: [<id>, ...] }     # EVERYTHING on ONE line, 2-space indent
 #
-# - Claves permitidas por host: arch, ssh (obligatorias), roles, addons. Valores: una palabra o una lista [a, b].
-# - Sin anclas, sin multilínea, sin comillas, sin claves repetidas, sin hosts duplicados.
-# - Comentarios con # al principio de línea o al final.
+# - Allowed keys per host: arch, ssh (required), roles, addons. Values: one word or a list [a, b].
+# - No anchors, no multi-line, no quotes, no repeated keys, no duplicate hosts.
+# - Comments with # at the start or end of a line.
 #
-# - arch    arquitectura del host (decide qué binario musl se construye).
-# - ssh     alias con la llave de despliegue y el forced command (ver INSTALAR-LADO-SERVIDOR.md).
-# - roles   kiosk = pantalla física (kmscon en tty1); agent = sentinux-agent en :9095.
-#           Informativo para el deploy (sentinux-install detecta el rol real), pero drift-check solo
-#           vigila los hosts con rol agent.
-# - addons  addons que deben estar ACTIVOS en ese host. El paquete lleva todos; el deploy solo
-#           crea/borra activaciones marcadas "# gestionado-por: sentinux-deploy" en
-#           /etc/sentinux/addons.enabled.d/. Las activaciones hechas a mano no se tocan.
-#           Un id que no exista en el paquete hace fallar addons-sync (exit 1) para ese host.
+# - arch    host architecture (decides which musl binary is built).
+# - ssh     alias with the deploy key and the forced command (see INSTALAR-LADO-SERVIDOR.md).
+# - roles   kiosk = physical screen (kmscon on tty1); agent = sentinux-agent on :9095.
+#           Informational for deploy (sentinux-install detects the real role), but drift-check only
+#           watches hosts with the agent role.
+# - addons  addons that must be ACTIVE on that host. The package carries all of them; deploy only
+#           creates/removes activations marked "# gestionado-por: sentinux-deploy" in
+#           /etc/sentinux/addons.enabled.d/. Hand-made activations are left alone.
+#           An id that does not exist in the package makes addons-sync fail (exit 1) for that host.
 #
-# canario: host que se despliega primero; si falla, no se toca el resto.
+# canario: host deployed first; if it fails, the rest is left untouched.
 canario: nodo3
 
 hosts:

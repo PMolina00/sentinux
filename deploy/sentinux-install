@@ -1,45 +1,46 @@
 #!/usr/bin/env bash
-# sentinux-install: lado servidor del despliegue de Sentinux (O1).
+# sentinux-install: server side of the Sentinux deployment.
 #
-# Se instala en /usr/local/sbin (root:root 0755) y lo ejecuta build por SSH mediante
-# un forced command + sudo -n (ver deploy/INSTALAR-LADO-SERVIDOR.md):
+# Installed in /usr/local/sbin (root:root 0755) and run by the build host over SSH through
+# a forced command + sudo -n (see deploy/INSTALAR-LADO-SERVIDOR.md):
 #
 #   command="sudo -n /usr/local/sbin/sentinux-install --ssh \"$SSH_ORIGINAL_COMMAND\"",restrict,from="..."
 #
-# Subcomandos:
-#   estado                               JSON: commit, sha256, version, arch, roles, servicios, addons
+# Subcommands:
+#   estado                               JSON: commit, sha256, version, arch, roles, services, addons
 #   instalar <sha256> <commit> [--firma <base64>] [--instalar-deps] [--host <id>] [--sin-unidades]
-#                                        lee el artefacto por stdin (tarball o binario suelto),
-#                                        lo verifica, conserva la versión anterior (con sus unidades
-#                                        systemd), instala por rename, instala unidades/drop-ins si
-#                                        cambian, reinicia según el rol y hace rollback si falla
-#                                        el reinicio o /health
-#   revertir [--sin-unidades]            vuelve a la release anterior (orden de releases/.historial)
-#   limpiar [--heredados [--si]]         retención de 3 releases; --heredados borra binarios sueltos y
-#                                        .bak viejos de config.yaml (sin --si solo lista)
-#   config-sync [--host <id>]            instala hosts/<id>/etc/* del paquete a /etc si no existen o
-#                                        llevan la marca gestionado-por; retira lo listado en `retirar`
-#   esperado <commit>                    escribe /etc/sentinux/commit-esperado (lo lee sentinux-drift-check)
-#   salud-url                            imprime la URL de salud que se usaría
-#   addons-sync <lista|-> [--instalar-deps]
-#                                        activa/desactiva SOLO los addons que el deploy gestiona
-#   permisos [--corregir]                audita (y corrige a 0600) config.yaml*, *.env en /opt/sentinux
+#                                        reads the artifact from stdin (tarball or bare binary),
+#                                        verifies it, keeps the previous version (with its systemd
+#                                        units), installs by rename, installs units/drop-ins if they
+#                                        changed, restarts according to the role and rolls back if the
+#                                        restart or /health fails
+#   revertir [--sin-unidades]            go back to the previous release (order of releases/.historial)
+#   limpiar [--heredados [--si]]         keeps 3 releases; --heredados deletes loose binaries and old
+#                                        config.yaml .bak files (without --si it only lists them)
+#   config-sync [--host <id>]            installs hosts/<id>/etc/* from the package into /etc if they do
+#                                        not exist or carry the gestionado-por marker; removes what
+#                                        `retirar` lists
+#   esperado <commit>                    writes /etc/sentinux/commit-esperado (read by sentinux-drift-check)
+#   salud-url                            prints the health URL that would be used
+#   addons-sync <list|-> [--instalar-deps]
+#                                        enables/disables ONLY the addons that deploy manages
+#   permisos [--corregir]                audits (and fixes to 0600) config.yaml*, *.env in /opt/sentinux
 #
-# Variables de entorno (para pruebas; en producción no se tocan):
+# Environment variables (for tests; not touched in production):
 #   SENTINUX_ROOT          /opt/sentinux          SENTINUX_ETC           /etc/sentinux
-#   SENTINUX_DRY_SYSTEMD=1 no llama a systemctl ni apt (solo escribe lo que haría en stderr)
-#   SENTINUX_ROLES         "agent kiosk"          fuerza roles (si no, se detectan / $ETC/roles)
-#   SENTINUX_DRY_UNITS     unidades "activas" simuladas      SENTINUX_DRY_HEALTH=ok|fail
-#   SENTINUX_HEALTH_URL    (anula todo; en producción se resuelve sola: /etc/sentinux/health-url >
-#                           agent.bind_address/port de config.yaml > http://127.0.0.1:9095/health)
+#   SENTINUX_DRY_SYSTEMD=1 does not call systemctl or apt (only writes what it would do to stderr)
+#   SENTINUX_ROLES         "agent kiosk"          forces roles (otherwise detected / $ETC/roles)
+#   SENTINUX_DRY_UNITS     simulated "active" units          SENTINUX_DRY_HEALTH=ok|fail
+#   SENTINUX_HEALTH_URL    (overrides everything; in production it resolves itself: /etc/sentinux/health-url >
+#                           agent.bind_address/port of config.yaml > http://127.0.0.1:9095/health)
 #   SENTINUX_HEALTH_SECS=10  SENTINUX_UNITDIR /etc/systemd/system  SENTINUX_ETCROOT /etc
-#   SENTINUX_DRY_RESTART_FAIL=<n>  hace fallar los n primeros `restart` simulados
-#   SENTINUX_DRY_ENABLED   unidades "enabled" simuladas
-#   SENTINUX_HEALTH_TICK   1 (segundos entre comprobaciones) SENTINUX_ARCH   (por defecto uname -m)
+#   SENTINUX_DRY_RESTART_FAIL=<n>  makes the first n simulated `restart` calls fail
+#   SENTINUX_DRY_ENABLED   simulated "enabled" units
+#   SENTINUX_HEALTH_TICK   1 (seconds between checks) SENTINUX_ARCH   (default uname -m)
 #
-# Seguridad: sin eval, todo entre comillas, argumentos validados (sha256 = 64 hex en minúscula,
-# commit = 7-40 hex, ids = [a-z0-9_-]), el tarball se inspecciona antes de extraerlo (solo
-# ficheros y directorios, sin rutas absolutas ni ..) y cada fichero se compara con MANIFEST.
+# Security: no eval, everything quoted, arguments validated (sha256 = 64 lowercase hex,
+# commit = 7-40 hex, ids = [a-z0-9_-]), the tarball is inspected before extraction (only
+# files and directories, no absolute paths or ..) and every file is checked against MANIFEST.
 set -euo pipefail
 umask 022
 export LC_ALL=C
@@ -57,8 +58,8 @@ KIOSK_DROPIN=${SENTINUX_KIOSK_DROPIN:-/etc/systemd/system/kmsconvt@tty1.service.
 MAX_BYTES=$((64 * 1024 * 1024))
 KEEP=3
 KEEP_BAK=3
-# Lista cerrada de paquetes que --instalar-deps puede instalar con apt.
-# kbd aporta openvt/chvt (la galería reproduce en otra VT porque kmscon retiene tty1).
+# Closed list of packages that --instalar-deps may install with apt.
+# kbd provides openvt/chvt (the gallery plays on another VT because kmscon holds tty1).
 APT_PERMITIDOS=" curl mpv chafa jq kbd "
 MARCA="# gestionado-por: sentinux-deploy"
 INST_DEPS=0
@@ -77,16 +78,16 @@ es_sha256() { [[ ${1:-} =~ ^[0-9a-f]{64}$ ]]; }
 es_commit() { [[ ${1:-} =~ ^[0-9a-f]{7,40}$ ]]; }
 es_id() { [[ ${1:-} =~ ^[a-z0-9][a-z0-9_-]{0,39}$ ]]; }
 es_release() { [[ ${1:-} =~ ^[a-z0-9][a-z0-9-]{5,63}$ ]]; }
-# Unidades y drop-ins que el deploy puede instalar (nada de rutas libres)
+# Units and drop-ins that deploy may install (no free-form paths)
 es_unidad_rel() { [[ ${1:-} =~ ^[A-Za-z0-9._@:-]+\.(service|timer)(\.d/[A-Za-z0-9._-]+\.conf)?$ ]]; }
 
 requiere_root() {
     if [ "$DRY" != 1 ] && [ "$(id -u)" != 0 ]; then
-        die "hay que ejecutarlo como root (sudo -n)"
+        die "must be run as root (sudo -n)"
     fi
-    # Si la carpeta es de otro usuario, ese usuario puede sustituir lo que root ejecuta desde ella
+    # If the directory belongs to another user, that user could replace what root runs from it
     if [ "$DRY" != 1 ] && [ -d "$ROOT" ] && [ "$(stat -c '%u' -- "$ROOT")" != 0 ]; then
-        die "$ROOT no pertenece a root: corrígelo (chown root:root $ROOT) antes de desplegar"
+        die "$ROOT is not owned by root: fix it (chown root:root $ROOT) before deploying"
     fi
 }
 
@@ -98,9 +99,9 @@ bloquear() {
     mkdir -p -- "$ROOT"
     if command -v flock > /dev/null 2>&1; then
         exec 9> "$ROOT/.lock"
-        flock -n 9 || die "hay otra instalación en curso"
+        flock -n 9 || die "another installation is in progress"
     else
-        msg "aviso: no hay flock; sin bloqueo entre instalaciones"
+        msg "warning: flock not available; no locking between installs"
     fi
 }
 
@@ -119,7 +120,7 @@ json_arr() {
     printf ']'
 }
 
-leer_clave() { # leer_clave <clave> [archivo]
+leer_clave() { # leer_clave <key> [file]
     local f=${2:-$ROOT/VERSION}
     [ -r "$f" ] || return 0
     sed -n "s/^$1=\\(.*\\)\$/\\1/p" -- "$f" | head -n1 | tr -cd 'A-Za-z0-9._+:/@ -'
@@ -136,7 +137,7 @@ sc() {
     if [ "$DRY" = 1 ]; then
         if [ "${1:-}" = restart ] && [ "$DRY_RESTART_FAIL" -gt 0 ]; then
             DRY_RESTART_FAIL=$((DRY_RESTART_FAIL - 1))
-            msg "[DRY] systemctl $* (fallo simulado)"
+            msg "[DRY] systemctl $* (simulated failure)"
             return 1
         fi
         msg "[DRY] systemctl $*"
@@ -145,7 +146,7 @@ sc() {
     systemctl "$@"
 }
 
-estado_enabled() { # estado_enabled <unidad> : enabled|disabled|static|...|desconocido
+estado_enabled() { # estado_enabled <unit>: enabled|disabled|static|...|unknown
     if [ "$DRY" = 1 ]; then
         if [[ " ${SENTINUX_DRY_ENABLED:-} " == *" ${1%.service} "* ]]; then echo enabled; else echo disabled; fi
         return 0
@@ -180,7 +181,7 @@ detectar_roles() {
         for r in $forzados; do
             case $r in
                 agent | kiosk) ROLES+=("$r") ;;
-                *) die "rol no válido en la configuración: $r" ;;
+                *) die "invalid role in the configuration: $r" ;;
             esac
         done
         if [[ " $forzados " == *" kiosk "* ]] && unidad_activa sentinux.service; then
@@ -198,7 +199,7 @@ detectar_roles() {
     fi
 }
 
-tiene_rol() { # tiene_rol <rol>
+tiene_rol() { # tiene_rol <role>
     local r
     for r in "${ROLES[@]}"; do
         if [ "$r" = "$1" ]; then return 0; fi
@@ -206,32 +207,32 @@ tiene_rol() { # tiene_rol <rol>
     return 1
 }
 
-# Devuelve 1 si algún restart falla, pero NO aborta (set -e): el llamador decide (salud y rollback).
+# Returns 1 if any restart fails, but does NOT abort (set -e): the caller decides (health and rollback).
 reiniciar_servicios() {
     local r rc=0
     for r in "${ROLES[@]}"; do
         case $r in
-            agent) msg "reiniciando $UNIT_AGENT"; sc restart "$UNIT_AGENT" || { msg "ERROR: falló el restart de $UNIT_AGENT"; rc=1; } ;;
-            kiosk) msg "reiniciando $UNIT_KIOSK"; sc restart "$UNIT_KIOSK" || { msg "ERROR: falló el restart de $UNIT_KIOSK"; rc=1; } ;;
+            agent) msg "restarting $UNIT_AGENT"; sc restart "$UNIT_AGENT" || { msg "ERROR: restart of $UNIT_AGENT failed"; rc=1; } ;;
+            kiosk) msg "restarting $UNIT_KIOSK"; sc restart "$UNIT_KIOSK" || { msg "ERROR: restart of $UNIT_KIOSK failed"; rc=1; } ;;
         esac
     done
     return $rc
 }
 
-# ------------------------------------------------------------------ salud ------
+# ----------------------------------------------------------------- health ------
 URL_RE='^http://[A-Za-z0-9.:-]+(/[A-Za-z0-9._/-]*)?$'
 
-# URL de salud del agente (D1), por orden: $SENTINUX_HEALTH_URL > $ETC/health-url (una línea) >
-# agent.bind_address/agent.port de $ROOT/config.yaml (0.0.0.0, :: o vacío = 127.0.0.1) >
-# http://127.0.0.1:9095/health. En producción no depende del entorno: en nodo4 el agente
-# escucha en la IP de WireGuard y sondear 127.0.0.1 daría un rollback en falso.
+# Agent health URL, in order: $SENTINUX_HEALTH_URL > $ETC/health-url (one line) >
+# agent.bind_address/agent.port of $ROOT/config.yaml (0.0.0.0, :: or empty = 127.0.0.1) >
+# http://127.0.0.1:9095/health. In production it does not depend on the environment: on nodo4 the
+# agent listens on the WireGuard IP and probing 127.0.0.1 would trigger a false rollback.
 url_salud() {
     local u="" f=$ETC/health-url bind="" port=""
     if [ -n "${SENTINUX_HEALTH_URL:-}" ]; then printf '%s' "$SENTINUX_HEALTH_URL"; return 0; fi
     if [ -r "$f" ]; then
         u=$(head -n1 -- "$f" | tr -d '\r' | sed 's/^[ \t]*//; s/[ \t]*$//')
         if [[ $u =~ $URL_RE ]]; then printf '%s' "$u"; return 0; fi
-        if [ -n "$u" ]; then msg "aviso: $f no contiene una URL http:// válida; la ignoro"; fi
+        if [ -n "$u" ]; then msg "warning: $f does not contain a valid http:// URL; ignoring it"; fi
     fi
     if [ -r "$ROOT/config.yaml" ]; then
         read -r bind port < <(awk '
@@ -252,7 +253,7 @@ url_salud() {
 http_ok() {
     local code=""
     if [[ ! $HEALTH_URL =~ $URL_RE ]]; then
-        die "la URL de salud no es válida: $HEALTH_URL"
+        die "the health URL is not valid: $HEALTH_URL"
     fi
     if command -v curl > /dev/null 2>&1; then
         code=$(curl -s -o /dev/null -m 2 -w '%{http_code}' -- "$HEALTH_URL" 2> /dev/null || true)
@@ -270,7 +271,7 @@ http_ok() {
             timeout 2 head -n1 <&3
         } 2> /dev/null | awk '{print $2}' || true)
     fi
-    # 200 = sano. 401/403 = el agente vive y exige token: también cuenta como vivo.
+    # 200 = healthy. 401/403 = the agent is alive and requires a token: that also counts as alive.
     case $code in 200 | 401 | 403) return 0 ;; *) return 1 ;; esac
 }
 
@@ -295,11 +296,11 @@ chequeo_unico() {
     return 0
 }
 
-# Sano = las comprobaciones pasan de forma sostenida al final de la ventana (no basta un instante:
-# un servicio con Restart=always en bucle de fallos parpadea).
+# Healthy = the checks pass consistently at the end of the window (one instant is not enough:
+# a service with Restart=always in a crash loop flaps).
 salud() {
     if [ "${#ROLES[@]}" -eq 0 ]; then
-        msg "sin rol detectado: no hay servicio que comprobar"
+        msg "no role detected: no service to check"
         return 0
     fi
     local i bien=0 min=3
@@ -311,8 +312,8 @@ salud() {
     [ "$bien" -ge "$min" ]
 }
 
-# ------------------------------------------------------- manifiestos de addon ----
-yaml_requires() { # yaml_requires <addon.yaml> <bins|apt> : un elemento por línea
+# ------------------------------------------------------- addon manifests ------
+yaml_requires() { # yaml_requires <addon.yaml> <bins|apt>: one item per line
     awk -v want="$2" '
     function emit(s,   n, a, i, t) {
         gsub(/[\[\]{}"\047]/, "", s)
@@ -340,7 +341,7 @@ yaml_requires() { # yaml_requires <addon.yaml> <bins|apt> : un elemento por lín
     }' "$1"
 }
 
-bins_faltantes() { # bins_faltantes <id> : imprime los binarios que faltan
+bins_faltantes() { # bins_faltantes <id>: prints the missing binaries
     local f=$ROOT/addons/$1/addon.yaml b
     [ -f "$f" ] || return 0
     while IFS= read -r b; do
@@ -348,7 +349,7 @@ bins_faltantes() { # bins_faltantes <id> : imprime los binarios que faltan
     done < <(yaml_requires "$f" bins)
 }
 
-apt_candidatos() { # paquetes apt de un addon: requires.apt o, si no hay, los nombres de requires.bins
+apt_candidatos() { # apt packages of an addon: requires.apt or, if absent, the names in requires.bins
     local f=$ROOT/addons/$1/addon.yaml out
     [ -f "$f" ] || return 0
     out=$(yaml_requires "$f" apt)
@@ -356,7 +357,7 @@ apt_candidatos() { # paquetes apt de un addon: requires.apt o, si no hay, los no
     printf '%s\n' "$out" | sed '/^$/d'
 }
 
-paquete_instalado() { # paquete_instalado <paquete> : según dpkg (falso si no hay dpkg)
+paquete_instalado() { # paquete_instalado <package>: according to dpkg (false without dpkg)
     command -v dpkg-query > /dev/null 2>&1 || return 1
     [ "$(dpkg-query -W -f='${Status}' "$1" 2> /dev/null)" = "install ok installed" ]
 }
@@ -369,39 +370,39 @@ instalar_deps() { # instalar_deps <id>...
             if [[ $APT_PERMITIDOS == *" $p "* ]]; then
                 pkgs+=("$p")
             else
-                msg "$id: el paquete '$p' no está en la lista cerrada de --instalar-deps; instálalo a mano"
+                msg "$id: package '$p' is not in the closed list of --instalar-deps; install it by hand"
             fi
         done < <(bins_faltantes "$id" > /dev/null; apt_candidatos "$id")
     done
     if [ "${#pkgs[@]}" -eq 0 ]; then return 0; fi
-    # Solo los paquetes que realmente faltan: ni binario con su nombre ni instalado según dpkg
-    # (kbd no tiene un binario "kbd")
+    # Only the packages that are really missing: neither a binary with that name nor installed
+    # according to dpkg (kbd has no "kbd" binary)
     local uniq
     uniq=$(printf '%s\n' "${pkgs[@]}" | sort -u | tr '\n' ' ')
     for p in $uniq; do
         if ! command -v "$p" > /dev/null 2>&1 && ! paquete_instalado "$p"; then faltan+=("$p"); fi
     done
     if [ "${#faltan[@]}" -eq 0 ]; then return 0; fi
-    msg "instalando dependencias (apt): ${faltan[*]}"
+    msg "installing dependencies (apt): ${faltan[*]}"
     if [ "$DRY" = 1 ]; then msg "[DRY] apt-get install -y --no-install-recommends ${faltan[*]}"; return 0; fi
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -- "${faltan[@]}"
 }
 
-avisar_deps() { # avisa de dependencias que faltan en los addons activos
+avisar_deps() { # warns about missing dependencies of the enabled addons
     local f id falta
     shopt -s nullglob
     for f in "$ETC"/addons.enabled.d/*.yaml; do
         id=$(basename -- "$f" .yaml)
         es_id "$id" || continue
         falta=$(bins_faltantes "$id" | tr '\n' ' ')
-        if [ -n "$falta" ]; then msg "AVISO: el addon activo '$id' necesita: $falta(usa addons-sync --instalar-deps)"; fi
+        if [ -n "$falta" ]; then msg "WARNING: enabled addon '$id' needs: $falta(use addons-sync --instalar-deps)"; fi
     done
     shopt -u nullglob
 }
 
 gestionado() { [ -f "$1" ] && [ ! -L "$1" ] && [ "$(head -n1 -- "$1" 2> /dev/null)" = "$MARCA" ]; }
 
-# ----------------------------------------------------------------- estado ------
+# ------------------------------------------------------------------ status ------
 cmd_estado() {
     local commit sha="" ver="" arch roles_json svc f id d first=1 rel
     commit=$(leer_clave commit)
@@ -470,10 +471,10 @@ cmd_estado() {
     printf ' ]\n}\n'
 }
 
-# ---------------------------------------------------------------- releases -----
-# releases/.historial: nombres de release en orden de instalación (la última línea es la más
-# reciente). Sustituye al mtime (D5): un `cp -a`, un restore o un touch ya no cambian el orden.
-hist_anadir() { # hist_anadir <nombre> : lo deja como última entrada (sin duplicados)
+# --------------------------------------------------------------- releases ------
+# releases/.historial: release names in installation order (the last line is the most recent).
+# Used instead of mtime: a `cp -a`, a restore or a touch do not change the order.
+hist_anadir() { # hist_anadir <name>: makes it the last entry (no duplicates)
     local h=$ROOT/releases/.historial t
     mkdir -p -- "$ROOT/releases"
     t=$h.nuevo
@@ -484,7 +485,7 @@ hist_anadir() { # hist_anadir <nombre> : lo deja como última entrada (sin dupli
     mv -f -- "$t" "$h"
 }
 
-lista_releases() { # releases existentes, la más reciente primero (historial; luego las sin historial por mtime)
+lista_releases() { # existing releases, newest first (history; then those without history by mtime)
     local d h=$ROOT/releases/.historial seen=" "
     [ -d "$ROOT/releases" ] || return 0
     if [ -f "$h" ]; then
@@ -501,19 +502,19 @@ lista_releases() { # releases existentes, la más reciente primero (historial; l
     done < <(ls -1t -- "$ROOT/releases" 2> /dev/null || true)
 }
 
-# --- unidades systemd gestionadas (D3) ---
+# --- managed systemd units ---
 UNITS_LISTA=$ROOT/units.lista
 declare -A PLAN_SRC=()
 UNITS_TOCADAS=0
 
-unidades_conocidas() { # rutas relativas dadas + las de units.lista, sin repetir
+unidades_conocidas() { # given relative paths + those in units.lista, deduplicated
     {
         printf '%s\n' "$@"
         if [ -f "$UNITS_LISTA" ]; then cat -- "$UNITS_LISTA"; fi
     } | sed '/^$/d' | LC_ALL=C sort -u
 }
 
-instalar_fichero() { # instalar_fichero <origen> <destino> : atómico, 0644, crea el directorio
+instalar_fichero() { # instalar_fichero <source> <destination>: atomic, 0644, creates the directory
     local o=$1 d=$2 t
     mkdir -p -- "$(dirname -- "$d")"
     t=$(dirname -- "$d")/.sx-nuevo.$$
@@ -522,7 +523,7 @@ instalar_fichero() { # instalar_fichero <origen> <destino> : atómico, 0644, cre
     mv -f -- "$t" "$d"
 }
 
-snapshot_units() { # snapshot_units <dir_destino> [rutas...] : estado actual de esas unidades (+ las ya gestionadas)
+snapshot_units() { # snapshot_units <dest_dir> [paths...]: current state of those units (+ the already managed ones)
     local dir=$1 rel src
     shift
     mkdir -p -- "$dir/units"
@@ -540,49 +541,49 @@ snapshot_units() { # snapshot_units <dir_destino> [rutas...] : estado actual de 
     : > "$dir/units.hecho"
 }
 
-restaurar_units() { # restaurar_units <dir_release> : deja las unidades como estaban con esa release
+restaurar_units() { # restaurar_units <release_dir>: leaves the units as they were with that release
     local d=$1 rel cambios=0
-    if [ ! -f "$d/units.hecho" ]; then msg "la release no guarda unidades: no se tocan"; return 0; fi
+    if [ ! -f "$d/units.hecho" ]; then msg "the release stores no units: leaving them alone"; return 0; fi
     while IFS= read -r rel; do
         es_unidad_rel "$rel" || continue
         if [ -f "$UNITDIR/$rel" ] && [ ! -L "$UNITDIR/$rel" ] && cmp -s -- "$d/units/$rel" "$UNITDIR/$rel"; then continue; fi
         instalar_fichero "$d/units/$rel" "$UNITDIR/$rel"
-        msg "unidad restaurada: $rel"
+        msg "unit restored: $rel"
         cambios=1
     done < <(cd "$d/units" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)
     while IFS= read -r rel; do
         es_unidad_rel "$rel" || continue
         if [ -e "$UNITDIR/$rel" ] || [ -L "$UNITDIR/$rel" ]; then
             rm -f -- "${UNITDIR:?}/${rel:?}"
-            msg "unidad retirada (no existía antes): $rel"
+            msg "unit removed (did not exist before): $rel"
             cambios=1
         fi
     done < "$d/units.ausentes"
-    if [ "$cambios" = 1 ]; then sc daemon-reload || msg "AVISO: daemon-reload falló"; fi
+    if [ "$cambios" = 1 ]; then sc daemon-reload || msg "WARNING: daemon-reload failed"; fi
 }
 
-unidad_aplicable() { # ¿tiene sentido instalar esta unidad en este host?
+unidad_aplicable() { # does it make sense to install this unit on this host?
     case ${1%%.d/*} in
         sentinux-agent.service) tiene_rol agent || [ -e "$UNITDIR/sentinux-agent.service" ] ;;
         *) return 0 ;;
     esac
 }
 
-planificar_units() { # planificar_units <pkg> : rellena PLAN_SRC[ruta_relativa]=origen (hosts/<h>/units pisa a units)
+planificar_units() { # planificar_units <pkg>: fills PLAN_SRC[relative_path]=source (hosts/<h>/units overrides units)
     local base f rel
     PLAN_SRC=()
     for base in "$1/units" "$1/hosts/${HOST_ID:-_}/units"; do
         [ -d "$base" ] || continue
         while IFS= read -r f; do
             rel=${f#"$base"/}
-            if ! es_unidad_rel "$rel"; then msg "aviso: nombre de unidad no permitido en el paquete, se ignora: $rel"; continue; fi
+            if ! es_unidad_rel "$rel"; then msg "warning: unit name not allowed in the package, ignored: $rel"; continue; fi
             if ! unidad_aplicable "$rel"; then continue; fi
             PLAN_SRC[$rel]=$f
         done < <(find "$base" -type f | LC_ALL=C sort)
     done
 }
 
-aplicar_units() { # instala solo las unidades cuyo contenido (sha256) cambia; daemon-reload si hubo cambios
+aplicar_units() { # installs only the units whose content (sha256) changes; daemon-reload if anything changed
     local rel dst cambios=0 n=0
     UNITS_TOCADAS=0
     while IFS= read -r rel; do
@@ -591,7 +592,7 @@ aplicar_units() { # instala solo las unidades cuyo contenido (sha256) cambia; da
         dst=$UNITDIR/$rel
         if [ -f "$dst" ] && [ ! -L "$dst" ] && [ "$(sha256_de "$dst")" = "$(sha256_de "${PLAN_SRC[$rel]}")" ]; then continue; fi
         instalar_fichero "${PLAN_SRC[$rel]}" "$dst"
-        msg "unidad instalada/actualizada: $rel"
+        msg "unit installed/updated: $rel"
         cambios=1
     done < <(printf '%s\n' "${!PLAN_SRC[@]}" | LC_ALL=C sort)
     if [ "$n" -gt 0 ]; then
@@ -600,16 +601,16 @@ aplicar_units() { # instala solo las unidades cuyo contenido (sha256) cambia; da
     fi
     if [ "$cambios" = 1 ]; then
         UNITS_TOCADAS=1
-        sc daemon-reload || msg "AVISO: daemon-reload falló"
+        sc daemon-reload || msg "WARNING: daemon-reload failed"
     else
-        msg "unidades systemd sin cambios"
+        msg "systemd units unchanged"
     fi
 }
 
-guardar_release() { # guardar_release <nombre> [rutas_unidad...] : copia binario+addons+VERSION+unidades actuales
+guardar_release() { # guardar_release <name> [unit_paths...]: copies current binary+addons+VERSION+units
     local name=$1 dest=$ROOT/releases/$1 stage
     shift
-    es_release "$name" || die "nombre de release no válido: $name"
+    es_release "$name" || die "invalid release name: $name"
     mkdir -p -- "$ROOT/releases"
     stage=$ROOT/releases/.nueva-$name
     rm -rf -- "${stage:?}"
@@ -623,18 +624,18 @@ guardar_release() { # guardar_release <nombre> [rutas_unidad...] : copia binario
     hist_anadir "$name"
 }
 
-fijar_permisos_addons() { # fijar_permisos_addons <dir> : sin escritura de grupo/otros, sin s/t
-    # El núcleo rechaza addons escribibles por grupo u otros: se fija explícito para no
-    # depender de la umask con la que se armó el paquete o se copió la release.
+fijar_permisos_addons() { # fijar_permisos_addons <dir>: no group/other write, no s/t
+    # The core rejects addons writable by group or others: set it explicitly so it does not
+    # depend on the umask the package was built or the release was copied with.
     [ -d "$1" ] || return 0
     chmod -R a-st,go-w -- "$1"
     chmod 0755 -- "$1"
 }
 
-aplicar_release() { # aplicar_release <nombre> [restaurar_unidades=0] : deja esa release como la activa (por rename)
+aplicar_release() { # aplicar_release <name> [restore_units=0]: makes that release the active one (by rename)
     local d=$ROOT/releases/$1
-    es_release "$1" || die "nombre de release no válido: $1"
-    [ -x "$d/sentinux" ] || die "la release $1 no tiene binario"
+    es_release "$1" || die "invalid release name: $1"
+    [ -x "$d/sentinux" ] || die "release $1 has no binary"
     rm -rf -- "${ROOT:?}/.rb-addons" "${ROOT:?}/.rb-addons.old"
     cp -a -- "$d/sentinux" "$ROOT/.rb-sentinux"
     mkdir -p -- "$ROOT/.rb-addons"
@@ -653,7 +654,7 @@ aplicar_release() { # aplicar_release <nombre> [restaurar_unidades=0] : deja esa
     if [ "${2:-0}" = 1 ]; then restaurar_units "$d"; fi
 }
 
-nombre_release_actual() { # nombre bajo el que se guardará lo instalado ahora
+nombre_release_actual() { # name under which the currently installed version will be stored
     local c
     c=$(leer_clave commit)
     if es_commit "$c"; then printf '%s' "${c:0:12}"; return 0; fi
@@ -666,12 +667,12 @@ retencion() {
     while IFS= read -r d; do
         n=$((n + 1))
         if [ "$n" -gt "$KEEP" ]; then
-            msg "limpiar: elimino release antigua $d"
+            msg "limpiar: removing old release $d"
             rm -rf -- "${ROOT:?}/releases/${d:?}"
         fi
     done < <(lista_releases)
     if [ -f "$h" ]; then
-        # poda el historial de las que ya no existen
+        # prune history entries whose release no longer exists
         while IFS= read -r d; do
             if [ -d "$ROOT/releases/$d" ]; then printf '%s\n' "$d"; fi
         done < "$h" > "$h.nuevo"
@@ -679,7 +680,7 @@ retencion() {
     fi
 }
 
-limpiar_heredados() { # limpiar_heredados <si 0|1>
+limpiar_heredados() { # limpiar_heredados <yes 0|1>
     local si=$1 f activo="" b n=0
     local sueltos=() baks=() sobran=()
     if [ -L "$ROOT/sentinux" ]; then activo=$(readlink -f -- "$ROOT/sentinux"); fi
@@ -690,7 +691,7 @@ limpiar_heredados() { # limpiar_heredados <si 0|1>
         case $b in sentinux-tokens*) continue ;; esac
         if [ -n "$activo" ] && [ "$(readlink -f -- "$f")" = "$activo" ]; then continue; fi
         if [ "$(head -c4 -- "$f" | od -An -tx1 | tr -d ' \n')" != 7f454c46 ]; then
-            msg "heredados: $b no es un binario ELF; se deja"
+            msg "heredados: $b is not an ELF binary; leaving it"
             continue
         fi
         sueltos+=("$f")
@@ -706,17 +707,17 @@ limpiar_heredados() { # limpiar_heredados <si 0|1>
         done < <(ls -1t -- "${baks[@]}")
     fi
     if [ "${#sueltos[@]}" -eq 0 ] && [ "${#sobran[@]}" -eq 0 ]; then
-        msg "heredados: nada que borrar (conservo los $KEEP_BAK config.yaml.bak* más nuevos)"
+        msg "heredados: nothing to delete (keeping the $KEEP_BAK newest config.yaml.bak*)"
     else
         for f in ${sueltos[@]+"${sueltos[@]}"} ${sobran[@]+"${sobran[@]}"}; do
             if [ "$si" = 1 ]; then
                 rm -f -- "${f:?}"
-                msg "heredados: borrado $f"
+                msg "heredados: deleted $f"
             else
-                msg "heredados: se borraría $f"
+                msg "heredados: would delete $f"
             fi
         done
-        if [ "$si" = 0 ]; then msg "No se ha borrado nada. Repite con --si para ejecutarlo."; fi
+        if [ "$si" = 0 ]; then msg "Nothing was deleted. Repeat with --si to do it."; fi
     fi
     if [ "$si" = 1 ]; then cmd_permisos --corregir; else cmd_permisos || true; fi
 }
@@ -727,11 +728,11 @@ cmd_limpiar() {
         case $1 in
             --heredados) heredados=1 ;;
             --si) si=1 ;;
-            *) die "uso: limpiar [--heredados [--si]]" ;;
+            *) die "usage: limpiar [--heredados [--si]]" ;;
         esac
         shift
     done
-    if [ "$si" = 1 ] && [ "$heredados" = 0 ]; then die "--si solo se usa con --heredados"; fi
+    if [ "$si" = 1 ] && [ "$heredados" = 0 ]; then die "--si is only used with --heredados"; fi
     requiere_root
     bloquear
     retencion
@@ -744,26 +745,26 @@ cmd_limpiar() {
         for f in "$ROOT"/sentinux-* "$ROOT"/sentinux.bak*; do legados+=("$(basename -- "$f")"); done
         shopt -u nullglob
         if [ "${#legados[@]}" -gt 0 ]; then
-            msg "copias sueltas heredadas del despliegue manual (NO se borran; usa 'limpiar --heredados' para listarlas o borrarlas):"
+            msg "loose copies left over from manual deployment (NOT deleted; use 'limpiar --heredados' to list or delete them):"
             printf '  %s\n' "${legados[@]}" >&2
         fi
     fi
-    msg "limpiar: conservo las últimas $KEEP releases"
+    msg "limpiar: keeping the last $KEEP releases"
 }
 
-# -------------------------------------------------------- verificación ---------
-verificar_firma() { # verificar_firma <artefacto> <firma_b64|"">
+# ------------------------------------------------------- verification ---------
+verificar_firma() { # verificar_firma <artifact> <signature_b64|"">
     local art=$1 firma=$2 pub=$ETC/deploy.pub
     if [ ! -f "$pub" ]; then
-        if [ -n "$firma" ]; then msg "aviso: llegó una firma pero no existe $pub; no se verifica"; fi
+        if [ -n "$firma" ]; then msg "warning: a signature arrived but $pub does not exist; not verifying"; fi
         return 0
     fi
-    [ -n "$firma" ] || die "existe $pub: el artefacto debe ir firmado (--firma)"
-    [[ $firma =~ ^[A-Za-z0-9+/=]{1,4096}$ ]] || die "firma con formato no válido"
-    command -v minisign > /dev/null 2>&1 || die "existe $pub pero falta minisign: no instalo sin verificar"
-    printf '%s' "$firma" | base64 -d > "$TMP/artefacto.minisig" 2> /dev/null || die "firma base64 corrupta"
-    minisign -V -q -p "$pub" -x "$TMP/artefacto.minisig" -m "$art" || die "FIRMA INVÁLIDA: no instalo"
-    msg "firma minisign verificada"
+    [ -n "$firma" ] || die "$pub exists: the artifact must be signed (--firma)"
+    [[ $firma =~ ^[A-Za-z0-9+/=]{1,4096}$ ]] || die "signature has an invalid format"
+    command -v minisign > /dev/null 2>&1 || die "$pub exists but minisign is missing: not installing without verifying"
+    printf '%s' "$firma" | base64 -d > "$TMP/artefacto.minisig" 2> /dev/null || die "corrupt base64 signature"
+    minisign -V -q -p "$pub" -x "$TMP/artefacto.minisig" -m "$art" || die "INVALID SIGNATURE: not installing"
+    msg "minisign signature verified"
 }
 
 tipo_artefacto() {
@@ -773,36 +774,36 @@ tipo_artefacto() {
         1f8b*) echo tgz ;;
         7f454c46) echo elf ;;
         *)
-            if [ "$(dd if="$1" bs=1 skip=257 count=5 2> /dev/null)" = ustar ]; then echo tar; else echo desconocido; fi
+            if [ "$(dd if="$1" bs=1 skip=257 count=5 2> /dev/null)" = ustar ]; then echo tar; else echo unknown; fi
             ;;
     esac
 }
 
 NOMBRE_OK='^(\./?|\.|(\./)?(MANIFEST|sentinux|hosts\.yaml|addons/?|addons/[a-z0-9][a-z0-9_-]*/?|addons/[a-z0-9][a-z0-9_-]*/[A-Za-z0-9._@+/-]+|units/?|units/[A-Za-z0-9._@+/-]+|hosts/?|hosts/[a-z0-9][a-z0-9_-]*/?|hosts/[a-z0-9][a-z0-9_-]*/[A-Za-z0-9._@+/-]+))$'
 
-desempaquetar() { # desempaquetar <tar> <destino>
+desempaquetar() { # desempaquetar <tar> <destination>
     local tarf=$1 dest=$2 n t nombres tipos
-    nombres=$(tar -tf "$tarf" 2> /dev/null) || die "tarball ilegible"
-    tipos=$(tar -tvf "$tarf" 2> /dev/null | cut -c1) || die "tarball ilegible"
+    nombres=$(tar -tf "$tarf" 2> /dev/null) || die "unreadable tarball"
+    tipos=$(tar -tvf "$tarf" 2> /dev/null | cut -c1) || die "unreadable tarball"
     [ "$(printf '%s\n' "$nombres" | wc -l)" = "$(printf '%s\n' "$tipos" | wc -l)" ] \
-        || die "el tarball tiene nombres con saltos de línea"
+        || die "the tarball has names containing newlines"
     while IFS= read -r n; do
-        [[ $n =~ $NOMBRE_OK ]] || die "ruta no permitida en el tarball: $n"
-        [[ $n != *..* ]] || die "ruta con '..' en el tarball: $n"
+        [[ $n =~ $NOMBRE_OK ]] || die "path not allowed in the tarball: $n"
+        [[ $n != *..* ]] || die "path with '..' in the tarball: $n"
     done <<< "$nombres"
     while IFS= read -r t; do
-        case $t in - | d) ;; *) die "el tarball solo puede contener ficheros y directorios" ;; esac
+        case $t in - | d) ;; *) die "the tarball may only contain files and directories" ;; esac
     done <<< "$tipos"
     mkdir -p -- "$dest"
     tar -xf "$tarf" -C "$dest" --no-same-owner --no-same-permissions
-    if [ -n "$(find "$dest" ! -type f ! -type d -print -quit)" ]; then die "el tarball contiene tipos de fichero no permitidos"; fi
+    if [ -n "$(find "$dest" ! -type f ! -type d -print -quit)" ]; then die "the tarball contains file types that are not allowed"; fi
     chmod -R a-st,go-w -- "$dest"
 }
 
-verificar_manifest() { # verificar_manifest <pkg> <commit> ; fija MAN_COMMIT MAN_VERSION
+verificar_manifest() { # verificar_manifest <pkg> <commit>; sets MAN_COMMIT MAN_VERSION
     local pkg=$1 commit=$2 m=$1/MANIFEST line sum path n=0
-    [ -f "$m" ] || die "falta MANIFEST en el tarball"
-    [ "$(head -n1 -- "$m")" = "sentinux-manifest 1" ] || die "MANIFEST con formato desconocido"
+    [ -f "$m" ] || die "MANIFEST missing from the tarball"
+    [ "$(head -n1 -- "$m")" = "sentinux-manifest 1" ] || die "MANIFEST has an unknown format"
     : > "$TMP/man.lista"
     local man_arch=""
     MAN_COMMIT="" MAN_VERSION=""
@@ -811,52 +812,52 @@ verificar_manifest() { # verificar_manifest <pkg> <commit> ; fija MAN_COMMIT MAN
         if [ "$n" = 1 ] || [ -z "$line" ]; then continue; fi
         if [[ $line =~ ^([0-9a-f]{64})\ \ ([A-Za-z0-9._@+/-]+)$ ]]; then
             sum=${BASH_REMATCH[1]} path=${BASH_REMATCH[2]}
-            [[ $path =~ ^(sentinux|hosts\.yaml|addons/[a-z0-9][a-z0-9_-]*/[A-Za-z0-9._@+/-]+|units/[A-Za-z0-9._@+/-]+|hosts/[a-z0-9][a-z0-9_-]*/[A-Za-z0-9._@+/-]+)$ ]] || die "MANIFEST: ruta no permitida $path"
-            [[ $path != *..* ]] || die "MANIFEST: ruta con '..'"
-            [ -f "$pkg/$path" ] && [ ! -L "$pkg/$path" ] || die "MANIFEST: falta el fichero $path"
-            [ "$(sha256_de "$pkg/$path")" = "$sum" ] || die "MANIFEST: sha256 distinto en $path"
+            [[ $path =~ ^(sentinux|hosts\.yaml|addons/[a-z0-9][a-z0-9_-]*/[A-Za-z0-9._@+/-]+|units/[A-Za-z0-9._@+/-]+|hosts/[a-z0-9][a-z0-9_-]*/[A-Za-z0-9._@+/-]+)$ ]] || die "MANIFEST: path not allowed $path"
+            [[ $path != *..* ]] || die "MANIFEST: path with '..'"
+            [ -f "$pkg/$path" ] && [ ! -L "$pkg/$path" ] || die "MANIFEST: file missing $path"
+            [ "$(sha256_de "$pkg/$path")" = "$sum" ] || die "MANIFEST: sha256 mismatch for $path"
             printf '%s\n' "$path" >> "$TMP/man.lista"
         elif [[ $line =~ ^([a-z_]+)=([A-Za-z0-9._+:\ -]*)$ ]]; then
-            # shellcheck disable=SC2034  # MAN_VERSION es informativo
+            # shellcheck disable=SC2034  # MAN_VERSION is informational
             case ${BASH_REMATCH[1]} in
                 commit) MAN_COMMIT=${BASH_REMATCH[2]} ;;
                 version) MAN_VERSION=${BASH_REMATCH[2]} ;;
                 arch) man_arch=${BASH_REMATCH[2]} ;;
             esac
         else
-            die "MANIFEST: línea no reconocida"
+            die "MANIFEST: unrecognized line"
         fi
     done < "$m"
-    es_commit "$MAN_COMMIT" || die "MANIFEST: commit no válido"
-    if [ "${MAN_COMMIT:0:7}" != "${commit:0:7}" ]; then die "el commit del MANIFEST ($MAN_COMMIT) no coincide con el pedido ($commit)"; fi
-    if [ -n "$man_arch" ] && [ "$man_arch" != "$(arch_local)" ]; then die "arquitectura del paquete ($man_arch) distinta de la del host ($(arch_local))"; fi
-    grep -qx 'sentinux' "$TMP/man.lista" || die "MANIFEST: no lista el binario sentinux"
+    es_commit "$MAN_COMMIT" || die "MANIFEST: invalid commit"
+    if [ "${MAN_COMMIT:0:7}" != "${commit:0:7}" ]; then die "the MANIFEST commit ($MAN_COMMIT) does not match the requested one ($commit)"; fi
+    if [ -n "$man_arch" ] && [ "$man_arch" != "$(arch_local)" ]; then die "package architecture ($man_arch) differs from the host ($(arch_local))"; fi
+    grep -qx 'sentinux' "$TMP/man.lista" || die "MANIFEST: does not list the sentinux binary"
     (cd "$pkg" && find . -type f ! -name MANIFEST | sed 's|^\./||' | LC_ALL=C sort) > "$TMP/real.lista"
     LC_ALL=C sort "$TMP/man.lista" > "$TMP/man.orden"
     if ! diff -q "$TMP/man.orden" "$TMP/real.lista" > /dev/null; then
-        die "el tarball tiene ficheros que no están en MANIFEST (o al revés)"
+        die "the tarball has files that are not in MANIFEST (or vice versa)"
     fi
 }
 
-# --------------------------------------------------------------- instalar ------
+# --------------------------------------------------------------- install -------
 cmd_instalar() {
     local pos=() firma="" sha commit tipo real
     while [ $# -gt 0 ]; do
         case $1 in
-            --firma) [ $# -ge 2 ] || die "--firma necesita un valor"; firma=$2; shift ;;
+            --firma) [ $# -ge 2 ] || die "--firma needs a value"; firma=$2; shift ;;
             --instalar-deps) INST_DEPS=1 ;;
             --sin-unidades) SIN_UNIDADES=1 ;;
-            --host) [ $# -ge 2 ] || die "--host necesita un valor"; es_id "$2" || die "host no válido"; HOST_ID=$2; shift ;;
-            -*) die "opción desconocida: $1" ;;
+            --host) [ $# -ge 2 ] || die "--host needs a value"; es_id "$2" || die "invalid host"; HOST_ID=$2; shift ;;
+            -*) die "unknown option: $1" ;;
             *) pos+=("$1") ;;
         esac
         shift
     done
-    [ "${#pos[@]}" -eq 2 ] || die "uso: instalar <sha256> <commit> [--firma <base64>] [--host <id>] [--sin-unidades]"
+    [ "${#pos[@]}" -eq 2 ] || die "usage: instalar <sha256> <commit> [--firma <base64>] [--host <id>] [--sin-unidades]"
     sha=${pos[0]} commit=${pos[1]}
-    es_sha256 "$sha" || die "sha256 no válido (64 hex en minúscula)"
-    es_commit "$commit" || die "commit no válido (7-40 hex en minúscula)"
-    if [ -t 0 ]; then die "el artefacto se lee por stdin"; fi
+    es_sha256 "$sha" || die "invalid sha256 (64 lowercase hex)"
+    es_commit "$commit" || die "invalid commit (7-40 lowercase hex)"
+    if [ -t 0 ]; then die "the artifact is read from stdin"; fi
     requiere_root
     bloquear
     mkdir -p -- "$ROOT" "$ROOT/releases"
@@ -866,11 +867,11 @@ cmd_instalar() {
     head -c $((MAX_BYTES + 1)) > "$TMP/artefacto"
     local n
     n=$(stat -c %s -- "$TMP/artefacto")
-    [ "$n" -gt 0 ] || die "artefacto vacío"
-    [ "$n" -le "$MAX_BYTES" ] || die "artefacto demasiado grande (> $MAX_BYTES bytes)"
+    [ "$n" -gt 0 ] || die "empty artifact"
+    [ "$n" -le "$MAX_BYTES" ] || die "artifact too large (> $MAX_BYTES bytes)"
     real=$(sha256_de "$TMP/artefacto")
-    [ "$real" = "$sha" ] || die "sha256 no coincide (pedido $sha, recibido $real)"
-    msg "artefacto recibido: $n bytes, sha256 correcto"
+    [ "$real" = "$sha" ] || die "sha256 mismatch (requested $sha, received $real)"
+    msg "artifact received: $n bytes, sha256 correct"
     verificar_firma "$TMP/artefacto" "$firma"
 
     local pkg=$TMP/pkg suelto=0
@@ -882,7 +883,7 @@ cmd_instalar() {
             verificar_manifest "$pkg" "$commit"
             ;;
         elf)
-            msg "binario suelto (modo compatibilidad): no se tocan los addons"
+            msg "bare binary (compatibility mode): addons are left alone"
             cp -- "$TMP/artefacto" "$pkg/sentinux"
             suelto=1
             ;;
@@ -891,38 +892,38 @@ cmd_instalar() {
                 cp -- "$TMP/artefacto" "$pkg/sentinux"
                 suelto=1
             else
-                die "el artefacto no es un tarball ni un binario ELF"
+                die "the artifact is neither a tarball nor an ELF binary"
             fi
             ;;
     esac
     chmod 0755 -- "$pkg/sentinux"
 
-    # Prueba de humo del binario nuevo ANTES de tocar nada (arquitectura equivocada, libc, etc.)
+    # Smoke test of the new binary BEFORE touching anything (wrong architecture, libc, etc.)
     local nueva_ver
     nueva_ver=$(timeout 5 "$pkg/sentinux" --version 2> /dev/null | head -n1 | sed 's/^sentinux v//') \
-        || die "el binario nuevo no arranca (--version falló): no instalo"
-    [ -n "$nueva_ver" ] || die "el binario nuevo no imprime versión: no instalo"
+        || die "the new binary does not start (--version failed): not installing"
+    [ -n "$nueva_ver" ] || die "the new binary prints no version: not installing"
     nueva_ver=$(printf '%s' "$nueva_ver" | tr -cd 'A-Za-z0-9._+ :-')
     if [[ $nueva_ver == *+* ]] && [ "${nueva_ver##*+}" != "unknown" ] && [ "${nueva_ver##*+}" != "${commit:0:12}" ] \
         && [ "${commit:0:12}" != "${nueva_ver##*+}" ]; then
-        msg "AVISO: el binario dice commit ${nueva_ver##*+} pero se pidió ${commit:0:12}"
+        msg "WARNING: the binary reports commit ${nueva_ver##*+} but ${commit:0:12} was requested"
     fi
 
     detectar_roles
-    msg "roles detectados: ${ROLES[*]:-ninguno}"
+    msg "roles detected: ${ROLES[*]:-none}"
     resolver_host
     PLAN_SRC=()
     if [ "$suelto" = 0 ] && [ "$SIN_UNIDADES" = 0 ]; then planificar_units "$pkg"; fi
 
-    # Conservar lo que hay ahora como release (con las unidades systemd que afectará este despliegue)
+    # Keep what is installed now as a release (with the systemd units this deployment will affect)
     local prev=""
     if [ -x "$ROOT/sentinux" ]; then
         prev=$(nombre_release_actual)
         guardar_release "$prev" ${PLAN_SRC[@]+"${!PLAN_SRC[@]}"}
-        msg "versión anterior guardada como releases/$prev"
+        msg "previous version saved as releases/$prev"
     fi
 
-    # Instalación atómica: rename sobre el destino (el binario en ejecución no da 'text busy')
+    # Atomic install: rename over the destination (a running binary does not give 'text busy')
     mv -f -- "$pkg/sentinux" "$ROOT/sentinux"
     if [ "$suelto" = 0 ]; then
         mkdir -p -- "$pkg/addons"
@@ -931,7 +932,7 @@ cmd_instalar() {
         mv -- "$pkg/addons" "$ROOT/addons"
         if [ -d "$pkg/hosts" ]; then
             if [ -d "$ROOT/hosts" ]; then mv -- "$ROOT/hosts" "$TMP/hosts.old"; fi
-            # cp (no mv): el plan de unidades aún lee de $pkg/hosts/<host>/units
+            # cp (not mv): the unit plan still reads from $pkg/hosts/<host>/units
             rm -rf -- "${ROOT:?}/.hosts.nuevo"
             cp -a -- "$pkg/hosts" "$ROOT/.hosts.nuevo"
             mv -- "$ROOT/.hosts.nuevo" "$ROOT/hosts"
@@ -949,30 +950,30 @@ cmd_instalar() {
         printf 'instalado=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     } > "$ROOT/.VERSION.nuevo"
     mv -f -- "$ROOT/.VERSION.nuevo" "$ROOT/VERSION"
-    msg "instalado $nueva_ver (commit ${commit:0:12}, sha256 ${binsha:0:12})"
+    msg "installed $nueva_ver (commit ${commit:0:12}, sha256 ${binsha:0:12})"
 
     if [ "$suelto" = 0 ] && [ "$SIN_UNIDADES" = 0 ]; then aplicar_units; fi
 
-    # Un `systemctl restart` fallido no debe abortar (set -e) ni dejar el host a medias:
-    # se pasa por la comprobación de salud y, si falla, rollback.
+    # A failed `systemctl restart` must not abort (set -e) or leave the host half-done:
+    # it goes through the health check and, if that fails, a rollback.
     local reinicio_ok=1
     reiniciar_servicios || reinicio_ok=0
     if salud; then
-        if [ "$reinicio_ok" = 0 ]; then msg "AVISO: el restart devolvió error, pero el servicio responde"; fi
-        msg "salud OK"
+        if [ "$reinicio_ok" = 0 ]; then msg "WARNING: restart returned an error, but the service responds"; fi
+        msg "health OK"
         avisar_deps
         retencion
         return 0
     fi
 
-    msg "ERROR: el servicio no está sano tras ${HEALTH_SECS}s"
+    msg "ERROR: the service is not healthy after ${HEALTH_SECS}s"
     if [ -n "$prev" ]; then
         msg "ROLLBACK a releases/$prev"
         aplicar_release "$prev" "$UNITS_TOCADAS"
         reiniciar_servicios || true
-        if salud; then msg "rollback completado: el host volvió a $prev"; else msg "ATENCIÓN: tras el rollback el servicio sigue sin responder; revisa journalctl"; fi
+        if salud; then msg "rollback completed: the host is back on $prev"; else msg "ATTENTION: after the rollback the service still does not respond; check journalctl"; fi
     else
-        msg "no había versión anterior: no se puede revertir; revisa journalctl"
+        msg "there was no previous version: cannot roll back; check journalctl"
     fi
     return 1
 }
@@ -981,52 +982,52 @@ cmd_revertir() {
     while [ $# -gt 0 ]; do
         case $1 in
             --sin-unidades) SIN_UNIDADES=1 ;;
-            *) die "uso: revertir [--sin-unidades]" ;;
+            *) die "usage: revertir [--sin-unidades]" ;;
         esac
         shift
     done
     requiere_root
     bloquear
-    [ -x "$ROOT/sentinux" ] || die "no hay nada instalado"
+    [ -x "$ROOT/sentinux" ] || die "nothing is installed"
     local cur objetivo="" d
     cur=$(nombre_release_actual)
-    # La más reciente del historial que no sea la activa (no depende del mtime)
+    # The most recent one in the history that is not the active one (independent of mtime)
     while IFS= read -r d; do
         if [ "$d" != "$cur" ] && [ -x "$ROOT/releases/$d/sentinux" ]; then objetivo=$d; break; fi
     done < <(lista_releases)
-    [ -n "$objetivo" ] || die "no hay ninguna release anterior"
+    [ -n "$objetivo" ] || die "there is no previous release"
     detectar_roles
     guardar_release "$cur"
-    msg "revirtiendo $cur -> $objetivo"
+    msg "reverting $cur -> $objetivo"
     aplicar_release "$objetivo" "$((1 - SIN_UNIDADES))"
-    reiniciar_servicios || msg "ERROR: algún restart falló"
+    reiniciar_servicios || msg "ERROR: some restart failed"
     if salud; then
-        msg "salud OK en $objetivo (para deshacer: revertir otra vez)"
+        msg "health OK on $objetivo (to undo: run revertir again)"
     else
-        msg "ATENCIÓN: $objetivo tampoco responde; revisa journalctl. La versión previa sigue en releases/$cur"
+        msg "ATTENTION: $objetivo does not respond either; check journalctl. The previous version is still in releases/$cur"
         return 1
     fi
 }
 
-# ---------------------------------------------------------------- addons-sync --
+# --------------------------------------------------------------- addons-sync --
 cmd_addons_sync() {
     local lista="" npos=0 ids=() id f errores=0 dir=$ETC/addons.enabled.d
     while [ $# -gt 0 ]; do
         case $1 in
             --instalar-deps) INST_DEPS=1 ;;
-            -) [ "$npos" = 0 ] || die "demasiados argumentos"; lista=-; npos=1 ;;
-            -*) die "opción desconocida: $1" ;;
-            *) [ "$npos" = 0 ] || die "uso: addons-sync <lista,separada,por,comas|-> [--instalar-deps]"; lista=$1; npos=1 ;;
+            -) [ "$npos" = 0 ] || die "too many arguments"; lista=-; npos=1 ;;
+            -*) die "unknown option: $1" ;;
+            *) [ "$npos" = 0 ] || die "usage: addons-sync <comma,separated,list|-> [--instalar-deps]"; lista=$1; npos=1 ;;
         esac
         shift
     done
-    [ "$npos" = 1 ] || die "uso: addons-sync <lista|-> [--instalar-deps]"
+    [ "$npos" = 1 ] || die "usage: addons-sync <list|-> [--instalar-deps]"
     if [ "$lista" != "-" ] && [ -n "$lista" ]; then
         local IFS=,
         # shellcheck disable=SC2206
         ids=($lista)
         unset IFS
-        for id in "${ids[@]}"; do es_id "$id" || die "id de addon no válido: $id"; done
+        for id in "${ids[@]}"; do es_id "$id" || die "invalid addon id: $id"; done
     fi
     requiere_root
     mkdir -p -- "$dir"
@@ -1035,17 +1036,17 @@ cmd_addons_sync() {
     for id in "${ids[@]}"; do
         f=$dir/$id.yaml
         if [ ! -d "$ROOT/addons/$id" ]; then
-            msg "ERROR: el addon '$id' no está en el paquete instalado ($ROOT/addons/$id)"
+            msg "ERROR: addon '$id' is not in the installed package ($ROOT/addons/$id)"
             errores=1
             continue
         fi
         if [ -e "$f" ] || [ -L "$f" ]; then
-            if gestionado "$f"; then msg "$id: ya activo (gestionado)"; else msg "$id: ya existe una activación manual; no se toca"; fi
+            if gestionado "$f"; then msg "$id: already enabled (managed)"; else msg "$id: a manual activation already exists; leaving it alone"; fi
         else
             printf '%s\nenabled: true\n' "$MARCA" > "$dir/.nuevo-$id"
             chmod 0644 -- "$dir/.nuevo-$id"
             mv -- "$dir/.nuevo-$id" "$f"
-            msg "$id: activado"
+            msg "$id: enabled"
         fi
     done
     shopt -s nullglob
@@ -1054,9 +1055,9 @@ cmd_addons_sync() {
         es_id "$id" || continue
         if gestionado "$f" && [[ $deseado != *" $id "* ]]; then
             rm -f -- "$f"
-            msg "$id: desactivado (lo había activado el deploy y ya no está en hosts.yaml)"
+            msg "$id: disabled (deploy had enabled it and it is no longer in hosts.yaml)"
         elif ! gestionado "$f" && [[ $deseado != *" $id "* ]]; then
-            msg "$id: activación manual (no gestionada); se deja como está"
+            msg "$id: manual activation (not managed); leaving it as is"
         fi
     done
     shopt -u nullglob
@@ -1064,7 +1065,7 @@ cmd_addons_sync() {
     for id in "${ids[@]}"; do
         [ -d "$ROOT/addons/$id" ] || continue
         falta=$(bins_faltantes "$id" | tr '\n' ' ')
-        if [ -n "$falta" ]; then msg "AVISO: '$id' necesita: ${falta}(no están en el PATH)"; fi
+        if [ -n "$falta" ]; then msg "WARNING: '$id' needs: ${falta}(not in PATH)"; fi
     done
     if [ "$INST_DEPS" = 1 ] && [ "${#ids[@]}" -gt 0 ]; then
         requiere_root
@@ -1073,8 +1074,8 @@ cmd_addons_sync() {
     return "$errores"
 }
 
-# ------------------------------------------------------------- config-sync ------
-resolver_host() { # fija HOST_ID: --host > $ETC/host-id > hostname corto
+# ------------------------------------------------------------ config-sync ------
+resolver_host() { # sets HOST_ID: --host > $ETC/host-id > short hostname
     local h=$HOST_ID
     if [ -z "$h" ] && [ -r "$ETC/host-id" ]; then h=$(head -n1 -- "$ETC/host-id" | tr -cd 'a-z0-9_-'); fi
     if [ -z "$h" ]; then h=$(hostname -s 2> /dev/null | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-' || true); fi
@@ -1082,81 +1083,81 @@ resolver_host() { # fija HOST_ID: --host > $ETC/host-id > hostname corto
     HOST_ID=$h
 }
 
-# Archivos por host: $ROOT/hosts/<host>/etc/<ruta> -> /etc/<ruta>. Solo se escribe si el destino no
-# existe o lleva la marca (primera línea) "# gestionado-por: sentinux-deploy"; nunca se pisa un archivo
-# sin marca (se reporta). $ROOT/hosts/<host>/retirar lista archivos de /etc a retirar:
-#     /etc/ruta/archivo [sha256:<64 hex>]
-# Se retira (se mueve a $ROOT/retirados/) solo si lleva la marca o su sha256 coincide con el indicado.
+# Per-host files: $ROOT/hosts/<host>/etc/<path> -> /etc/<path>. Written only if the destination does
+# not exist or carries the marker (first line) "# gestionado-por: sentinux-deploy"; a file without the
+# marker is never overwritten (it is reported). $ROOT/hosts/<host>/retirar lists /etc files to remove:
+#     /etc/path/file [sha256:<64 hex>]
+# A file is removed (moved to $ROOT/retirados/) only if it carries the marker or its sha256 matches.
 cmd_config_sync() {
     while [ $# -gt 0 ]; do
         case $1 in
-            --host) [ $# -ge 2 ] || die "--host necesita un valor"; es_id "$2" || die "host no válido"; HOST_ID=$2; shift ;;
-            *) die "uso: config-sync [--host <id>]" ;;
+            --host) [ $# -ge 2 ] || die "--host needs a value"; es_id "$2" || die "invalid host"; HOST_ID=$2; shift ;;
+            *) die "usage: config-sync [--host <id>]" ;;
         esac
         shift
     done
     resolver_host
-    [ -n "$HOST_ID" ] || die "no sé qué host soy: usa --host <id> o crea $ETC/host-id"
+    [ -n "$HOST_ID" ] || die "cannot tell which host this is: use --host <id> or create $ETC/host-id"
     requiere_root
     local base=$ROOT/hosts/$HOST_ID f rel dst err=0 sinmarca=0 hechos=0
     if [ ! -d "$base" ]; then
-        msg "config-sync: el paquete instalado no trae hosts/$HOST_ID; nada que hacer"
+        msg "config-sync: the installed package has no hosts/$HOST_ID; nothing to do"
         return 0
     fi
     if [ -d "$base/etc" ]; then
         while IFS= read -r f; do
             rel=${f#"$base"/etc/}
             if [[ ! $rel =~ ^[A-Za-z0-9._@+/-]+$ ]] || [[ $rel == *..* ]]; then
-                msg "ERROR: ruta no permitida en hosts/$HOST_ID/etc: $rel"
+                msg "ERROR: path not allowed in hosts/$HOST_ID/etc: $rel"
                 err=1
                 continue
             fi
             if [ "$(head -n1 -- "$f")" != "$MARCA" ]; then
-                msg "ERROR: $rel del paquete no lleva la marca '$MARCA' en la primera línea; no se instala"
+                msg "ERROR: $rel from the package does not carry the marker '$MARCA' on its first line; not installing"
                 err=1
                 continue
             fi
             dst=$ETCROOT/$rel
             if [ -e "$dst" ] || [ -L "$dst" ]; then
                 if ! gestionado "$dst"; then
-                    msg "SIN MARCA: $dst existe y no lo gestiona el deploy; NO se toca (añádele la marca en la primera línea o muévelo para que el deploy lo tome)"
+                    msg "NO MARKER: $dst exists and is not managed by deploy; NOT touched (add the marker on its first line or move it so deploy takes over)"
                     sinmarca=$((sinmarca + 1))
                     continue
                 fi
                 if [ "$(sha256_de "$dst")" = "$(sha256_de "$f")" ]; then
-                    msg "$rel: al día"
+                    msg "$rel: up to date"
                     continue
                 fi
             fi
             instalar_fichero "$f" "$dst"
-            msg "$rel: instalado/actualizado"
+            msg "$rel: installed/updated"
             hechos=$((hechos + 1))
         done < <(find "$base/etc" -type f | LC_ALL=C sort)
     fi
     if [ -f "$base/retirar" ]; then retirar_archivos "$base/retirar" || err=1; fi
-    msg "config-sync: $hechos escritos, $sinmarca sin marca (no tocados)"
+    msg "config-sync: $hechos written, $sinmarca without marker (not touched)"
     return "$err"
 }
 
-retirar_archivos() { # retirar_archivos <lista>
+retirar_archivos() { # retirar_archivos <list>
     local lista=$1 ruta sha extra dst real err=0 dest_dir=$ROOT/retirados stamp
     stamp=$(date -u +%Y%m%dT%H%M%SZ)
     while read -r ruta sha extra; do
         if [ -z "${ruta:-}" ] || [[ $ruta == \#* ]]; then continue; fi
         if [[ ! $ruta =~ ^/etc/[A-Za-z0-9._@+/-]+$ ]] || [[ $ruta == *..* ]] || [ -n "${extra:-}" ]; then
-            msg "ERROR: línea no válida en retirar: $ruta"
+            msg "ERROR: invalid line in retirar: $ruta"
             err=1
             continue
         fi
         if [ -n "${sha:-}" ] && [[ ! $sha =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            msg "ERROR: sha256 no válido en retirar para $ruta"
+            msg "ERROR: invalid sha256 in retirar for $ruta"
             err=1
             continue
         fi
         dst=$ETCROOT/${ruta#/etc/}
         if [ ! -e "$dst" ] && [ ! -L "$dst" ]; then continue; fi
         if [ -L "$dst" ] || [ ! -f "$dst" ]; then
-            msg "RETIRAR: $ruta no es un archivo regular; no se toca"
+            msg "RETIRAR: $ruta is not a regular file; leaving it alone"
             continue
         fi
         if gestionado "$dst" || { [ -n "${sha:-}" ] && [ "$(sha256_de "$dst")" = "${sha#sha256:}" ]; }; then
@@ -1165,30 +1166,30 @@ retirar_archivos() { # retirar_archivos <lista>
             real=$dest_dir/$(basename -- "$dst").$stamp
             mv -- "$dst" "$real"
             chmod 0600 -- "$real"
-            msg "retirado $ruta (copia en $real)"
+            msg "removed $ruta (copy in $real)"
         else
-            msg "RETIRAR: $ruta existe pero no lleva la marca ni coincide con el contenido conocido; no se toca (retíralo a mano)"
+            msg "RETIRAR: $ruta exists but has no marker and does not match the known content; leaving it alone (remove it by hand)"
         fi
     done < "$lista"
     return "$err"
 }
 
 cmd_esperado() {
-    [ $# -eq 1 ] || die "uso: esperado <commit>"
-    es_commit "$1" || die "commit no válido (7-40 hex en minúscula)"
+    [ $# -eq 1 ] || die "usage: esperado <commit>"
+    es_commit "$1" || die "invalid commit (7-40 lowercase hex)"
     requiere_root
     mkdir -p -- "$ETC"
     printf '%s\n' "$1" > "$ETC/.commit-esperado.nuevo"
     chmod 0644 -- "$ETC/.commit-esperado.nuevo"
     mv -f -- "$ETC/.commit-esperado.nuevo" "$ETC/commit-esperado"
-    msg "commit esperado de la flota: ${1:0:12}"
+    msg "fleet expected commit: ${1:0:12}"
 }
 
-# ---------------------------------------------------------------- permisos -----
+# -------------------------------------------------------------- permissions ----
 cmd_permisos() {
     local corregir=0 f modo malos=0
     while [ $# -gt 0 ]; do
-        case $1 in --corregir) corregir=1 ;; *) die "opción desconocida: $1" ;; esac
+        case $1 in --corregir) corregir=1 ;; *) die "unknown option: $1" ;; esac
         shift
     done
     if [ "$corregir" = 1 ]; then requiere_root; fi
@@ -1200,14 +1201,14 @@ cmd_permisos() {
             malos=$((malos + 1))
             if [ "$corregir" = 1 ]; then
                 chmod 0600 -- "$f"
-                msg "corregido $f ($modo -> 600)"
+                msg "fixed $f ($modo -> 600)"
             else
-                msg "PERMISOS ABIERTOS $f ($modo); usa 'permisos --corregir'"
+                msg "OPEN PERMISSIONS $f ($modo); use 'permisos --corregir'"
             fi
         fi
     done
     shopt -u nullglob
-    if [ "$malos" = 0 ]; then msg "permisos de configuración correctos"; fi
+    if [ "$malos" = 0 ]; then msg "configuration permissions are correct"; fi
     if [ "$corregir" = 0 ] && [ "$malos" -gt 0 ]; then return 1; fi
     return 0
 }
@@ -1216,10 +1217,10 @@ ayuda() { sed -n '2,/^[^#]/{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; }
 
 main() {
     if [ "${1:-}" = "--ssh" ]; then
-        [ $# -eq 2 ] || die "uso interno: --ssh \"<orden>\""
+        [ $# -eq 2 ] || die "internal usage: --ssh \"<command>\""
         local orig=$2 args
-        [ -n "$orig" ] || die "falta la orden (estado|instalar|revertir|limpiar|addons-sync|permisos|config-sync|esperado)"
-        [[ $orig =~ ^[A-Za-z0-9\ ._,=+/@:-]{1,4300}$ ]] || die "la orden contiene caracteres no permitidos"
+        [ -n "$orig" ] || die "missing command (estado|instalar|revertir|limpiar|addons-sync|permisos|config-sync|esperado)"
+        [[ $orig =~ ^[A-Za-z0-9\ ._,=+/@:-]{1,4300}$ ]] || die "the command contains characters that are not allowed"
         read -r -a args <<< "$orig"
         set -- "${args[@]}"
     fi
@@ -1238,7 +1239,7 @@ main() {
         salud-url) printf '%s
 ' "$HEALTH_URL" ;;
         "" | -h | --help | ayuda) ayuda ;;
-        *) die "subcomando desconocido: $sub" ;;
+        *) die "unknown subcommand: $sub" ;;
     esac
 }
 

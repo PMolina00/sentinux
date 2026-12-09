@@ -20,9 +20,9 @@ RestartSec=2
 RuntimeDirectory=sentinux
 RuntimeDirectoryPreserve=yes
 
-# Endurecimiento moderado. NO se activan ProtectKernelTunables/ProtectSystem: el kiosk escribe el
-# brillo en /sys/class/backlight y los addons pueden necesitar escribir en el sistema.
-# Probar primero en un host con el addon más pesado activo (docs/dev/despliegue.md).
+# Moderate hardening. ProtectKernelTunables/ProtectSystem are NOT enabled: the kiosk writes the
+# brightness to /sys/class/backlight and addons may need to write to the system.
+# Try it first on a host with the heaviest addon enabled (docs/dev/despliegue.md).
 NoNewPrivileges=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 RestrictNamespaces=yes
