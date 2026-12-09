@@ -49,7 +49,7 @@ On the host (`ssh nodo3`):
 sha256sum /tmp/sentinux-install   # must be IDENTICAL to the one on the build machine
 sudo install -o root -g root -m 0755 /tmp/sentinux-install /usr/local/sbin/sentinux-install
 
-# 2. Directorios de configuración del host (the deploy NEVER deletes them)
+# 2. Host configuration directories (the deploy NEVER deletes them)
 sudo install -d -m 0755 /etc/sentinux /etc/sentinux/addons.enabled.d
 
 # 3. sudoers: replace <USER> and VALIDATE before installing it
