@@ -2,7 +2,7 @@
 # the core gives it and waits for a key to return to the dashboard.
 # Enable on a host:  touch /etc/sentinux/addons.enabled.d/demo-vista.yaml
 id: demo-vista
-name: Demo vista
+name: View Demo
 version: 1.0.0
 api: 1
 kind: view

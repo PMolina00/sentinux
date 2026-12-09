@@ -5,7 +5,7 @@
 # Different units (another host): in the activation file
 #   env: { RESTIC_UNITS: "respaldo-diario", RESTIC_CHECK_UNITS: "" }
 id: restic
-name: Respaldos
+name: Backups
 version: 1.0.0
 api: 1
 kind: data
