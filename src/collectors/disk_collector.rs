@@ -30,7 +30,9 @@ pub struct DiskCollector {
 fn busy_flag(path: &str) -> Arc<AtomicBool> {
     static REGISTRY: OnceLock<Mutex<HashMap<String, Arc<AtomicBool>>>> = OnceLock::new();
     let reg = REGISTRY.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut map = reg.lock().unwrap_or_else(|e| e.into_inner());
+    let mut map = reg
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     map.entry(path.to_string())
         .or_insert_with(|| Arc::new(AtomicBool::new(false)))
         .clone()

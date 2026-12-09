@@ -218,7 +218,7 @@ impl AddonData {
 pub fn normalize_key(s: &str) -> String {
     let mut out = String::new();
     let mut last_us = true;
-    for c in s.chars().flat_map(|c| c.to_lowercase()) {
+    for c in s.chars().flat_map(char::to_lowercase) {
         if c.is_ascii_alphanumeric() {
             out.push(c);
             last_us = false;

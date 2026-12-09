@@ -189,7 +189,9 @@ pub fn spawn_collectors(cfg: &AppConfig, ctx: &CollectorCtx, seed: Seed) -> Vec<
                 let (sys_cfg, docker_cfg) = (sys_cfg.clone(), docker_cfg.clone());
                 async move {
                     tokio::task::spawn_blocking(move || {
-                        let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+                        let mut guard = state
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
                         let collector =
                             guard.get_or_insert_with(|| SystemCollector::new(sys_cfg, docker_cfg));
                         DataUpdate::System(Box::new(collector.collect()))
@@ -762,7 +764,7 @@ mod tests {
             version: String::new(),
             api: 1,
             kind: crate::models::AddonKind::View,
-            argv: argv.iter().map(|s| s.to_string()).collect(),
+            argv: argv.iter().map(std::string::ToString::to_string).collect(),
             cwd: None,
             interval: Duration::from_secs(10),
             timeout: Duration::from_secs(2),

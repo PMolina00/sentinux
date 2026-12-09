@@ -245,8 +245,7 @@ fn to_ansi256(c: Color) -> Color {
             .iter()
             .enumerate()
             .min_by_key(|(_, l)| (v as i32 - **l as i32).abs())
-            .map(|(i, _)| i as u8)
-            .unwrap_or(0)
+            .map_or(0, |(i, _)| i as u8)
     };
     let (ri, gi, bi) = (nearest(r), nearest(g), nearest(b));
     let cube = (
@@ -296,8 +295,7 @@ fn to_ansi16(c: Color) -> Color {
     ANSI16
         .iter()
         .min_by_key(|(_, v)| dist2((r, g, b), *v))
-        .map(|(c, _)| *c)
-        .unwrap_or(Color::Reset)
+        .map_or(Color::Reset, |(c, _)| *c)
 }
 
 /// Mezcla `c` hacia `reference` en `t`, reduciendo la mezcla de a 5% mientras
@@ -332,8 +330,7 @@ fn to_ansi16_accent(c: Color, taken: &[Color]) -> Color {
         .iter()
         .filter(|(n, _)| !taken.contains(n) && !(saturated && neutral(n)))
         .min_by_key(|(_, v)| dist2((r, g, b), *v))
-        .map(|(n, _)| *n)
-        .unwrap_or_else(|| to_ansi16(c))
+        .map_or_else(|| to_ansi16(c), |(n, _)| *n)
 }
 
 /// Versión apagada de un color con nombre (para atenuar `monochrome`).

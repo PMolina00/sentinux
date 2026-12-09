@@ -63,7 +63,12 @@ pub fn render_help_overlay_with(f: &mut Frame, area: Rect, ctx: &Ctx, extra: &[(
         .collect();
 
     // Borde (2) + margen derecho (1)
-    let content_width = lines.iter().map(|l| l.width()).max().unwrap_or(20) as u16 + 3;
+    let content_width = lines
+        .iter()
+        .map(ratatui::prelude::Line::width)
+        .max()
+        .unwrap_or(20) as u16
+        + 3;
     let title_width = cell_width(ctx.i18n.hud_help_label()) as u16 + 16;
     let width = content_width.max(title_width).min(area.width);
     let height = (lines.len() as u16 + 2).min(area.height);

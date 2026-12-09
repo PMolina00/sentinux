@@ -52,7 +52,10 @@ impl Default for Config {
             drm_connector: None,
             mpv_bin: "mpv".into(),
             mpv_extra: vec![],
-            extensions: DEFAULT_EXTS.iter().map(|s| s.to_string()).collect(),
+            extensions: DEFAULT_EXTS
+                .iter()
+                .map(std::string::ToString::to_string)
+                .collect(),
             preview: true,
             poll_secs: 3,
             sw_decode_max_height: None,
@@ -77,7 +80,10 @@ impl Config {
             .filter(|e| !e.is_empty())
             .collect();
         if self.extensions.is_empty() {
-            self.extensions = DEFAULT_EXTS.iter().map(|s| s.to_string()).collect();
+            self.extensions = DEFAULT_EXTS
+                .iter()
+                .map(std::string::ToString::to_string)
+                .collect();
         }
         self.vt = self.vt.clamp(1, 63);
         self.return_vt = self.return_vt.clamp(1, 63);

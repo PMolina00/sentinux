@@ -22,6 +22,11 @@ pub fn cell_width(s: &str) -> usize {
     UnicodeWidthStr::width(s)
 }
 
+/// Total width in terminal cells of a row of spans.
+pub fn spans_width(spans: &[Span]) -> usize {
+    spans.iter().map(|s| cell_width(&s.content)).sum()
+}
+
 /// Corta `s` para que ocupe como máximo `max` celdas, sin partir grafemas.
 /// Si corta, termina en `…` (que cuenta 1 celda).
 pub fn truncate_cells(s: &str, max: usize) -> String {
@@ -246,15 +251,15 @@ impl<'a> HudFrame<'a> {
 
         let code = self
             .code
-            .map(|c| format!(" {} ", c))
+            .map(|c| format!(" {c} "))
             .filter(|c| used + cell_width(c) <= avail);
-        let code_w = code.as_deref().map(cell_width).unwrap_or(0);
+        let code_w = code.as_deref().map_or(0, cell_width);
 
         buf.set_stringn(x, y, &label, avail, label_style);
 
         if ctx.jp {
             if let Some(jp) = self.jp {
-                let jp = format!("{} ", jp);
+                let jp = format!("{jp} ");
                 let jw = cell_width(&jp);
                 if used + jw + code_w <= avail {
                     buf.set_stringn(x + used as u16, y, &jp, jw, dim);
@@ -832,7 +837,7 @@ impl<'a> TitleCard<'a> {
     /// Ancho ideal en celdas: dígitos + separación + el texto más largo + eco.
     pub fn width(&self, ctx: &Ctx) -> u16 {
         let num = crate::ui::widgets::BigClock::width(&self.number) as usize;
-        let text = cell_width(&self.title).max(self.meta.as_deref().map(cell_width).unwrap_or(0));
+        let text = cell_width(&self.title).max(self.meta.as_deref().map_or(0, cell_width));
         let jp = if ctx.jp && self.jp.is_some() { 3 } else { 0 };
         (num + 2 + text + jp).min(u16::MAX as usize) as u16
     }

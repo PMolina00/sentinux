@@ -7,8 +7,8 @@ use crate::ui::components::render_header;
 use crate::ui::components::system_card::{fill_well, gap, pad_cells, row};
 use crate::ui::views::dashboard_view::column_gap;
 use crate::ui::widgets::{
-    cell_width, pad_num, truncate_cells, HudFrame, LampState, Readout, SegmentMeter, StatusLamp,
-    Tone,
+    cell_width, pad_num, spans_width, truncate_cells, HudFrame, LampState, Readout, SegmentMeter,
+    StatusLamp, Tone,
 };
 use crate::ui::Ctx;
 use chrono::Local;
@@ -118,11 +118,6 @@ pub fn render_nodes_grid(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
             }
         }
     }
-}
-
-/// Ancho en celdas de una fila de spans.
-fn line_cells(spans: &[Span]) -> usize {
-    spans.iter().map(|s| cell_width(&s.content)).sum()
 }
 
 /// Disco más lleno: (punto de montaje, % usado).
@@ -256,7 +251,7 @@ fn render_node_card(f: &mut Frame, area: Rect, node: &NodeSummary, ctx: &Ctx) {
     // La antigüedad va en la fila 0 si entra; si no, al final de la fila 4
     let mut age = (!node.local).then(|| age_span(node.age_secs, node.online, node.interval, ctx));
     if let Some(a) = age.take_if(|a| {
-        line_cells(&status) + 2 + cell_width(&a.content) <= inner.width as usize
+        spans_width(&status) + 2 + cell_width(&a.content) <= inner.width as usize
             || node.system.is_none()
     }) {
         status.push(gap());
@@ -264,7 +259,7 @@ fn render_node_card(f: &mut Frame, area: Rect, node: &NodeSummary, ctx: &Ctx) {
     }
     // Aviso discreto (versión distinta) en la fila 0 solo si entra
     if let Some(n) = node.note.as_deref().filter(|_| node.online) {
-        if line_cells(&status) + 2 + cell_width(n) <= inner.width as usize {
+        if spans_width(&status) + 2 + cell_width(n) <= inner.width as usize {
             status.push(gap());
             status.push(Span::styled(n.to_string(), Style::default().fg(t.caution)));
         }
@@ -300,10 +295,10 @@ fn render_node_card(f: &mut Frame, area: Rect, node: &NodeSummary, ctx: &Ctx) {
     };
 
     // Filas 1-3: medidores con el label alineado
-    let disk_label = node
-        .disk
-        .map(|(mount, _)| format!("DSK {}", truncate_cells(mount, 10)))
-        .unwrap_or_else(|| "DSK".to_string());
+    let disk_label = node.disk.map_or_else(
+        || "DSK".to_string(),
+        |(mount, _)| format!("DSK {}", truncate_cells(mount, 10)),
+    );
     let label_w = cell_width(&disk_label).max(3);
     let meters = [
         Some(meter_line(

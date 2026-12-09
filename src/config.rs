@@ -945,14 +945,13 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> anyhow::Result<()> {
         Some(d) if !d.as_os_str().is_empty() => d.to_path_buf(),
         _ => std::path::PathBuf::from("."),
     };
-    let file_name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| "config.yaml".to_string());
+    let file_name = path.file_name().map_or_else(
+        || "config.yaml".to_string(),
+        |n| n.to_string_lossy().to_string(),
+    );
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.subsec_nanos())
-        .unwrap_or(0);
+        .map_or(0, |d| d.subsec_nanos());
     let tmp = dir.join(format!(".{file_name}.tmp-{}-{nonce}", std::process::id()));
 
     let mut opts = fs::OpenOptions::new();

@@ -67,7 +67,7 @@ fn event_line(event: &CalendarEventItem, today: &str, ctx: &Ctx) -> Line<'static
     if !event.tag.is_empty() {
         spans.push(Span::styled(
             format!(" ({})", event.tag),
-            Style::default().fg(tone.map(|x| x.color(ctx)).unwrap_or(t.ink_muted)),
+            Style::default().fg(tone.map_or(t.ink_muted, |x| x.color(ctx))),
         ));
     }
     // La prioridad lleva palabra, no solo color

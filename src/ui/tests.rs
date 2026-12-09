@@ -1027,7 +1027,12 @@ fn ask_app(
     tokio::runtime::Runtime,
     std::sync::mpsc::Receiver<String>,
 ) {
-    let (addr, rx) = fake_ask_agent(answers.iter().map(|a| a.to_string()).collect());
+    let (addr, rx) = fake_ask_agent(
+        answers
+            .iter()
+            .map(std::string::ToString::to_string)
+            .collect(),
+    );
     let mut config = sample_app().config.clone();
     config
         .remote_nodes
@@ -1197,7 +1202,7 @@ fn many_turns_stay_scrollable_and_inside_the_popup_at_80x24() {
                 .join("\n")
         })
         .collect();
-    let refs: Vec<&str> = answers.iter().map(|a| a.as_str()).collect();
+    let refs: Vec<&str> = answers.iter().map(std::string::String::as_str).collect();
     let (mut app, rt, rx) = ask_app(&refs);
     for t in 1..=4 {
         ask_turn(&mut app, &rt, &rx, &format!("preg-t{t}"));
@@ -1274,7 +1279,7 @@ fn history_survives_closing_and_failed_turns_stay_out_of_it() {
 #[test]
 fn history_keeps_only_the_last_six_turns() {
     let answers: Vec<String> = (1..=8).map(|n| format!("resp-{n:02}")).collect();
-    let refs: Vec<&str> = answers.iter().map(|a| a.as_str()).collect();
+    let refs: Vec<&str> = answers.iter().map(std::string::String::as_str).collect();
     let (mut app, rt, rx) = ask_app(&refs);
     let mut prompts = Vec::new();
     for n in 1..=8 {

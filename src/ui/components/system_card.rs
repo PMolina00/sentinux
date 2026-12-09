@@ -86,7 +86,7 @@ fn word_span(word: &str, tone: Tone, ctx: &Ctx) -> Span<'static> {
 pub(crate) fn pct_spans(label: &str, pct: f32, ctx: &Ctx) -> Vec<Span<'static>> {
     let meter = SegmentMeter::new(pct as f64 / 100.0);
     let tone = level_tone(meter.value, meter.warn, meter.crit);
-    let mut spans = Readout::new(label, format!("{:.0}", pct))
+    let mut spans = Readout::new(label, format!("{pct:.0}"))
         .unit("%")
         .tone(tone)
         .spans(ctx);
@@ -111,7 +111,7 @@ pub(crate) fn temp_spans(
     } else {
         (Tone::Ink, None)
     };
-    let mut spans = Readout::new(label, format!("{:.1}", celsius))
+    let mut spans = Readout::new(label, format!("{celsius:.1}"))
         .unit("°C")
         .tone(tone)
         .spans(ctx);
@@ -347,7 +347,7 @@ pub fn render_system_card_hist(
                 ),
                 Span::styled(format!("{:>5.1}", proc.cpu_usage), value),
                 Span::styled("% CPU ", muted),
-                Span::styled(format!("{:>6.1}", mem_mb), value),
+                Span::styled(format!("{mem_mb:>6.1}"), value),
                 Span::styled(" MB", muted),
             ]));
         }

@@ -169,8 +169,10 @@ impl BrightnessManager {
             .device_dir
             .as_ref()
             .and_then(|p| p.file_name())
-            .map(|f| f.to_string_lossy().to_string())
-            .unwrap_or_else(|| "Virtual / Simulado".to_string());
+            .map_or_else(
+                || "Virtual / Simulado".to_string(),
+                |f| f.to_string_lossy().to_string(),
+            );
 
         BrightnessMetrics {
             current_percent: self.current_percent,

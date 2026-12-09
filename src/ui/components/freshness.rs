@@ -77,8 +77,9 @@ pub fn overlay(buf: &mut Buffer, area: Rect, code: &str, fresh: Freshness, ctx: 
     // El código va a la derecha y entre espacios (`NOD` no es `NODOS`)
     let code_x = row
         .rfind(&format!(" {code} "))
-        .map(|byte| row[..byte].chars().count() as u16 + 1)
-        .unwrap_or(area.width.saturating_sub(2));
+        .map_or(area.width.saturating_sub(2), |byte| {
+            row[..byte].chars().count() as u16 + 1
+        });
     let tw = cell_width(&text) as u16;
     // Deja una celda de borde entre el texto y el código (o el esquinero)
     let end = area.x + code_x.saturating_sub(2);

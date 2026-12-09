@@ -181,7 +181,7 @@ pub mod tests {
     fn exts() -> Vec<String> {
         crate::config::DEFAULT_EXTS
             .iter()
-            .map(|s| s.to_string())
+            .map(std::string::ToString::to_string)
             .collect()
     }
 

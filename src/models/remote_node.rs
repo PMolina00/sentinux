@@ -321,17 +321,11 @@ impl RemoteNodeMetrics {
     }
 
     pub fn cpu_percent(&self) -> f32 {
-        self.system
-            .as_ref()
-            .map(|s| s.cpu_global_usage)
-            .unwrap_or(0.0)
+        self.system.as_ref().map_or(0.0, |s| s.cpu_global_usage)
     }
 
     pub fn ram_percent(&self) -> f32 {
-        self.system
-            .as_ref()
-            .map(|s| s.ram_used_percent)
-            .unwrap_or(0.0)
+        self.system.as_ref().map_or(0.0, |s| s.ram_used_percent)
     }
 
     pub fn ram_used_formatted(&self) -> String {

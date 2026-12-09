@@ -135,7 +135,9 @@ pub fn request_redraw() {
     if WAKE_PENDING.swap(true, Ordering::AcqRel) {
         return;
     }
-    let guard = WAKE_TX.lock().unwrap_or_else(|e| e.into_inner());
+    let guard = WAKE_TX
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     match guard.as_ref() {
         Some(tx) if tx.send(AppEvent::Key(wake_key())).is_ok() => {}
         _ => WAKE_PENDING.store(false, Ordering::Release),
@@ -367,7 +369,9 @@ impl EventHandler {
     fn without_input_tick(tick: Duration) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
         {
-            let mut wake = WAKE_TX.lock().unwrap_or_else(|e| e.into_inner());
+            let mut wake = WAKE_TX
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             *wake = Some(tx.clone());
             WAKE_PENDING.store(false, Ordering::Release);
         }

@@ -539,8 +539,7 @@ async fn status_json(
         let guard = cache.read().await;
         return guard
             .as_ref()
-            .map(|c| c.payload_json.clone())
-            .unwrap_or_else(|| "{}".to_string());
+            .map_or_else(|| "{}".to_string(), |c| c.payload_json.clone());
     };
     let disk_metrics = disks.collect().await;
     let payload = AgentStatusPayload {
@@ -976,7 +975,7 @@ pub async fn run_agent(config: AppConfig) -> Result<()> {
         Ok(l) => l,
         Err(e) => {
             eprintln!("============================================================");
-            eprintln!("Error iniciando el Agente en {}: {}", bind_addr, e);
+            eprintln!("Error iniciando el Agente en {bind_addr}: {e}");
             if e.kind() == std::io::ErrorKind::AddrInUse {
                 eprintln!("El puerto {} ya está en uso en este servidor (por ejemplo por Cockpit u otro servicio).", config.agent.port);
                 eprintln!("Puedes cambiar el puerto en config.yaml (sección 'agent: port:') o usar '--port 9095'.");
@@ -1029,7 +1028,7 @@ pub async fn run_agent(config: AppConfig) -> Result<()> {
 
     println!("============================================================");
     println!("Sentinux Metrics Agent (Modo Demonio / Daemon)");
-    println!("Escuchando en: http://{}", bind_addr);
+    println!("Escuchando en: http://{bind_addr}");
     println!("Endpoints disponibles:");
     println!("   - GET /api/status  (JSON de CPU, RAM, Discos, Procesos, Docker)");
     println!(

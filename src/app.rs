@@ -686,8 +686,7 @@ impl App {
             None => self
                 .config_path
                 .parent()
-                .map(|p| p.join("themes"))
-                .unwrap_or_else(|| PathBuf::from("themes")),
+                .map_or_else(|| PathBuf::from("themes"), |p| p.join("themes")),
         }
     }
 
@@ -1295,7 +1294,7 @@ impl App {
                     KeyCode::Home => scroll.set(0),
                     KeyCode::End => scroll.set(u16::MAX),
                     // Otra pregunta
-                    KeyCode::Char('p') | KeyCode::Char('/') => {
+                    KeyCode::Char('p' | '/') => {
                         self.assist.ask.input.clear();
                         self.assist.ask.phase = AskPhase::Input;
                     }
@@ -1304,7 +1303,7 @@ impl App {
             }
             AskPhase::Failed => match key.code {
                 KeyCode::Esc => self.close_ask(),
-                KeyCode::Enter | KeyCode::Char('p') | KeyCode::Char('/') => {
+                KeyCode::Enter | KeyCode::Char('p' | '/') => {
                     self.assist.ask.phase = AskPhase::Input;
                 }
                 _ => {}
@@ -1415,7 +1414,7 @@ impl App {
             // Salida pendiente de confirmar: q confirma, cualquier otra tecla cancela
             ViewMode::Dashboard if pending(self.quit_pending) => {
                 self.quit_pending = None;
-                if matches!(key.code, KeyCode::Char('q') | KeyCode::Char('Q')) {
+                if matches!(key.code, KeyCode::Char('q' | 'Q')) {
                     self.running = false;
                 }
             }
@@ -1463,7 +1462,7 @@ impl App {
                 KeyCode::Char('x') if self.current_tab() == Tab::Assistant => {
                     self.activate_selected(Some(ItemKind::Task));
                 }
-                KeyCode::Char('p') | KeyCode::Char('/') if self.config.assistant.enabled => {
+                KeyCode::Char('p' | '/') if self.config.assistant.enabled => {
                     self.open_ask();
                 }
                 // Con una confirmación pendiente (franja en pantalla), Esc la cancela sin salir
@@ -1496,18 +1495,16 @@ impl App {
                     self.show_notices = true;
                 }
                 // Vista pared
-                KeyCode::Char('w') | KeyCode::Char('W') => self.wall = !self.wall,
+                KeyCode::Char('w' | 'W') => self.wall = !self.wall,
                 // Saltar a una pestaña por inicial: n + letra (la g es de la galería)
-                KeyCode::Char('n') | KeyCode::Char('N') => {
+                KeyCode::Char('n' | 'N') => {
                     self.jump_pending = Some(Instant::now() + PREFIX_WINDOW);
                 }
                 // Ctrl+R desde el dashboard: reinicio completo con doble pulsación
-                KeyCode::Char('r') | KeyCode::Char('R')
-                    if key.modifiers.contains(KeyModifiers::CONTROL) =>
-                {
+                KeyCode::Char('r' | 'R') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                     self.press_reexec();
                 }
-                KeyCode::Char('c') | KeyCode::Char('C') => self.enter_config(),
+                KeyCode::Char('c' | 'C') => self.enter_config(),
                 KeyCode::Tab => {
                     self.next_tab();
                 }
@@ -1521,15 +1518,15 @@ impl App {
                 KeyCode::Char('0') => self.set_tab(9),
                 KeyCode::Right => self.next_tab(),
                 KeyCode::Left => self.prev_tab(),
-                KeyCode::Char('s') | KeyCode::Char(' ') => {
+                KeyCode::Char('s' | ' ') => {
                     // Entrar manualmente al modo salvapantalla ambiental
                     self.enter_standby();
                 }
-                KeyCode::Char('+') | KeyCode::Char('=') => {
+                KeyCode::Char('+' | '=') => {
                     self.brightness_mgr.increase(5);
                     self.brightness = self.brightness_mgr.get_metrics();
                 }
-                KeyCode::Char('-') | KeyCode::Char('_') => {
+                KeyCode::Char('-' | '_') => {
                     self.brightness_mgr.decrease(5);
                     self.brightness = self.brightness_mgr.get_metrics();
                 }
@@ -1589,8 +1586,8 @@ impl App {
             matches!(key.code, KeyCode::Enter | KeyCode::Char(' '))
                 && button_at(self.config_selected_idx) == Some(b)
         };
-        let is_reexec_key = (ctrl && matches!(key.code, KeyCode::Char('r') | KeyCode::Char('R')))
-            || on_button(Button::Reexec);
+        let is_reexec_key =
+            (ctrl && matches!(key.code, KeyCode::Char('r' | 'R'))) || on_button(Button::Reexec);
         let is_leave_key =
             matches!(key.code, KeyCode::Esc | KeyCode::Char('q')) || on_button(Button::Discard);
         if (confirming_discard && !is_leave_key) || (confirming_reexec && !is_reexec_key) {
@@ -1599,7 +1596,7 @@ impl App {
         }
         match key.code {
             // Ctrl+R: reiniciar el proceso (doble pulsación)
-            KeyCode::Char('r') | KeyCode::Char('R') if ctrl => self.press_reexec(),
+            KeyCode::Char('r' | 'R') if ctrl => self.press_reexec(),
             // R: recarga completa desde disco
             KeyCode::Char('R') => self.hard_reload(),
             // L / F2: registro de avisos
@@ -1625,9 +1622,7 @@ impl App {
                 None => self.adjust_config_item(true),
             },
             // S, W o Ctrl+S: guardar y aplicar
-            KeyCode::Char('s') | KeyCode::Char('S') | KeyCode::Char('w') | KeyCode::Char('W') => {
-                self.request_save()
-            }
+            KeyCode::Char('s' | 'S' | 'w' | 'W') => self.request_save(),
             _ => {}
         }
     }

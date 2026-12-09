@@ -10,7 +10,8 @@
 use crate::app::{App, ConfigState};
 use crate::ui::config_form::{self, Button, Kind, Value, FIELDS};
 use crate::ui::widgets::hud::{
-    cell_width, kbd, truncate_cells, FrameVariant, HudFrame, LampState, Scanner, StatusLamp,
+    cell_width, kbd, spans_width, truncate_cells, FrameVariant, HudFrame, LampState, Scanner,
+    StatusLamp,
 };
 use crate::ui::Ctx;
 use ratatui::buffer::Buffer;
@@ -31,10 +32,6 @@ const VALUE_COL: usize = 30;
 
 pub fn render_config_view(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     render_config_ctx(f.buffer_mut(), area, app, ctx);
-}
-
-fn spans_width(spans: &[Span]) -> usize {
-    spans.iter().map(|s| cell_width(&s.content)).sum()
 }
 
 /// `‹ sec9 ›` en signal (ASCII `< sec9 >`).

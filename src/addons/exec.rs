@@ -664,7 +664,7 @@ mod tests {
             version: String::new(),
             api: 1,
             kind: AddonKind::Data,
-            argv: argv.iter().map(|s| s.to_string()).collect(),
+            argv: argv.iter().map(std::string::ToString::to_string).collect(),
             cwd: None,
             interval: Duration::from_secs(10),
             timeout: Duration::from_secs(5),

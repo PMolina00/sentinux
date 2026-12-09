@@ -207,7 +207,7 @@ impl App {
             self.notice = Some("ya estas en la raiz (Tab cambia de raiz)".into());
             return;
         }
-        if let Some(p) = self.cwd.parent().map(|p| p.to_path_buf()) {
+        if let Some(p) = self.cwd.parent().map(std::path::Path::to_path_buf) {
             let prev = self.cwd.clone();
             self.go(&p);
             // dejar la seleccion sobre la carpeta de la que venimos
@@ -300,7 +300,7 @@ impl App {
                 }
                 KeyCode::Backspace | KeyCode::Left | KeyCode::Char('h') => self.go_up(),
                 KeyCode::Tab => self.cycle_root(),
-                KeyCode::Char('o') | KeyCode::Char(' ') => self.open_gallery(),
+                KeyCode::Char('o' | ' ') => self.open_gallery(),
                 _ => {}
             },
             Screen::Gallery => match k.code {

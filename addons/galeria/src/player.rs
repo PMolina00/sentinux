@@ -267,7 +267,7 @@ fn read_tail(p: &Path) -> String {
     let Ok(mut f) = std::fs::File::open(p) else {
         return String::new();
     };
-    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let len = f.metadata().map_or(0, |m| m.len());
     let _ = f.seek(SeekFrom::Start(len.saturating_sub(16 * 1024)));
     let mut buf = Vec::new();
     let _ = f.take(16 * 1024).read_to_end(&mut buf);

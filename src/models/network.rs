@@ -60,7 +60,7 @@ impl NetworkMetrics {
         } else if val >= KB {
             format!("{:.1} KB/s", val / KB)
         } else {
-            format!("{:.0} B/s", val)
+            format!("{val:.0} B/s")
         }
     }
 }

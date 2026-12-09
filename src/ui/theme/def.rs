@@ -175,7 +175,7 @@ impl ThemeDef {
     pub fn build(&self, id: &'static str, fallback: &ColorTable) -> Theme {
         let c = self.colors;
         let req = |own: Option<ThemeColor>, fb: Option<ThemeColor>| {
-            own.or(fb).map(|x| x.0).unwrap_or(Color::Reset)
+            own.or(fb).map_or(Color::Reset, |x| x.0)
         };
         let paint = self.paint_background.unwrap_or(true);
         let surface = |own: Option<ThemeColor>, fb: Option<ThemeColor>| {
@@ -197,8 +197,7 @@ impl ThemeDef {
             _ => reference,
         };
         let soft = |own: Option<ThemeColor>, accent: Color| {
-            own.map(|x| x.0)
-                .unwrap_or_else(|| mix(accent, reference, 0.82))
+            own.map_or_else(|| mix(accent, reference, 0.82), |x| x.0)
         };
 
         let line = req(c.line, fallback.line);
@@ -214,8 +213,7 @@ impl ThemeDef {
         let on_signal = req(c.on_signal, fallback.on_signal);
         let tick = c
             .tick
-            .map(|x| x.0)
-            .unwrap_or_else(|| mix(line_strong, panel_ref, 0.45));
+            .map_or_else(|| mix(line_strong, panel_ref, 0.45), |x| x.0);
 
         let series_default = [signal, signal, data, data, nominal, caution];
         let ramp_default = [nominal, signal, caution, alert, alert];
@@ -252,17 +250,16 @@ impl ThemeDef {
             data_soft: soft(c.data_soft, data),
             caution,
             caution_soft: soft(c.caution_soft, caution),
-            on_caution: c.on_caution.map(|x| x.0).unwrap_or(on_signal),
+            on_caution: c.on_caution.map_or(on_signal, |x| x.0),
             alert,
             alert_soft: soft(c.alert_soft, alert),
-            on_alert: c.on_alert.map(|x| x.0).unwrap_or(on_signal),
+            on_alert: c.on_alert.map_or(on_signal, |x| x.0),
             nominal,
-            focus: c.focus.map(|x| x.0).unwrap_or(signal),
+            focus: c.focus.map_or(signal, |x| x.0),
             selection: c
                 .selection
-                .map(|x| x.0)
-                .unwrap_or_else(|| mix(signal, panel_ref, 0.78)),
-            stale: c.stale.map(|x| x.0).unwrap_or(ink_dim),
+                .map_or_else(|| mix(signal, panel_ref, 0.78), |x| x.0),
+            stale: c.stale.map_or(ink_dim, |x| x.0),
             series,
             ramp,
         }

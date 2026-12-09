@@ -23,7 +23,7 @@ fn intern(id: &str) -> &'static str {
     let mut ids = IDS
         .get_or_init(|| Mutex::new(Vec::new()))
         .lock()
-        .unwrap_or_else(|e| e.into_inner());
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(s) = ids.iter().find(|s| **s == id) {
         return s;
     }
@@ -119,12 +119,14 @@ impl ThemeRegistry {
             night,
             mode,
         };
-        let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        let mut cache = self
+            .cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         *cache.entry(key).or_insert_with(|| {
             let base = if mode == ColorMode::Mono {
                 self.index("monochrome")
-                    .map(|i| self.themes[i])
-                    .unwrap_or(self.themes[idx])
+                    .map_or(self.themes[idx], |i| self.themes[i])
             } else {
                 self.themes[idx]
             };
@@ -258,13 +260,19 @@ impl ThemeStore {
         &self,
         dir: impl FnOnce() -> Option<std::path::PathBuf>,
     ) -> std::sync::Arc<ThemeRegistry> {
-        let mut slot = self.reg.lock().unwrap_or_else(|e| e.into_inner());
+        let mut slot = self
+            .reg
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         slot.get_or_insert_with(|| std::sync::Arc::new(ThemeRegistry::load(dir().as_deref())))
             .clone()
     }
 
     pub fn invalidate(&self) {
-        *self.reg.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self
+            .reg
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
 }
 

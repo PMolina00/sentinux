@@ -89,7 +89,7 @@ impl NetCollector {
         let address = if target.contains(':') {
             target.to_string()
         } else {
-            format!("{}:53", target) // Por defecto DNS port 53 (rápido y común para 1.1.1.1 o 8.8.8.8)
+            format!("{target}:53") // Por defecto DNS port 53 (rápido y común para 1.1.1.1 o 8.8.8.8)
         };
 
         let start = Instant::now();

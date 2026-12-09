@@ -24,11 +24,15 @@ static CURRENT: Mutex<SelfMetrics> = Mutex::new(SelfMetrics {
 
 /// Últimas métricas propias publicadas (ceros hasta la primera muestra).
 pub fn current() -> SelfMetrics {
-    *CURRENT.lock().unwrap_or_else(|e| e.into_inner())
+    *CURRENT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 pub(crate) fn publish(m: SelfMetrics) {
-    *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = m;
+    *CURRENT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = m;
 }
 
 /// Muestreador del propio proceso: refresca solo su PID (barato) como mucho

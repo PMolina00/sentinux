@@ -330,21 +330,20 @@ impl AddonsSnapshot {
 }
 
 pub fn clamp_interval(secs: Option<u64>, default: Duration) -> Duration {
-    secs.map(Duration::from_secs)
-        .unwrap_or(default)
+    secs.map_or(default, Duration::from_secs)
         .clamp(limits::MIN_INTERVAL, limits::MAX_INTERVAL)
 }
 
 pub fn clamp_timeout(ms: Option<u64>) -> Duration {
-    ms.map(Duration::from_millis)
-        .unwrap_or(limits::DEFAULT_TIMEOUT)
+    ms.map_or(limits::DEFAULT_TIMEOUT, Duration::from_millis)
         .clamp(limits::MIN_TIMEOUT, limits::MAX_TIMEOUT)
 }
 
 pub fn clamp_output(bytes: Option<u64>) -> usize {
     bytes
-        .map(|b| b.min(usize::MAX as u64) as usize)
-        .unwrap_or(limits::DEFAULT_OUTPUT)
+        .map_or(limits::DEFAULT_OUTPUT, |b| {
+            b.min(usize::MAX as u64) as usize
+        })
         .clamp(limits::MIN_OUTPUT, limits::MAX_OUTPUT)
 }
 

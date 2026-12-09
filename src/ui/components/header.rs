@@ -1,7 +1,7 @@
 use crate::app::{App, Tab};
 use crate::i18n::I18n;
 use crate::ui::theme::Theme;
-use crate::ui::widgets::hud::{cell_width, pad_num, truncate_cells, Readout};
+use crate::ui::widgets::hud::{pad_num, spans_width, truncate_cells, Readout};
 use crate::ui::widgets::Icons;
 use crate::ui::Ctx;
 use chrono::Local;
@@ -223,10 +223,6 @@ fn active_tab_only(app: &App, ctx: &Ctx) -> Vec<Span<'static>> {
         Style::default().fg(t.ink_muted),
     ));
     out
-}
-
-fn spans_width(spans: &[Span]) -> usize {
-    spans.iter().map(|s| cell_width(&s.content)).sum()
 }
 
 /// Nombre de nodo para la pestaña: completo si `max` es ilimitado; si no, la

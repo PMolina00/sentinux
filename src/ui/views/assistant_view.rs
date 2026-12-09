@@ -10,7 +10,8 @@ use crate::models::{
 use crate::ui::components::ask_modal::wrap_cells;
 use crate::ui::components::render_header;
 use crate::ui::widgets::hud::{
-    cell_width, kbd, truncate_cells, HazardBanner, HazardTone, HudFrame, LampState, StatusLamp,
+    cell_width, kbd, spans_width, truncate_cells, HazardBanner, HazardTone, HudFrame, LampState,
+    StatusLamp,
 };
 use crate::ui::{is_compact, Ctx};
 use chrono::{DateTime, Local, NaiveDate};
@@ -390,10 +391,6 @@ fn highlight(ctx: &Ctx) -> Style {
     Style::default().bg(ctx.theme.selection)
 }
 
-fn spans_width(spans: &[Span]) -> usize {
-    spans.iter().map(|s| cell_width(&s.content)).sum()
-}
-
 /// Recorta `lines` a la ventana visible: recuerda el desplazamiento y lo mueve
 /// solo lo necesario para que quede a la vista el rango `sel` (primera y última línea).
 fn visible_window<'a>(
@@ -547,7 +544,7 @@ fn agenda_window(
             None => true,
         })
         .collect();
-    out.sort_by_key(|(t, _)| t.map(|t| t.timestamp()).unwrap_or(i64::MAX));
+    out.sort_by_key(|(t, _)| t.map_or(i64::MAX, |t| t.timestamp()));
     out
 }
 
@@ -685,7 +682,7 @@ fn render_tasks(
             check_style.add_modifier(Modifier::BOLD),
         ));
         let room = inner_w.saturating_sub(spans_width(&spans));
-        let due_w = due.as_ref().map(|d| cell_width(&d.0) + 1).unwrap_or(0);
+        let due_w = due.as_ref().map_or(0, |d| cell_width(&d.0) + 1);
         // El vencimiento se ve siempre que deje al menos 6 celdas al título
         let (title_room, show_due) = if due_w > 0 && room >= due_w + 6 {
             (room - due_w, true)
@@ -745,7 +742,7 @@ fn render_feed_weather(f: &mut Frame, area: Rect, feed: &AssistantFeed, app: &Ap
             }
             if let (Some(min), Some(max)) = (w.min_c, w.max_c) {
                 lines.push(Line::from(Span::styled(
-                    format!("{:.0}° / {:.0}°", min, max),
+                    format!("{min:.0}° / {max:.0}°"),
                     Style::default().fg(t.data),
                 )));
             }

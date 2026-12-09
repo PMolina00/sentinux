@@ -125,7 +125,11 @@ mod tests {
     use super::*;
 
     fn p(a: &[&str]) -> Result<Cli, String> {
-        parse_args(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+        parse_args(
+            &a.iter()
+                .map(std::string::ToString::to_string)
+                .collect::<Vec<_>>(),
+        )
     }
 
     fn run(agent: bool, port: Option<u16>, config: &str) -> Cli {

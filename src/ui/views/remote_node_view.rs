@@ -273,7 +273,7 @@ fn render_processes(f: &mut Frame, area: Rect, sys: &SystemMetrics, ctx: &Ctx) {
                     .fg(tone.color(ctx))
                     .add_modifier(Modifier::BOLD),
             ),
-            Span::styled(format!(" {:>9.1}", mem_mb), muted),
+            Span::styled(format!(" {mem_mb:>9.1}"), muted),
         ]));
     }
     if sys.top_processes.is_empty() {

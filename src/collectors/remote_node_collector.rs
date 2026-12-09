@@ -23,7 +23,7 @@ pub fn base_url(address: &str) -> String {
     if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
         trimmed.to_string()
     } else {
-        format!("http://{}", trimmed)
+        format!("http://{trimmed}")
     }
 }
 
@@ -85,8 +85,7 @@ pub fn backoff_delay(fails: u32, base_secs: u64, jitter: f64) -> Duration {
 fn jitter_unit() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| (d.subsec_nanos() % 1000) as f64 / 1000.0)
-        .unwrap_or(0.5)
+        .map_or(0.5, |d| (d.subsec_nanos() % 1000) as f64 / 1000.0)
 }
 
 #[derive(Debug, Clone, Copy)]

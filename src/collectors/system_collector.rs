@@ -170,9 +170,7 @@ fn parse_cached_bytes(meminfo: &str) -> u64 {
 
 #[cfg(target_os = "linux")]
 fn read_cached_bytes() -> u64 {
-    fs::read_to_string("/proc/meminfo")
-        .map(|t| parse_cached_bytes(&t))
-        .unwrap_or(0)
+    fs::read_to_string("/proc/meminfo").map_or(0, |t| parse_cached_bytes(&t))
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -541,7 +539,10 @@ mod tests {
         assert!(top.windows(2).all(|w| w[0].cpu_usage >= w[1].cpu_usage));
         assert!(top[0].cpu_usage > 99.0);
         let nan = [(1, f32::NAN, 0, 1u32), (2, 5.0, 0, 2)].into_iter();
-        assert_eq!(top_from_rows(nan, 4, |i| i.to_string()).len(), 2);
+        assert_eq!(
+            top_from_rows(nan, 4, std::string::ToString::to_string).len(),
+            2
+        );
     }
 
     #[test]
