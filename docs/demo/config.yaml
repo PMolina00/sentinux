@@ -1,0 +1,46 @@
+# Configuration used to record the README animation (docs/demo/sentinux.tape).
+# Everything that could reveal the recording machine is off or neutral:
+# no weather lookup, no Docker, no addons, one disk. The two "remote" nodes are
+# a local agent started by scripts/demo-gif.sh on 127.0.0.1:19095 (the same
+# file configures it); they also keep the system card short enough that it
+# does not list the recording machine's processes.
+language: "en"
+screensaver_timeout_seconds: 3600
+theme: "sec9"
+ui:
+  icon_style: "unicode"
+  border_style: "thick"
+  allow_quit: true
+  confirm_quit: false
+weather:
+  enabled: false
+calendar:
+  enabled: true
+  events_file: "docs/demo/events.yaml"
+storage:
+  mounts:
+    - path: "/"
+      label: "System"
+      is_network: false
+network:
+  ping_target: "127.0.0.1"
+brightness:
+  enabled: false
+docker:
+  enabled: false
+remote_nodes:
+  enabled: true
+  servers:
+    - id: "web-01"
+      name: "Web 01"
+      address: "http://127.0.0.1:19095"
+    - id: "backup-01"
+      name: "Backup 01"
+      address: "http://127.0.0.1:19095"
+agent:
+  port: 19095
+  bind_address: "127.0.0.1"
+addons:
+  enabled: false
+assistant:
+  enabled: false

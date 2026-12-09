@@ -1,0 +1,14 @@
+# Neutral sample agenda for the README animation.
+events:
+  - title: "Full backup to the storage server"
+    date: "2099-01-03 03:00"
+    tag: "server"
+    priority: "high"
+  - title: "Security updates"
+    date: "2099-01-05 10:00"
+    tag: "maintenance"
+    priority: "medium"
+  - title: "Log rotation"
+    date: "2099-01-08 04:00"
+    tag: "server"
+    priority: "low"

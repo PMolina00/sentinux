@@ -18,32 +18,41 @@ People who run a handful of machines at home or in a small office and want an al
 
 ## What it looks like
 
-A real 80x24 render, taken from the test suite (the interface is available in Spanish and English):
+<!-- VISUAL PLACEHOLDER: docs/demo/sentinux.gif has not been generated yet.
+     Run scripts/demo-gif.sh (needs vhs) and replace this comment with:
+     ![Sentinux dashboard](docs/demo/sentinux.gif) -->
+> **Animation pending:** `docs/demo/sentinux.gif` is produced by [`scripts/demo-gif.sh`](scripts/demo-gif.sh) from [`docs/demo/sentinux.tape`](docs/demo/sentinux.tape) with [vhs](https://github.com/charmbracelet/vhs), using the neutral demo configuration in [`docs/demo/`](docs/demo/).
+
+A real 80x24 render, taken from the test suite with sample data (the interface is available in English and Spanish):
 
 ```text
- SENTINUX  01 LOCAL │ 02 NODO3 │ 03 NODO4 ● │ 04 NODOS │ 05 ASISTENTE  20:18:01
- ● TODO NOMINAL  ▲ 1/2 NODOS  ▲ DATOS -- ───────────────────────────────────────
-┏━ SISTEMA ─────────────────────────────────────────────────────────── SYS.01 ━┓
+ SENTINUX  01 LOCAL │ 02 NODO3 │ 03 NODO4 ● │ 04 NODES │ 05 ASSISTANT  01:44:00
+ ● ALL NOMINAL  ▲ 1/2 NODES  ▲ DATA -- ─────────────────────────────────────────
+┏━ SYSTEM ────────────────────────────────────────────────── NO DATA ─ SYS.01 ━┓
 ┃CPU ▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱ 42.0%                                            ┃
-│CARGA 0.00 0.00 0.00                                                          │
+│LOAD 0.00 0.00 0.00                                                           │
+│CORES 0                                                                       │
 │RAM ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱ 61.0%                                            │
-│USADO 2.00 / 3.00 GB  CACHÉ 0.00 GB                                           │
-│● ACTIVO DOCKER 6 activos                                                     │
+│USED 2.00 / 3.00 GB  CACHE 0.00 GB                                            │
+│● ACTIVE DOCKER 6 active                                                      │
+│                                                                              │
 ┗━────────────────────────────────────────────────────────────────────────────━┛
-┏━ ALMACENAMIENTO ─────────────────────────────────────────────────────── STO ━┓
-┃OS (/)  USADO 43.0 GB / 100.0 GB  LIBRE 57.0 GB                               ┃
+┏━ STORAGE ──────────────────────────────────────────────────── NO DATA ─ STO ━┓
+┃💾  OS (/)  USED 43.0 GB / 100.0 GB  FREE 57.0 GB                              ┃
 │▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱ 43.0%                                                │
+│                                                                              │
+│                                                                              │
 ┗━────────────────────────────────────────────────────────────────────────────━┛
-┏━ NODOS REMOTOS ──────────────────────────────────────────────────────── NOD ━┓
-┃ 2  ● EN LÍNEA Nodo3 Server · 0003 ms                                         ┃
-│    CPU 42 %  RAM 61 % (2.00 GB / 3.00 GB)  DISCO / 43 %                      │
-│ 3  ● FALLO Nodo4 Cloud · sin datos desde el arranque                         │
-│    Token inválido o ausente (HTTP 401)                                       │
+┏━ REMOTE NODES ─────────────────────────────────────────────── NO DATA ─ NOD ━┓
+┃ 2  ● ONLINE Nodo3 Server · 0003 ms                                           ┃
+│    CPU 42 %  RAM 61 % (2.00 GB / 3.00 GB)  DISK / 43 %                       │
+│ 3  ● FAULT Nodo4 Cloud · no data since startup                               │
+│    Invalid or missing token (HTTP 401)                                       │
 ┗━────────────────────────────────────────────────────────────────────────────━┛
- TAB/1-9  PESTAÑAS   N  IR A   P  PREGUNTAR   C  CONFIG   ?  AYUDA   Q  SALIR
+ TAB/1-9  TABS   N  GO TO   W  WALL   P  ASK   C  CONFIG   ?  HELP   Q  QUIT
 ```
 
-To print the current screens yourself: `cargo test dump_screens -- --ignored --nocapture`.
+To print the current screens yourself: `cargo test dump_screens -- --ignored --nocapture` (the test fixtures render the Spanish locale).
 
 ## Features
 
@@ -55,19 +64,6 @@ To print the current screens yourself: `cargo test dump_screens -- --ignored --n
 - **Configuration editor** inside the application (`c`), with live reload.
 - **Themes**, ASCII or Unicode icons, and a colour mode for consoles with few colours.
 - **Fleet deployment scripts** (`deploy/`) with checksum verification, optional minisign signatures, health checks and automatic rollback.
-
-## Project status
-
-Version 0.3.1 is the first public release. Sentinux is maintained by one person and has been used daily on a few x86_64 and aarch64 machines running Debian and Ubuntu. Expect rough edges.
-
-Known limitations:
-
-- **The agent speaks plain HTTP.** There is no TLS. Use it only on a trusted LAN or over a VPN such as WireGuard or Tailscale. See [Security](#security).
-- **The kiosk normally runs as root** (it needs the console, the backlight and the Docker socket), and so do addons unless you set `addons.run_as`.
-- Linux only. CI builds and tests on Linux x86_64; other systems are not supported.
-- Addons of `kind: action` are not implemented.
-- The Assistant tab needs two things this repository does not provide: a JSON feed that you generate yourself, and an OpenAI-compatible chat gateway on the node that serves it.
-- Guides and developer notes were written in Spanish and translated; where the two versions differ, the Spanish one is the source.
 
 ## Install
 
@@ -161,7 +157,7 @@ curl -s http://127.0.0.1:9095/health
 
 Then add the server and the same token under `remote_nodes.servers` in the kiosk's configuration.
 
-The agent refuses to start when it listens on a non-loopback address without `api_token`. The HTTP API is described in [docs/dev/agente-protocolo.en.md](docs/dev/agente-protocolo.en.md).
+The agent refuses to start when it listens on a non-loopback address without `api_token`. The HTTP API is described in [docs/dev/agente-protocolo.md](docs/dev/agente-protocolo.md).
 
 ## Security
 
@@ -192,7 +188,7 @@ A data addon is any executable that prints one JSON object:
  "metrics": [{"label": "Battery", "value": "100 %", "status": "ok"}]}
 ```
 
-It is described by an `addon.yaml` manifest and enabled per host in `/etc/sentinux/addons.enabled.d/`. The full contract, including view addons and alerts, is in [ADDONS_GUIDE.en.md](ADDONS_GUIDE.en.md).
+It is described by an `addon.yaml` manifest and enabled per host in `/etc/sentinux/addons.enabled.d/`. The full contract, including view addons and alerts, is in [ADDONS_GUIDE.md](ADDONS_GUIDE.md).
 
 ## Keys
 
@@ -212,17 +208,29 @@ It is described by an `addon.yaml` manifest and enabled per host in `/etc/sentin
 
 ## Deploying to several hosts
 
-`deploy/sentinux-deploy` builds the static binaries, packages them with a manifest and installs them on the hosts listed in `deploy/hosts.yaml` through a restricted SSH key. The server side (`deploy/sentinux-install`) verifies the package, keeps previous releases and rolls back if the health check fails. Start with [docs/dev/despliegue.en.md](docs/dev/despliegue.en.md).
+`deploy/sentinux-deploy` builds the static binaries, packages them with a manifest and installs them on the hosts listed in `deploy/hosts.yaml` through a restricted SSH key. The server side (`deploy/sentinux-install`) verifies the package, keeps previous releases and rolls back if the health check fails. Start with [docs/dev/despliegue.md](docs/dev/despliegue.md).
 
 ## Documentation
 
-Every document exists in English and Spanish; each file links to its counterpart at the top.
+Every document exists in English (`X.md`) and Spanish (`X.es.md`); each file links to its counterpart at the top.
 
-- [ARCHITECTURE.en.md](ARCHITECTURE.en.md): internal design.
-- [ADDONS_GUIDE.en.md](ADDONS_GUIDE.en.md): how to write addons.
+- [ARCHITECTURE.md](ARCHITECTURE.md): internal design.
+- [ADDONS_GUIDE.md](ADDONS_GUIDE.md): how to write addons.
 - [docs/dev/](docs/dev/): developer notes on the agent protocol, addons, deployment, the kiosk runtime and the interface.
-- [docs/decisiones.en.md](docs/decisiones.en.md): design decisions and their reasons.
-- [ROADMAP.md](ROADMAP.md) and [CHANGELOG.en.md](CHANGELOG.en.md).
+- [docs/decisiones.md](docs/decisiones.md): design decisions and their reasons.
+- [ROADMAP.md](ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md).
+
+## Project status
+
+Version 0.3.1 is the first public release. Sentinux is maintained by one person and has been used daily on a few x86_64 and aarch64 machines running Debian and Ubuntu. Expect rough edges.
+
+Known limitations:
+
+- **The agent speaks plain HTTP.** There is no TLS. Use it only on a trusted LAN or over a VPN such as WireGuard or Tailscale. See [Security](#security).
+- **The kiosk normally runs as root** (it needs the console, the backlight and the Docker socket), and so do addons unless you set `addons.run_as`.
+- Linux only. CI builds and tests on Linux x86_64; other systems are not supported.
+- Addons of `kind: action` are not implemented.
+- The Assistant tab needs two things this repository does not provide: a JSON feed that you generate yourself, and an OpenAI-compatible chat gateway on the node that serves it.
 
 ## Contributing
 
