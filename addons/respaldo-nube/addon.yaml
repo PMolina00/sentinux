@@ -1,11 +1,9 @@
-# Addon de datos: resumen del respaldo cifrado en Google Drive (nodo3: restic + rclone).
-# Migración del addon legado addons.d/respaldo-nube.sh de nodo1 (mismo id: el
-# manifiesto prevalece sobre el legado). Mantiene su comportamiento: nodo3 genera
-# el resumen cada 2 min en /srv/disco1/medios/.sentinux/respaldo-nube.json y aquí
-# se lee por NFS desde otro host (en nodo1: /mnt/almacen/medios/.sentinux/...).
+# Data addon: summary of the encrypted Google Drive backup (nodo3: restic + rclone).
+# nodo3 writes the summary every 2 min to /srv/disk1/media/.sentinux/respaldo-nube.json
+# and it is read here over NFS from another host (on nodo1: /mnt/storage/media/.sentinux/...).
 #
-# Otra ruta de origen: en la activación del host
-#   /etc/sentinux/addons.enabled.d/respaldo-nube.yaml →  env: { RESPALDO_NUBE_SRC: /ruta/respaldo-nube.json }
+# Other source path: in the host's activation file
+#   /etc/sentinux/addons.enabled.d/respaldo-nube.yaml →  env: { RESPALDO_NUBE_SRC: /path/respaldo-nube.json }
 id: respaldo-nube
 name: Respaldo en la nube
 version: 1.0.0

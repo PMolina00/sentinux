@@ -1,10 +1,10 @@
-# addons.d: legacy script addons / addons legados
+# addons.d: legacy script addons
 
 **English.** These are examples of the legacy addon format (API 0): loose scripts that the kiosk runs
 when they have the execute bit. `ejemplo_ups.sh` and `ejemplo_backup.py` print made-up data.
 `install.sh` copies them without the execute bit, so none of them runs until you enable it with
 `chmod +x`. New addons should use the manifest format in `addons/<id>/`; see
-[ADDONS_GUIDE.en.md](../ADDONS_GUIDE.en.md).
+[ADDONS_GUIDE.md](../ADDONS_GUIDE.md).
 
 **Español.** Son ejemplos del formato legado de addons (API 0): scripts sueltos que el kiosk ejecuta
 cuando tienen bit de ejecución. `ejemplo_ups.sh` y `ejemplo_backup.py` muestran datos inventados.

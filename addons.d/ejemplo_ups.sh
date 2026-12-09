@@ -1,54 +1,54 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Addon de Ejemplo: Monitoreo de UPS / SAI (Sistema de Alimentación Ininterrumpida)
-# Compatible con cualquier script que produzca JSON en stdout.
-# Contrato v1 (ADDONS_GUIDE.md): sin "id" (manda el nombre del archivo:
-# "ejemplo_ups"); alertas en "alerts" con "key" estable. Necesita chmod +x.
+# Example addon: UPS monitoring (uninterruptible power supply)
+# Works with any script that prints JSON on stdout.
+# Contract v1 (ADDONS_GUIDE.md): no "id" (the file name decides:
+# "ejemplo_ups"); alerts in "alerts" with a stable "key". Needs chmod +x.
 # ==============================================================================
 
-# Simulación de lectura de parámetros (en producción usar por ejemplo: upsc apcups@localhost)
+# Simulated reading of the parameters (in production use e.g. upsc apcups@localhost)
 BATTERY=100
 LOAD=18
 VOLTAGE=228
 STATUS="OL" # OL = On Line, OB = On Battery
 
-ESTADO="ok"
-LINEA="Red Eléctrica"
-ALERTAS=""
+STATE="ok"
+LINE="Mains"
+ALERTS=""
 if [ "$STATUS" = "OB" ]; then
-    ESTADO="warning"
-    LINEA="Batería"
-    ALERTAS="{ \"key\": \"ups_en_bateria\", \"title\": \"Corte de luz\", \"message\": \"El UPS funciona con batería al ${BATTERY}%.\", \"severity\": \"warning\" }"
+    STATE="warning"
+    LINE="Battery"
+    ALERTS="{ \"key\": \"ups_en_bateria\", \"title\": \"Power cut\", \"message\": \"The UPS is running on battery at ${BATTERY}%.\", \"severity\": \"warning\" }"
 fi
 
 cat <<EOF
 {
   "api": 1,
-  "title": "UPS / SAI Principal",
-  "status": "${ESTADO}",
+  "title": "Main UPS",
+  "status": "${STATE}",
   "metrics": [
     {
-      "label": "Batería",
+      "label": "Battery",
       "value": "${BATTERY}%",
       "status": "ok"
     },
     {
-      "label": "Carga",
+      "label": "Load",
       "value": "${LOAD}%",
       "status": "ok"
     },
     {
-      "label": "Voltaje",
+      "label": "Voltage",
       "value": "${VOLTAGE}V",
       "status": "ok"
     },
     {
-      "label": "Línea",
-      "value": "${LINEA}",
-      "status": "${ESTADO}"
+      "label": "Line",
+      "value": "${LINE}",
+      "status": "${STATE}"
     }
   ],
-  "alerts": [${ALERTAS}]
+  "alerts": [${ALERTS}]
 }
 EOF
 exit 0

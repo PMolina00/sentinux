@@ -1,35 +1,35 @@
 #!/usr/bin/env python3
 # ==============================================================================
-# Addon de Ejemplo: Monitoreo de Tareas de Backup / Copias de Seguridad
-# Compatible con scripts en Python3, Ruby, Node.js, Go o binarios compilados
+# Example addon: backup job monitoring
+# Works with scripts in Python3, Ruby, Node.js, Go or compiled binaries
 # ==============================================================================
 
 import json
 import sys
 from datetime import datetime
 
-# Simulación de verificación de log de backup (Restic, Borg, rsync, etc.)
+# Simulated backup log check (Restic, Borg, rsync, etc.)
 payload = {
-    "title": "Sistema de Backup (Restic)",
+    "title": "Backup system (Restic)",
     "status": "ok",
     "metrics": [
         {
-            "label": "Última Copia",
-            "value": "Hoy 04:00 AM",
+            "label": "Last backup",
+            "value": "Today 04:00 AM",
             "status": "ok"
         },
         {
-            "label": "Archivos",
+            "label": "Files",
             "value": "184,290",
             "status": "info"
         },
         {
-            "label": "Tamaño Snapshot",
+            "label": "Snapshot size",
             "value": "34.2 GB",
             "status": "ok"
         },
         {
-            "label": "Integridad",
+            "label": "Integrity",
             "value": "100% OK",
             "status": "ok"
         }
@@ -37,12 +37,12 @@ payload = {
     "alerts": []
 }
 
-# Si quisiéramos disparar una alerta por backup fallido o desactualizado:
+# To raise an alert for a failed or outdated backup:
 # payload["status"] = "warning"
 # payload["alerts"].append({
 #     "id": "backup_delayed",
-#     "title": "Alerta de Backup",
-#     "message": "Hace más de 24h que no se completa un respaldo",
+#     "title": "Backup alert",
+#     "message": "No backup has completed in over 24 h",
 #     "severity": "warning"
 # })
 

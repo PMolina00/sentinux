@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Addon: Batería / UPS interno (lee /sys/class/power_supply)
-# Muestra carga, estado y tiempo estimado. Si el equipo no tiene batería
-# (por ejemplo un all-in-one sin pack), lo informa sin marcar error.
-# Contrato v1 (ADDONS_GUIDE.md): sin "id" (manda el nombre del archivo),
-# alertas en "alerts" con "key" estable (el mensaje lleva el % y cambia).
+# Addon: internal battery / UPS (reads /sys/class/power_supply)
+# Shows charge, state and estimated time. If the machine has no battery
+# (e.g. an all-in-one without a pack), it says so without flagging an error.
+# Contract v1 (ADDONS_GUIDE.md): no "id" (the file name decides), alerts in
+# "alerts" with a stable "key" (the message carries the % and changes).
 # ==============================================================================
 
 BAT=""
@@ -20,11 +20,11 @@ done
 if [ -z "$BAT" ]; then
     cat <<EOF
 {
-  "title": "Batería",
+  "title": "Battery",
   "status": "ok",
   "metrics": [
-    { "label": "Batería", "value": "Sin batería", "status": "info" },
-    { "label": "Alimentación", "value": "Red eléctrica", "status": "ok" }
+    { "label": "Battery", "value": "No battery", "status": "info" },
+    { "label": "Power", "value": "Mains", "status": "ok" }
   ],
   "alerts": []
 }
@@ -36,14 +36,14 @@ CAP="$(cat "$BAT/capacity" 2>/dev/null || echo 0)"
 STATE="$(cat "$BAT/status" 2>/dev/null || echo Unknown)"
 
 case "$STATE" in
-    Charging) STATE_TXT="Cargando" ;;
-    Discharging) STATE_TXT="Descargando" ;;
-    Full) STATE_TXT="Completa" ;;
-    "Not charging") STATE_TXT="Enchufado" ;;
-    *) [ "$AC_ONLINE" = "1" ] && STATE_TXT="Enchufado" || STATE_TXT="$STATE" ;;
+    Charging) STATE_TXT="Charging" ;;
+    Discharging) STATE_TXT="Discharging" ;;
+    Full) STATE_TXT="Full" ;;
+    "Not charging") STATE_TXT="Plugged in" ;;
+    *) [ "$AC_ONLINE" = "1" ] && STATE_TXT="Plugged in" || STATE_TXT="$STATE" ;;
 esac
 
-# Tiempo estimado: energy_now/power_now (µWh/µW) o charge_now/current_now (µAh/µA)
+# Estimated time: energy_now/power_now (µWh/µW) or charge_now/current_now (µAh/µA)
 read_num() { cat "$1" 2>/dev/null || echo 0; }
 NOW=$(read_num "$BAT/energy_now"); RATE=$(read_num "$BAT/power_now"); FULL=$(read_num "$BAT/energy_full")
 if [ "$NOW" -eq 0 ]; then
@@ -66,21 +66,21 @@ if [ "$STATE" = "Discharging" ]; then
     CAP_STATUS="warning"
     if [ "$CAP" -lt 15 ]; then
         CAP_STATUS="critical"; STATUS="warning"
-        ALERTS='{ "key": "bateria_critica", "title": "Batería crítica", "message": "El equipo funciona con batería al '"$CAP"'%. Se apagará de forma ordenada por debajo del 10%.", "severity": "critical" }'
+        ALERTS='{ "key": "bateria_critica", "title": "Battery critical", "message": "The machine is running on battery at '"$CAP"'%. It will shut down cleanly below 10%.", "severity": "critical" }'
     elif [ "$CAP" -lt 40 ]; then
         STATUS="warning"
-        ALERTS='{ "key": "bateria_baja", "title": "Corte de luz: batería baja", "message": "El equipo funciona con batería al '"$CAP"'%.", "severity": "warning" }'
+        ALERTS='{ "key": "bateria_baja", "title": "Power cut: battery low", "message": "The machine is running on battery at '"$CAP"'%.", "severity": "warning" }'
     fi
 fi
 
 cat <<EOF
 {
-  "title": "Batería",
+  "title": "Battery",
   "status": "$STATUS",
   "metrics": [
-    { "label": "Carga", "value": "${CAP}%", "status": "$CAP_STATUS" },
-    { "label": "Estado", "value": "$STATE_TXT", "status": "$([ "$STATE" = "Discharging" ] && echo warning || echo ok)" },
-    { "label": "Tiempo", "value": "$ETA", "status": "info" }
+    { "label": "Charge", "value": "${CAP}%", "status": "$CAP_STATUS" },
+    { "label": "State", "value": "$STATE_TXT", "status": "$([ "$STATE" = "Discharging" ] && echo warning || echo ok)" },
+    { "label": "Time", "value": "$ETA", "status": "info" }
   ],
   "alerts": [${ALERTS}]
 }

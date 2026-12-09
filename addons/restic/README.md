@@ -1,24 +1,24 @@
 # restic
 
-[English](README.en.md) | **Español**
+**English** | [Español](README.es.md)
 
-Los ejemplos usan una flota de cuatro hosts: `nodo1` (kiosk principal con panel físico), `nodo2` (segundo kiosk, con la galería), `nodo3` (servidor de almacenamiento, solo agente) y `nodo4` (servidor remoto en la nube, solo agente). Este addon está pensado para `nodo3`.
+The examples use a fleet of four hosts: `nodo1` (main kiosk with a physical panel), `nodo2` (second kiosk, with the gallery), `nodo3` (storage server, agent only) and `nodo4` (remote cloud server, agent only). This addon is intended for `nodo3`.
 
-Estado de los respaldos de `nodo3` leyendo systemd (no toca los repositorios restic).
+Status of the `nodo3` backups, read from systemd (it does not touch the restic repositories).
 
-Unidades del ejemplo `nodo3` (todas `oneshot` + timer; los nombres y horarios se adaptan a cada instalación):
+Units of the `nodo3` example (all `oneshot` + timer; names and schedules are adapted to each installation):
 
-| Respaldo | Servicio / timer | Cuándo |
+| Backup | Service / timer | When |
 |---|---|---|
-| Local (disco `respaldo`) | `respaldo-local.service` / `.timer` | diario 02:30 |
-| Nube (Drive, restic+rclone) | `respaldo-nube.service` / `.timer` | diario 00:30 |
-| restic genérico (`/etc/restic/repos`) | `restic-backup.service` / `.timer` | diario ~04:20 |
-| Verificaciones | `respaldo-local-check`, `respaldo-nube-check`, `restic-check` | semanal (domingo) |
-| Resumen nube | `respaldo-nube-estado.timer` (cada 2 min) | escribe `/srv/disco1/medios/.sentinux/respaldo-nube.json` |
+| Local (`respaldo` disk) | `respaldo-local.service` / `.timer` | daily 02:30 |
+| Cloud (Drive, restic+rclone) | `respaldo-nube.service` / `.timer` | daily 00:30 |
+| Generic restic (`/etc/restic/repos`) | `restic-backup.service` / `.timer` | daily ~04:20 |
+| Checks | `respaldo-local-check`, `respaldo-nube-check`, `restic-check` | weekly (Sunday) |
+| Cloud summary | `respaldo-nube-estado.timer` (every 2 min) | writes `/srv/disk1/media/.sentinux/respaldo-nube.json` |
 
-- Por unidad: "OK hace N h", "En curso", "FALLÓ", "Sin ejecuciones aún" (checks que no han corrido).
-- Alertas: `Result` distinto de success (crítica), último éxito > `RESTIC_MAX_AGE_H` (26 h; crítica a 3x),
-  verificaciones > `RESTIC_CHECK_AGE_H` (216 h), timer inactivo, JSON de la nube obsoleto (> 15 min) o con estado malo.
-- Las unidades que no existen en el host se ignoran: se puede activar en cualquier host.
-- Activar: `touch /etc/sentinux/addons.enabled.d/restic.yaml` (o `addons: [restic]` en hosts.yaml). Necesita `systemctl` y `python3`.
-- Pruebas: `RESTIC_FIXTURE=fixtures/nodo3.show RESTIC_NUBE_JSON=fixtures/respaldo-nube.json RESTIC_NOW=1794338100 ./run`.
+- Per unit: "OK N h ago", "Running since ...", "FAILED", "No runs yet" (for checks that have not run).
+- Alerts: `Result` other than success (critical), last success > `RESTIC_MAX_AGE_H` (26 h; critical at 3x),
+  checks > `RESTIC_CHECK_AGE_H` (216 h), inactive timer, cloud JSON stale (> 15 min) or with a bad status.
+- Units that do not exist on the host are ignored: it can be activated on any host.
+- Activate: `touch /etc/sentinux/addons.enabled.d/restic.yaml` (or `addons: [restic]` in hosts.yaml). It needs `systemctl` and `python3`.
+- Tests: `RESTIC_FIXTURE=fixtures/nodo3.show RESTIC_NUBE_JSON=fixtures/respaldo-nube.json RESTIC_NOW=1794338100 ./run`.
