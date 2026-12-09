@@ -8,6 +8,17 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 Los nombres `nodo1` a `nodo4` que aparecen en las entradas son hosts de ejemplo de una flota de cuatro equipos.
 
+## [Sin publicar]
+
+### Cambiado
+
+- El idioma de la interfaz es inglés por defecto cuando `config.yaml` no define `language`.
+- Los valores de almacenamiento incorporados vigilan solo `/`; el montaje de red `/mnt/storage`, propio de un sitio concreto, ya no genera una alerta crítica falsa en una máquina limpia.
+- `--config` apuntando a un archivo inexistente es ahora un error (código 2) en ambos modos; sin `--config`, un `config.yaml` ausente sigue significando "usar los valores por defecto".
+- `--help` describe un monitor de terminal y la confirmación de `q`.
+- Los manifiestos de addons usan nombres visibles en inglés; el `events.yaml` de ejemplo de la raíz usa fechas muy lejanas.
+- La documentación de contribución ya no menciona identificadores internos de historias; los comentarios y los mensajes de commit van en inglés.
+
 ## [0.3.1] - 2026-12-08
 
 Primera versión pública. La 0.3.0 solo se usó internamente.

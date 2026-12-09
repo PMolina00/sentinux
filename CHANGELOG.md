@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The names `nodo1` to `nodo4` that appear in the entries are example hosts of a fleet of four machines.
 
+## [Unreleased]
+
+### Changed
+
+- The interface language now defaults to English when `config.yaml` has no `language`.
+- The built-in storage defaults monitor only `/`; the site-specific `/mnt/storage` network mount no longer raises a false critical alert on a clean machine.
+- `--config` pointing to a missing file is now an error (exit 2) in both modes; without `--config` a missing `config.yaml` still means "use the defaults".
+- `--help` describes a terminal monitor and the `q` confirmation.
+- Addon manifests use English display names; the root `events.yaml` sample uses far-future dates.
+- Contribution docs no longer reference internal story identifiers; comments and commit messages are in English.
+
 ## [0.3.1] - 2026-12-08
 
 First public release. 0.3.0 was only used internally.
