@@ -157,4 +157,4 @@ This document details the technical architecture, design principles and internal
 
 ## Agent Security (summary)
 
-See `docs/dev/agente-protocolo.md#modelo-de-amenazas-del-agente`: plain HTTP only for LAN/WireGuard (accepted risk), separate read and write tokens, constant-time comparison, per-IP limits (connections, POST, auth failures on GET and POST) and `/api/action` limited to ack/done without execution.
+See `docs/dev/agente-protocolo.md#agent-threat-model`: plain HTTP only for LAN/WireGuard (accepted risk), separate read and write tokens, constant-time comparison, per-IP limits (connections, POST, auth failures on GET and POST) and `/api/action` limited to ack/done without execution.

@@ -29,7 +29,7 @@ Hay dos clases:
 >    pasa a ser el grupo en primer plano de la TTY (y el kiosk la recupera al volver). Al vencer
 >    `max_session_sec` se mata el grupo entero (SIGTERM, 2 s de margen, SIGKILL).
 > 5. Teclas: un solo carácter ASCII visible o `F2`..`F12`. La lista de teclas reservadas está
->    en [Vistas](#vistas-kind-view).
+>    en [Vistas](#5-vistas-kind-view).
 > 6. La activación puede llevar `enabled: false` (equivale a no existir).
 
 ---

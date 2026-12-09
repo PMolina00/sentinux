@@ -29,7 +29,7 @@ There are two kinds:
 >    becomes the foreground group of the TTY (and the kiosk takes it back on return). When
 >    `max_session_sec` expires, the whole group is killed (SIGTERM, 2 s grace, SIGKILL).
 > 5. Keys: a single visible ASCII character or `F2`..`F12`. The list of reserved keys is
->    in [Views](#views-kind-view).
+>    in [Views](#5-views-kind-view).
 > 6. The activation may carry `enabled: false` (equivalent to not existing).
 
 ---
