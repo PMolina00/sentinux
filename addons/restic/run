@@ -1,25 +1,26 @@
 #!/usr/bin/env python3
-"""Addon v1 "restic": estado de los respaldos (restic/rclone) a partir de systemd.
+"""Addon v1 "restic": backup status (restic/rclone) read from systemd.
 
-NO ejecuta restic ni toca los repositorios (requiere contraseñas y es lento): lee
-los servicios y timers con `systemctl show` y, si existe, el resumen JSON que nodo3
-genera para el respaldo en la nube. Imprime UN JSON (contrato v1).
+Does NOT run restic or touch the repositories (that needs passwords and is slow): it
+reads the services and timers with `systemctl show` and, if present, the JSON summary
+that the respaldo-nube addon's host generates for the cloud backup. Prints ONE JSON
+document (contract v1).
 
-Unidades por defecto (nombres reales de nodo3):
-  respaldo:  respaldo-local, respaldo-nube, restic-backup      (diarios)
-  checks:    respaldo-local-check, respaldo-nube-check, restic-check (semanales)
-Las que no existen en el host se ignoran sin ruido.
+Default units:
+  backups:  respaldo-local, respaldo-nube, restic-backup            (daily)
+  checks:   respaldo-local-check, respaldo-nube-check, restic-check (weekly)
+Units that do not exist on the host are ignored quietly.
 
-Entorno (todo opcional):
-  RESTIC_UNITS         respaldos (sin .service), separados por espacios
-  RESTIC_CHECK_UNITS   verificaciones semanales
-  RESTIC_MAX_AGE_H     horas desde el último éxito para avisar (26)
-  RESTIC_CHECK_AGE_H   idem para verificaciones (216 = 9 días)
-  RESTIC_NUBE_JSON     resumen de respaldo-nube
-                       (/srv/disco1/medios/.sentinux/respaldo-nube.json)
-  RESTIC_FIXTURE       archivo con la salida de `systemctl show --timestamp=unix
-                       -p ... <unidades>` en lugar de ejecutarlo (pruebas)
-  RESTIC_NOW           epoch fijo para pruebas
+Environment (all optional):
+  RESTIC_UNITS         backup units (without .service), space-separated
+  RESTIC_CHECK_UNITS   weekly verification units
+  RESTIC_MAX_AGE_H     hours since the last success before warning (26)
+  RESTIC_CHECK_AGE_H   same for verifications (216 = 9 days)
+  RESTIC_NUBE_JSON     respaldo-nube summary
+                       (/srv/disk1/media/.sentinux/respaldo-nube.json)
+  RESTIC_FIXTURE       file with the output of `systemctl show --timestamp=unix
+                       -p ... <units>` used instead of running it (tests)
+  RESTIC_NOW           fixed epoch for tests
 """
 import json
 import os
@@ -27,10 +28,10 @@ import subprocess
 import sys
 import time
 
-TITLE = "Respaldos"
+TITLE = "Backups"
 DEFAULT_UNITS = "respaldo-local respaldo-nube restic-backup"
 DEFAULT_CHECKS = "respaldo-local-check respaldo-nube-check restic-check"
-DEFAULT_NUBE = "/srv/disco1/medios/.sentinux/respaldo-nube.json"
+DEFAULT_NUBE = "/srv/disk1/media/.sentinux/respaldo-nube.json"
 PROPS = ("Id,LoadState,ActiveState,SubState,Result,ExecMainStatus,ExecMainStartTimestamp,"
          "ExecMainExitTimestamp,LastTriggerUSec,NextElapseUSecRealtime")
 RANK = {"ok": 0, "info": 0, "warning": 1, "critical": 2}
@@ -51,7 +52,7 @@ def now():
 
 
 def parse_show(text):
-    """Salida de `systemctl show` con varias unidades -> {Id: {prop: valor}}."""
+    """`systemctl show` output for several units -> {Id: {prop: value}}."""
     units, cur = {}, {}
     for line in text.splitlines() + [""]:
         if not line.strip():
@@ -65,7 +66,7 @@ def parse_show(text):
 
 
 def ts(value):
-    """'@1794338016' (systemctl --timestamp=unix) -> epoch; vacío/'n/a'/'0' -> None."""
+    """'@1794338016' (systemctl --timestamp=unix) -> epoch; empty/'n/a'/'0' -> None."""
     v = (value or "").strip().lstrip("@")
     try:
         n = int(v)
@@ -75,7 +76,7 @@ def ts(value):
 
 
 def trigger_ts(value):
-    """LastTriggerUSec de un timer: '@epoch' o 'Tue 2026-11-10 00:39:21 -03'."""
+    """LastTriggerUSec of a timer: '@epoch' or 'Tue 2026-11-10 00:39:21 -03'."""
     v = (value or "").strip()
     if not v or v in ("n/a", "0"):
         return None
@@ -94,12 +95,12 @@ def trigger_ts(value):
 def age_text(sec):
     sec = max(0, int(sec))
     if sec < 90:
-        return "hace instantes"
+        return "just now"
     if sec < 5400:
-        return f"hace {sec // 60} min"
+        return f"{sec // 60} min ago"
     if sec < 2 * 86400:
-        return f"hace {sec // 3600} h"
-    return f"hace {sec // 86400} d"
+        return f"{sec // 3600} h ago"
+    return f"{sec // 86400} d ago"
 
 
 def read_systemd(units):
@@ -114,7 +115,7 @@ def read_systemd(units):
 
 
 def unit_status(name, show, t, max_age_h, metrics, alerts):
-    """Añade la métrica (y alertas) de un respaldo; devuelve el peor estado."""
+    """Append the metric (and alerts) of one backup unit; return the worst status."""
     svc = show.get(name + ".service")
     tmr = show.get(name + ".timer", {})
     if not svc or svc.get("LoadState") == "not-found":
@@ -126,42 +127,42 @@ def unit_status(name, show, t, max_age_h, metrics, alerts):
     st, value = "ok", ""
     if active in ("active", "activating") and svc.get("SubState") not in ("exited",):
         since = last_start or t
-        value = f"En curso desde {age_text(t - since)}"
+        value = f"Running since {age_text(t - since)}"
         st = "info"
     elif active == "failed" or (result not in ("success", "") and last_end):
         st = "critical"
-        value = f"FALLÓ {age_text(t - last_end) if last_end else ''}".strip()
+        value = f"FAILED {age_text(t - last_end) if last_end else ''}".strip()
         alerts.append({"key": f"fallo_{name}", "severity": "critical",
-                       "title": f"Falló {name}",
-                       "message": f"{name}.service terminó con Result={result or active}, "
-                                  f"código {status_code}. Ver: journalctl -u {name}.service"})
+                       "title": f"{name} failed",
+                       "message": f"{name}.service ended with Result={result or active}, "
+                                  f"exit code {status_code}. See: journalctl -u {name}.service"})
     elif last_end is None and trigger_ts(tmr.get("LastTriggerUSec")) is None:
-        st, value = "info", "Sin ejecuciones aún"
+        st, value = "info", "No runs yet"
     else:
-        # Tras un reinicio el servicio pierde sus marcas, pero el timer (Persistent)
-        # recuerda cuándo lo lanzó: sin resultado conocido
+        # After a reboot the service loses its timestamps, but the (Persistent) timer
+        # remembers when it fired: no known result then
         known = last_end is not None
         age = t - (last_end if known else trigger_ts(tmr.get("LastTriggerUSec")))
-        value = f"OK {age_text(age)}" if known else f"Lanzado {age_text(age)}"
+        value = f"OK {age_text(age)}" if known else f"Triggered {age_text(age)}"
         if age > max_age_h * 3600:
             st = "critical" if age > 3 * max_age_h * 3600 else "warning"
             alerts.append({"key": f"antiguo_{name}", "severity": st,
-                           "title": f"Respaldo atrasado: {name}",
-                           "message": f"Último éxito {age_text(age)} (límite {int(max_age_h)} h). "
-                                      f"Revisar {name}.timer."})
+                           "title": f"Backup overdue: {name}",
+                           "message": f"Last success {age_text(age)} (limit {int(max_age_h)} h). "
+                                      f"Check {name}.timer."})
     if tmr and tmr.get("ActiveState") not in ("active", "") and active not in ("active", "activating"):
         if RANK["warning"] > RANK[st]:
             st = "warning"
         alerts.append({"key": f"timer_{name}", "severity": "warning",
-                       "title": f"Timer inactivo: {name}",
-                       "message": f"{name}.timer está {tmr.get('ActiveState')}; el respaldo no se disparará."})
-        value += " · timer inactivo"
+                       "title": f"Timer inactive: {name}",
+                       "message": f"{name}.timer is {tmr.get('ActiveState')}; the backup will not fire."})
+        value += " · timer inactive"
     metrics.append({"label": name[:32], "value": value[:64], "status": st})
     return st
 
 
 def nube_summary(path, t, metrics, alerts):
-    """Resumen JSON de respaldo-nube (si existe y no es demasiado viejo)."""
+    """JSON summary of respaldo-nube (if present and not too old)."""
     try:
         with open(path, encoding="utf-8") as f:
             j = json.load(f)
@@ -171,12 +172,12 @@ def nube_summary(path, t, metrics, alerts):
     gen = j.get("generado")
     if isinstance(gen, (int, float)) and t - gen > 900:
         alerts.append({"key": "nube_sin_datos", "severity": "warning",
-                       "title": "Resumen de la nube desactualizado",
-                       "message": f"respaldo-nube-estado no actualiza el JSON ({age_text(t - gen)}); "
-                                  "revisar respaldo-nube-estado.timer."})
-        metrics.append({"label": "Nube (resumen)", "value": f"Obsoleto {age_text(t - gen)}", "status": "warning"})
+                       "title": "Cloud summary out of date",
+                       "message": f"respaldo-nube-estado has not updated the JSON ({age_text(t - gen)}); "
+                                  "check respaldo-nube-estado.timer."})
+        metrics.append({"label": "Cloud (summary)", "value": f"Stale {age_text(t - gen)}", "status": "warning"})
         return "warning"
-    wanted = {"Repo en Drive": "Drive", "Token Google": "Token Google", "Drive usado": "Drive usado"}
+    wanted = {"Drive repo": "Drive", "Google token": "Google token", "Drive used": "Drive used"}
     for m in j.get("metrics", []):
         label = wanted.get(m.get("label"))
         if label and m.get("value"):
@@ -191,10 +192,10 @@ def nube_summary(path, t, metrics, alerts):
     if j.get("status") in ("warning", "critical"):
         sev = j["status"]
         alerts.append({"key": "nube_estado", "severity": sev,
-                       "title": "Respaldo en la nube: " + sev,
+                       "title": "Cloud backup: " + sev,
                        "message": "; ".join(f"{m.get('label')}: {m.get('value')}" for m in j.get("metrics", [])
                                             if m.get("status") in ("warning", "critical"))[:280]
-                                  or "El resumen de nodo3 marca problemas."})
+                                  or "The nodo3 summary reports problems."})
         if RANK[sev] > RANK[worst]:
             worst = sev
     return worst
@@ -216,7 +217,7 @@ def main():
     try:
         show = read_systemd(units + checks)
     except (OSError, subprocess.TimeoutExpired):
-        emit("warning", [{"label": "Respaldos", "value": "systemctl no disponible", "status": "warning"}])
+        emit("warning", [{"label": "Backups", "value": "systemctl not available", "status": "warning"}])
         return
     metrics, alerts, worst = [], [], "ok"
     for name in units:
@@ -228,7 +229,7 @@ def main():
     worst = max(worst, nube_summary(os.environ.get("RESTIC_NUBE_JSON", DEFAULT_NUBE), t, metrics, alerts),
                 key=RANK.get)
     if not metrics:
-        emit("info", [{"label": "Respaldos", "value": "Sin unidades de respaldo en este host", "status": "info"}])
+        emit("info", [{"label": "Backups", "value": "No backup units on this host", "status": "info"}])
         return
     emit(worst, metrics, alerts)
 
@@ -236,6 +237,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception as e:  # nunca romper el contrato
-        emit("warning", [{"label": "Respaldos", "value": f"Error: {e}"[:64], "status": "warning"}])
+    except Exception as e:  # never break the contract
+        emit("warning", [{"label": "Backups", "value": f"Error: {e}"[:64], "status": "warning"}])
     sys.exit(0)

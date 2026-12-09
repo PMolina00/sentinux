@@ -1,9 +1,8 @@
-//! Salvapantallas del kiosk (24/7): reloj de bloque en `signal`, rótulo de
-//! sesión, lecturas de clima y agenda, y páginas rotativas (nodos, asistente,
-//! próximo evento).
+//! Kiosk screensaver (24/7): block clock in `signal`, session label, weather
+//! and calendar readouts, and rotating pages (nodes, assistant, next event).
 //!
-//! Lo único que se mueve es el `:` del reloj grande (1 Hz con `ctx.frame`).
-//! Todos los colores salen del tema, que ya llega atenuado en standby.
+//! The only moving part is the big clock's `:` (1 Hz via `ctx.frame`).
+//! All colours come from the theme, which is already dimmed in standby.
 
 use crate::app::{App, StandbyPage};
 use crate::i18n::I18n;
@@ -24,7 +23,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::BorderType;
 use ratatui::Frame;
 
-/// Ancho por defecto del bloque central cuando `standby_max_width` es 0.
+/// Default width of the central block when `standby_max_width` is 0.
 const DEFAULT_MAX_WIDTH: u16 = 88;
 
 pub fn render_standby(
@@ -40,7 +39,7 @@ pub fn render_standby(
     render_standby_at(f, area, app, &ctx, Local::now());
 }
 
-/// Igual que `render_standby` con el contexto y la hora explícitos (tests).
+/// Like `render_standby` with explicit context and time (tests).
 pub(crate) fn render_standby_at(
     f: &mut Frame,
     area: Rect,
@@ -49,7 +48,7 @@ pub(crate) fn render_standby_at(
     now: DateTime<Local>,
 ) {
     let area = area.intersection(f.area());
-    // Anti burn-in: el contenido se corre unas celdas cada tanto
+    // Burn-in protection: the content shifts a few cells now and then
     let (ox, oy) = (app.burnin_offset_x, app.burnin_offset_y);
     let safe = Rect {
         x: area.x.saturating_add(ox),
@@ -88,8 +87,7 @@ pub(crate) fn render_standby_at(
     }
 }
 
-/// Páginas en el orden en que rota el salvapantallas (mismo criterio que
-/// `App::standby_page`).
+/// Pages in screensaver rotation order (same rules as `App::standby_page`).
 fn standby_pages(app: &App) -> Vec<StandbyPage> {
     let mut pages = vec![StandbyPage::Clock];
     if !app.remote_nodes.is_empty() {
@@ -104,7 +102,7 @@ fn standby_pages(app: &App) -> Vec<StandbyPage> {
     pages
 }
 
-// ---------------------------------------------------------------- utilidades
+// ---------------------------------------------------------------- helpers
 
 fn sep(ctx: &Ctx) -> &'static str {
     if ctx.ascii {
@@ -114,7 +112,7 @@ fn sep(ctx: &Ctx) -> &'static str {
     }
 }
 
-/// Dibuja `line` centrada en la fila `y` de `area` (recorta si no entra).
+/// Draws `line` centred on row `y` of `area` (clipped if it does not fit).
 fn center_line(buf: &mut Buffer, area: Rect, y: u16, line: &Line) {
     if area.width == 0 || y < area.y || y >= area.bottom() {
         return;
@@ -124,7 +122,7 @@ fn center_line(buf: &mut Buffer, area: Rect, y: u16, line: &Line) {
     buf.set_line(x, y, line, area.width - (x - area.x));
 }
 
-/// Une grupos de spans con `gap` mientras entren en `width` celdas.
+/// Joins span groups with `gap` while they fit in `width` cells.
 fn fit_groups(groups: Vec<Vec<Span<'static>>>, gap: &str, width: usize) -> Line<'static> {
     let mut out: Vec<Span<'static>> = Vec::new();
     let mut used = 0;
@@ -143,7 +141,7 @@ fn fit_groups(groups: Vec<Vec<Span<'static>>>, gap: &str, width: usize) -> Line<
     Line::from(out)
 }
 
-/// `SESIÓN 304 · SÁBADO 31 OCT` (número = día del año con 3 dígitos).
+/// `SESIÓN 304 · SÁBADO 31 OCT` (number = day of the year, 3 digits).
 fn session_spans(ctx: &Ctx, now: &DateTime<Local>) -> Vec<Span<'static>> {
     let t = ctx.theme;
     let strong = Style::default().fg(t.ink).add_modifier(Modifier::BOLD);
@@ -156,7 +154,7 @@ fn session_spans(ctx: &Ctx, now: &DateTime<Local>) -> Vec<Span<'static>> {
     ]
 }
 
-/// Ancho del bloque central: `standby_max_width` (0 = 88) sin pasarse del área.
+/// Width of the central block: `standby_max_width` (0 = 88), capped to the area.
 fn central_rect(app: &App, area: Rect) -> Rect {
     let configured = if app.config.ui.standby_max_width > 0 {
         app.config.ui.standby_max_width
@@ -175,9 +173,9 @@ fn central_rect(app: &App, area: Rect) -> Rect {
     }
 }
 
-// ---------------------------------------------------------------- página de reloj
+// ---------------------------------------------------------------- clock page
 
-/// Qué entra en la página de reloj; se va recortando hasta caber en el alto.
+/// What goes on the clock page; trimmed step by step until it fits the height.
 #[derive(Clone, Copy, Debug)]
 struct ClockPlan {
     header: bool,
@@ -195,7 +193,7 @@ impl ClockPlan {
         if self.header {
             b.push(1);
         }
-        // reloj + rótulo de sesión (+ meta)
+        // clock + session label (+ meta)
         b.push(if self.large { 3 } else { 1 } + 1 + u16::from(self.meta));
         if self.alert_rows > 0 {
             b.push(self.alert_rows);
@@ -219,7 +217,7 @@ impl ClockPlan {
         b.iter().sum::<u16>() + gaps
     }
 
-    /// Un paso de recorte; `false` si ya no queda nada para sacar.
+    /// One trimming step; `false` when nothing is left to remove.
     fn shrink(&mut self) -> bool {
         if self.gaps {
             self.gaps = false;
@@ -271,7 +269,7 @@ fn render_clock_page(buf: &mut Buffer, area: Rect, app: &App, ctx: &Ctx, now: Da
             0
         },
     };
-    // El reloj grande necesita ancho para los 8 dígitos
+    // The big clock needs room for all 8 digits
     if BigClock::width("00:00:00") > target.width {
         plan.large = false;
     }
@@ -283,7 +281,7 @@ fn render_clock_page(buf: &mut Buffer, area: Rect, app: &App, ctx: &Ctx, now: Da
     let gap = u16::from(plan.gaps);
     let t = ctx.theme;
 
-    // Cabecera: MODO AMBIENTAL / STANDBY ──────── STBY
+    // Header: <standby title> ──────── STBY
     if plan.header && y < bottom {
         render_header_rule(
             buf,
@@ -297,7 +295,7 @@ fn render_clock_page(buf: &mut Buffer, area: Rect, app: &App, ctx: &Ctx, now: Da
         y += 1 + gap;
     }
 
-    // Reloj: dígitos de bloque en signal BOLD, el `:` parpadea a 1 Hz
+    // Clock: block digits in signal BOLD, the `:` blinks at 1 Hz
     let clock_style = Style::default().fg(t.signal).add_modifier(Modifier::BOLD);
     let colon_on = ctx.frame % 4 < 2;
     let time = now.format("%H:%M:%S").to_string();
@@ -328,7 +326,7 @@ fn render_clock_page(buf: &mut Buffer, area: Rect, app: &App, ctx: &Ctx, now: Da
     }
     y += gap;
 
-    // Alertas: crítica = franja de peligro compacta; si no, una lámpara
+    // Alerts: critical = compact hazard banner; otherwise a lamp
     if plan.alert_rows > 0 && y < bottom {
         let h = plan.alert_rows.min(bottom - y);
         render_alerts(
@@ -374,7 +372,7 @@ fn render_clock_page(buf: &mut Buffer, area: Rect, app: &App, ctx: &Ctx, now: Da
     }
 }
 
-/// `LABEL ─────── CODE` en una fila (cabecera liviana, sin caja).
+/// `LABEL ─────── CODE` on one row (light header, no box).
 fn render_header_rule(buf: &mut Buffer, row: Rect, ctx: &Ctx) {
     let t = ctx.theme;
     let w = row.width as usize;
@@ -411,7 +409,7 @@ fn render_header_rule(buf: &mut Buffer, row: Rect, ctx: &Ctx) {
     }
 }
 
-/// `nodo1-server · UPTIME 1d 1h · BRILLO 080 %`
+/// `nodo1-server · UPTIME 1d 1h · BRIGHTNESS 080 %`
 fn meta_line(app: &App, ctx: &Ctx, width: usize) -> Line<'static> {
     let t = ctx.theme;
     let dim = Style::default().fg(t.ink_dim);
@@ -485,7 +483,7 @@ fn render_weather(buf: &mut Buffer, area: Rect, app: &App, ctx: &Ctx) {
     } else {
         format!("{}{}{}", i18n.hud_label_weather(), sep(ctx), w.city_name)
     };
-    // Atribución de los datos (Open-Meteo, CC BY 4.0) cuando hay datos
+    // Data attribution (Open-Meteo, CC BY 4.0) when there is data
     if !w.daily_forecast.is_empty() || !w.last_updated_str.is_empty() {
         label = format!("{label}{}Open-Meteo", sep(ctx));
     }
@@ -588,7 +586,7 @@ fn render_calendar(buf: &mut Buffer, area: Rect, app: &App, ctx: &Ctx, rows: u16
             r = r.unit(&ev.tag);
         }
         let mut spans = r.spans(ctx);
-        // La fecha es una referencia: va en `data`
+        // The date is a reference: it goes in `data`
         if let Some(first) = spans.first_mut() {
             first.style = Style::default().fg(t.data).add_modifier(Modifier::BOLD);
         }
@@ -597,9 +595,9 @@ fn render_calendar(buf: &mut Buffer, area: Rect, app: &App, ctx: &Ctx, rows: u16
     }
 }
 
-// ---------------------------------------------------------------- pie
+// ---------------------------------------------------------------- footer
 
-/// `● ○ ○   Presione CUALQUIER tecla…` (el indicador solo si hay rotación).
+/// `● ○ ○   Press ANY key…` (the indicator only when pages rotate).
 fn render_footer(buf: &mut Buffer, row: Rect, app: &App, page: StandbyPage, ctx: &Ctx) {
     let t = ctx.theme;
     let pages = standby_pages(app);
@@ -631,10 +629,10 @@ fn render_footer(buf: &mut Buffer, row: Rect, app: &App, page: StandbyPage, ctx:
     center_line(buf, row, row.y, &Line::from(spans));
 }
 
-// ---------------------------------------------------------------- páginas rotativas
+// ---------------------------------------------------------------- rotating pages
 
-/// Página de nodos, asistente o próximo evento: la hora y la sesión arriba,
-/// el panel en el resto.
+/// Nodes, assistant or next-event page: time and session on top, the panel
+/// below.
 fn render_rotating_page(
     f: &mut Frame,
     area: Rect,
@@ -671,7 +669,7 @@ fn render_rotating_page(
     }
 }
 
-/// Un nodo en la página de nodos.
+/// One node on the nodes page.
 struct NodeRow {
     state: LampState,
     name: String,
@@ -760,7 +758,7 @@ fn render_nodes(buf: &mut Buffer, area: Rect, app: &App, ctx: &Ctx, now: DateTim
         .unwrap_or(0)
         .min(24);
     let width = inner.width.saturating_sub(2) as usize;
-    let meter_w = 10 + 5 + 9; // segmentos + " 042%" + " ✕ LÍMITE"
+    let meter_w = 10 + 5 + 9; // segments + " 042%" + " ✕ LÍMITE" (widest level word)
 
     for (i, r) in rows.iter().enumerate() {
         let y = inner.y + if spaced { 1 + 2 * i as u16 } else { i as u16 };
@@ -819,8 +817,8 @@ fn render_nodes(buf: &mut Buffer, area: Rect, app: &App, ctx: &Ctx, now: DateTim
     }
 }
 
-/// Próximo evento: título, día y hora, y la cuenta regresiva grande
-/// ("01:20" = horas:minutos) con "en 1 h 20 min" debajo. Sin parpadeo.
+/// Next event: title, day and time, and a big countdown ("01:20" =
+/// hours:minutes) with "in 1 h 20 min" below. No blinking.
 fn render_next_event(buf: &mut Buffer, area: Rect, app: &App, ctx: &Ctx, now: DateTime<Local>) {
     let target = central_rect(app, area);
     let inner = HudFrame::new(ctx.i18n.title_next_event())
@@ -859,7 +857,7 @@ fn render_next_event(buf: &mut Buffer, area: Rect, app: &App, ctx: &Ctx, now: Da
     lines.push(Line::from(""));
     let countdown_style = Style::default().fg(t.signal).add_modifier(Modifier::BOLD);
     let count = format!("{:02}:{:02}", secs / 3600, (secs % 3600) / 60);
-    // Con poco alto o ancho, la cuenta regresiva va solo como texto
+    // With little height or width, the countdown is text only
     if inner.height >= lines.len() as u16 + 5 && BigClock::width(&count) <= inner.width {
         lines.extend(BigClock::lines(&count, countdown_style, true, ctx.ascii));
         lines.push(Line::from(""));
@@ -869,7 +867,7 @@ fn render_next_event(buf: &mut Buffer, area: Rect, app: &App, ctx: &Ctx, now: Da
         countdown_style,
     )));
 
-    // Centrado vertical; si no entra todo, se prioriza la cuenta regresiva
+    // Vertically centred; if not everything fits, the countdown wins
     let n = lines.len() as u16;
     if n > inner.height {
         let skip = (n - inner.height) as usize;
@@ -931,7 +929,7 @@ mod tests {
             icon: String::new(),
         }];
         app.calendar.upcoming_events = vec![CalendarEventItem {
-            title: "Backup mensual".into(),
+            title: "Monthly backup".into(),
             date: "2026-11-02".into(),
             tag: "ops".into(),
             priority: "normal".into(),
@@ -998,12 +996,12 @@ mod tests {
             let s = text(&buf);
             assert!(s.contains("STANDBY"), "{w}x{h}\n{s}");
             assert!(s.contains("SESIÓN 304 · SÁBADO 31 OCT"), "{w}x{h}\n{s}");
-            assert!(s.contains("▀▀█"), "dígitos de bloque {w}x{h}\n{s}");
+            assert!(s.contains("▀▀█"), "block digits {w}x{h}\n{s}");
             assert!(s.contains("TEMP 21.4 °C"), "{w}x{h}\n{s}");
             assert!(s.contains("HUMEDAD 054 %"), "{w}x{h}\n{s}");
             assert!(s.contains("VIENTO 012 km/h"), "{w}x{h}\n{s}");
-            assert!(s.contains("Backup mensual"), "{w}x{h}\n{s}");
-            assert!(s.contains("● ○ ○"), "indicador {w}x{h}\n{s}");
+            assert!(s.contains("Monthly backup"), "{w}x{h}\n{s}");
+            assert!(s.contains("● ○ ○"), "indicator {w}x{h}\n{s}");
         }
     }
 
@@ -1042,10 +1040,18 @@ mod tests {
             ];
             let buf = draw(&app, &fx, 120, 40);
             for cell in buf.content() {
-                assert!(slots.contains(&cell.fg), "fg fuera del tema: {:?}", cell.fg);
-                assert!(slots.contains(&cell.bg), "bg fuera del tema: {:?}", cell.bg);
+                assert!(
+                    slots.contains(&cell.fg),
+                    "fg outside the theme: {:?}",
+                    cell.fg
+                );
+                assert!(
+                    slots.contains(&cell.bg),
+                    "bg outside the theme: {:?}",
+                    cell.bg
+                );
             }
-            // El reloj grande va en signal BOLD
+            // The big clock is in signal BOLD
             let s = text(&buf);
             let y = s.lines().position(|l| l.contains("▀▀█")).unwrap() as u16;
             let x = (0..120).find(|&x| buf[(x, y)].symbol() != " ").unwrap();
@@ -1054,7 +1060,7 @@ mod tests {
         }
         let a = Theme::get("sec9", false);
         let b = Theme::get("sec9", true);
-        assert_ne!(a.signal, b.signal, "el atenuado cambia el color de verdad");
+        assert_ne!(a.signal, b.signal, "dimming really changes the colour");
     }
 
     #[test]
@@ -1064,7 +1070,7 @@ mod tests {
         let mut fx = Fx::new(true, false);
         let on = text(&draw(&app, &fx, 120, 40));
         fx.frame = 1;
-        assert_eq!(on, text(&draw(&app, &fx, 120, 40)), "mismo medio segundo");
+        assert_eq!(on, text(&draw(&app, &fx, 120, 40)), "same half second");
         fx.frame = 2;
         let off = text(&draw(&app, &fx, 120, 40));
         assert_ne!(on, off);
@@ -1101,7 +1107,7 @@ mod tests {
         let y = s.lines().position(|l| l.contains("STANDBY")).unwrap() as u16;
         let r = row(&buf, y);
         let start = r.find("MODO").unwrap();
-        assert_eq!(start, 35, "centrado en 50 columnas: {r}");
+        assert_eq!(start, 35, "centred in 50 columns: {r}");
         assert!(r.trim_end().ends_with("STBY"));
         assert_eq!(r.trim_end().chars().count(), 85, "{r}");
     }
@@ -1111,20 +1117,20 @@ mod tests {
         let mut app = standby_app();
         app.alert_manager.set_alerts(vec![Alert {
             id: "a".into(),
-            title: "Disco lleno".into(),
-            message: "/ al 97%".into(),
+            title: "Disk full".into(),
+            message: "/ at 97%".into(),
             severity: AlertSeverity::Critical,
             timestamp: when(),
         }]);
         at_page(&mut app, StandbyPage::Clock);
         for (w, h) in SIZES {
             let s = text(&draw(&app, &Fx::new(true, false), w, h));
-            assert!(s.contains("WARNING  Disco lleno: / al 97%"), "{w}x{h}\n{s}");
+            assert!(s.contains("WARNING  Disk full: / at 97%"), "{w}x{h}\n{s}");
             assert!(s.contains("╱╱╱"), "{s}");
         }
         app.alert_manager.active_alerts[0].severity = AlertSeverity::Warning;
         let s = text(&draw(&app, &Fx::new(true, false), 120, 40));
-        assert!(s.contains("● PRECAUCIÓN Disco lleno"), "{s}");
+        assert!(s.contains("● PRECAUCIÓN Disk full"), "{s}");
         assert!(!s.contains("╱╱╱"));
     }
 
@@ -1147,7 +1153,7 @@ mod tests {
                 local.contains("● ACTIVO") && local.contains("042%"),
                 "{local}"
             );
-            assert!(s.contains("○ ● ○"), "indicador en la página 2\n{s}");
+            assert!(s.contains("○ ● ○"), "indicator on page 2\n{s}");
         }
     }
 
@@ -1218,9 +1224,9 @@ mod tests {
         }
     }
 
-    /// Volcado manual: `cargo test dump_standby -- --ignored --nocapture`
+    /// Manual dump: `cargo test dump_standby -- --ignored --nocapture`
     #[test]
-    #[ignore]
+    #[ignore = "manual visual dump; run with --ignored --nocapture"]
     fn dump_standby() {
         let mut app = standby_app();
         let fx = Fx::new(true, false);

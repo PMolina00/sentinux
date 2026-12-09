@@ -1,15 +1,15 @@
-//! Contrato de datos de los addons (v1) y su estado en memoria.
+//! Addon data contract (v1) and in-memory addon state.
 //!
-//! Un addon `kind: data` imprime por stdout UN JSON (`AddonPayload`). Todo
-//! campo nuevo es opcional: un addon legado (api 0) que manda `id` y un único
-//! `alert` sigue funcionando, y uno que manda `alerts: []` (lo que siempre dijo
-//! ADDONS_GUIDE.md) también.
+//! A `kind: data` addon prints ONE JSON object (`AddonPayload`) on stdout. Every
+//! newer field is optional: a legacy addon (api 0) sending `id` and a single
+//! `alert` still works, and so does one sending `alerts: []` (as documented in
+//! ADDONS_GUIDE.md).
 
 use super::remote_node::is_unsafe_char;
 use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 
-/// Topes de lo que se muestra (además del tope de bytes de la salida).
+/// Display caps (in addition to the output byte cap).
 pub const MAX_TITLE_CHARS: usize = 64;
 pub const MAX_LABEL_CHARS: usize = 32;
 pub const MAX_VALUE_CHARS: usize = 64;
@@ -44,8 +44,8 @@ pub struct AddonAlert {
     pub message: String,
     #[serde(default = "default_alert_severity")]
     pub severity: String, // "critical", "warning", "info"
-    /// Identidad estable de la alerta (v1). `id` se acepta como alias: es lo que
-    /// usaban los ejemplos de `alerts[]` de la guía vieja.
+    /// Stable alert identity (v1). `id` is accepted as an alias, as used by older
+    /// `alerts[]` examples.
     #[serde(default, alias = "id", skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
 }
@@ -54,13 +54,13 @@ fn default_alert_severity() -> String {
     "warning".to_string()
 }
 
-/// Formato JSON que emite un addon de datos.
+/// JSON format emitted by a data addon.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AddonPayload {
-    /// Opcional desde v1: manda el id del manifiesto / del nombre de archivo
+    /// Optional since v1: the id from the manifest / file name takes precedence.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    /// Versión del contrato que dice hablar el addon (ausente = legado)
+    /// Contract version the addon claims to speak (absent = legacy).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api: Option<u32>,
     #[serde(default)]
@@ -69,10 +69,10 @@ pub struct AddonPayload {
     pub status: String,
     #[serde(default)]
     pub metrics: Vec<AddonMetric>,
-    /// Una alerta (forma original del código)
+    /// A single alert (original form).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alert: Option<AddonAlert>,
-    /// Varias alertas (forma de ADDONS_GUIDE.md). Se aceptan las dos a la vez.
+    /// Several alerts (ADDONS_GUIDE.md form). Both forms are accepted together.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub alerts: Vec<AddonAlert>,
 }
@@ -81,7 +81,7 @@ fn default_addon_status() -> String {
     "ok".to_string()
 }
 
-/// Limpia un texto para pantalla: sin control/invisibles/bidi y con tope de caracteres.
+/// Cleans text for display: no control/invisible/bidi characters, capped length.
 pub fn clean_text(s: &mut String, max_chars: usize) {
     if s.chars().any(is_unsafe_char) {
         s.retain(|c| !is_unsafe_char(c));
@@ -105,7 +105,7 @@ impl AddonAlert {
 }
 
 impl AddonPayload {
-    /// Sanea TODO texto que puede llegar a la pantalla y aplica los topes.
+    /// Sanitises EVERY text that can reach the screen and applies the caps.
     pub fn sanitize(&mut self) {
         if let Some(id) = self.id.as_mut() {
             clean_text(id, 64);
@@ -130,13 +130,13 @@ impl AddonPayload {
         }
     }
 
-    /// Todas las alertas (`alert` y `alerts[]`), en ese orden.
+    /// All alerts (`alert` and `alerts[]`), in that order.
     pub fn all_alerts(&self) -> impl Iterator<Item = &AddonAlert> {
         self.alert.iter().chain(self.alerts.iter())
     }
 }
 
-/// Clase de addon (manifiesto `kind`).
+/// Addon kind (manifest `kind`).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum AddonKind {
@@ -146,47 +146,47 @@ pub enum AddonKind {
     Action,
 }
 
-/// Estado en memoria de un addon (también viaja en `/api/status` del agente).
+/// In-memory state of an addon (also sent in the agent's `/api/status`).
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AddonData {
     pub id: String,
     pub name: String,
-    pub source: String, // "addons.d/x.sh", "custom", "manifiesto" ...
+    pub source: String, // "addons.d/x.sh", "custom_addons", manifest path...
     pub is_active: bool,
     pub last_execution: Option<DateTime<Local>>,
     pub payload: Option<AddonPayload>,
     pub error_message: Option<String>,
-    /// Última ejecución correcta (de ahí sale el "hace N s" del dato obsoleto)
+    /// Last successful run (source of the "N s ago" shown for stale data).
     #[serde(default)]
     pub last_success: Option<DateTime<Local>>,
-    /// Desde cuándo el payload mostrado es viejo (primer fallo tras un éxito)
+    /// Since when the shown payload is stale (first failure after a success).
     #[serde(default)]
     pub stale_since: Option<DateTime<Local>>,
-    /// Fallos seguidos (0 tras un éxito)
+    /// Consecutive failures (0 after a success).
     #[serde(default)]
     pub consecutive_failures: u32,
-    /// Rechazado al descubrirlo (permisos, manifiesto roto, id duplicado...):
-    /// nunca se ejecuta; `error_message` dice por qué
+    /// Rejected at discovery (permissions, broken manifest, duplicate id...):
+    /// never runs; `error_message` says why.
     #[serde(default)]
     pub rejected: bool,
-    /// Intervalo de ejecución del addon (s), para su marca de frescura.
-    /// Ausente en agentes viejos: entonces solo cuenta `stale_since`.
+    /// Addon run interval (s), for its freshness mark.
+    /// Absent from older agents, in which case only `stale_since` counts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interval_sec: Option<u64>,
 }
 
 impl AddonData {
-    /// El payload mostrado es de una ejecución anterior que ya no vale.
+    /// The shown payload comes from an earlier run that is no longer valid.
     pub fn is_stale(&self) -> bool {
         self.payload.is_some() && self.stale_since.is_some()
     }
 
-    /// Segundos desde la última ejecución correcta.
+    /// Seconds since the last successful run.
     pub fn age_secs(&self, now: DateTime<Local>) -> Option<i64> {
         self.last_success.map(|t| (now - t).num_seconds().max(0))
     }
 
-    /// Título a mostrar: el del payload o, si viene vacío, el nombre.
+    /// Title to display: the payload's, or the name if that is empty.
     pub fn display_title(&self) -> &str {
         match self.payload.as_ref().map(|p| p.title.as_str()) {
             Some(t) if !t.is_empty() => t,
@@ -194,7 +194,7 @@ impl AddonData {
         }
     }
 
-    /// Sanea todos los textos (lo que llega de un agente remoto pasa por aquí).
+    /// Sanitises every text (everything from a remote agent goes through here).
     pub fn sanitize(&mut self) {
         clean_text(&mut self.id, 64);
         clean_text(&mut self.name, MAX_TITLE_CHARS);
@@ -205,7 +205,7 @@ impl AddonData {
         if let Some(p) = self.payload.as_mut() {
             p.sanitize();
         }
-        // Lo remoto puede traer cualquier número: a los límites del planificador
+        // Remote data may carry any number: clamp to the scheduler limits.
         let (min, max) = (
             crate::addons::limits::MIN_INTERVAL.as_secs(),
             crate::addons::limits::MAX_INTERVAL.as_secs(),
@@ -214,11 +214,11 @@ impl AddonData {
     }
 }
 
-/// Normaliza un título a `[a-z0-9_]` para usarlo en un id de alerta estable.
+/// Normalises a title to `[a-z0-9_]` for use in a stable alert id.
 pub fn normalize_key(s: &str) -> String {
     let mut out = String::new();
     let mut last_us = true;
-    for c in s.chars().flat_map(|c| c.to_lowercase()) {
+    for c in s.chars().flat_map(char::to_lowercase) {
         if c.is_ascii_alphanumeric() {
             out.push(c);
             last_us = false;
@@ -236,7 +236,7 @@ pub fn normalize_key(s: &str) -> String {
     out
 }
 
-/// Id estable de una alerta de addon: `addon_<id>_<key|título-normalizado>`.
+/// Stable addon alert id: `addon_<id>_<key|normalised-title>`.
 pub fn addon_alert_id(addon_id: &str, alert: &AddonAlert) -> String {
     let tail = match alert.key.as_deref().map(normalize_key) {
         Some(k) if !k.is_empty() => k,
@@ -272,7 +272,7 @@ mod tests {
         assert_eq!(alerts[0].key.as_deref(), Some("bateria_critica"));
         assert_eq!(alerts[1].key.as_deref(), Some("k2"));
         assert_eq!(alerts[1].severity, "warning");
-        // alert y alerts a la vez
+        // alert and alerts together
         let both = r#"{"title":"t","alert":{"title":"a"},"alerts":[{"title":"b"}]}"#;
         let p: AddonPayload = serde_json::from_str(both).unwrap();
         assert_eq!(p.all_alerts().count(), 2);
@@ -325,7 +325,7 @@ mod tests {
             ..a.clone()
         };
         assert_eq!(addon_alert_id("ups", &keyed), "addon_ups_bat_low");
-        // Con key, cambiar el título no cambia el id
+        // With a key, changing the title does not change the id
         let other = AddonAlert {
             title: "Batería al 8%".into(),
             ..keyed.clone()

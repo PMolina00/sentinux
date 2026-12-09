@@ -1,4 +1,4 @@
-//! Estado de la aplicacion y manejo de teclas (sin dependencias de terminal real).
+//! Application state and key handling (no real terminal needed).
 
 use crate::config::{Config, State};
 use crate::fsx::{self, DirEntryInfo, MediaFile};
@@ -74,7 +74,7 @@ impl App {
         }
         if roots.is_empty() {
             error = Some(format!(
-                "ninguna raiz existe ({}): crearla o ajustar 'roots'",
+                "no root exists ({}): create one or adjust 'roots'",
                 cfg.roots.join(", ")
             ));
         }
@@ -107,7 +107,7 @@ impl App {
         self.roots.contains(&self.cwd)
     }
 
-    /// Filas del navegador: `..` (si se puede subir) + subcarpetas + archivos multimedia.
+    /// Browser rows: `..` (if going up is possible) + subfolders + media files.
     pub fn has_parent_row(&self) -> bool {
         !self.is_root()
     }
@@ -145,7 +145,7 @@ impl App {
         }
     }
 
-    /// Sondeo barato: recarga si cambio el mtime de la carpeta. Devuelve true si recargo.
+    /// Cheap poll: reloads if the folder mtime changed. Returns true if it reloaded.
     pub fn poll_changes(&mut self) -> bool {
         if self.last_poll.elapsed().as_secs() < self.cfg.poll_secs {
             return false;
@@ -160,7 +160,7 @@ impl App {
                     self.sel = i;
                 }
             }
-            self.notice = Some("carpeta actualizada".into());
+            self.notice = Some("folder updated".into());
             return true;
         }
         false
@@ -180,7 +180,7 @@ impl App {
         self.dirs.get(self.sel - off)
     }
 
-    /// Indice (en `files`) del archivo seleccionado en el navegador, si la fila es un archivo.
+    /// Index (into `files`) of the file selected in the browser, if the row is a file.
     pub fn browser_file_index(&self) -> Option<usize> {
         let off = usize::from(self.has_parent_row()) + self.dirs.len();
         if self.screen != Screen::Browser || self.sel < off {
@@ -198,19 +198,19 @@ impl App {
                 self.preview = None;
                 self.refresh();
             }
-            None => self.error = Some("ruta fuera de las raices permitidas".into()),
+            None => self.error = Some("path outside the allowed roots".into()),
         }
     }
 
     fn go_up(&mut self) {
         if self.is_root() {
-            self.notice = Some("ya estas en la raiz (Tab cambia de raiz)".into());
+            self.notice = Some("already at the root (Tab switches root)".into());
             return;
         }
-        if let Some(p) = self.cwd.parent().map(|p| p.to_path_buf()) {
+        if let Some(p) = self.cwd.parent().map(std::path::Path::to_path_buf) {
             let prev = self.cwd.clone();
             self.go(&p);
-            // dejar la seleccion sobre la carpeta de la que venimos
+            // keep the selection on the folder we came from
             let off = usize::from(self.has_parent_row());
             if let Some(i) = self.dirs.iter().position(|d| d.path == prev) {
                 self.sel = i + off;
@@ -244,7 +244,7 @@ impl App {
                 last_dir: Some(self.cwd.to_string_lossy().into_owned()),
             };
             if let Err(e) = st.save_to(p) {
-                self.error = Some(format!("no se pudo guardar la ultima carpeta: {e}"));
+                self.error = Some(format!("could not save the last folder: {e}"));
             }
         }
     }
@@ -256,7 +256,6 @@ impl App {
             return Action::Quit;
         }
         if self.help {
-            // cualquier tecla cierra la ayuda
             self.help = false;
             return Action::None;
         }
@@ -292,7 +291,7 @@ impl App {
                     } else if let Some(d) = self.selected_dir().map(|d| d.path.clone()) {
                         self.go(&d);
                     } else if let Some(i) = self.browser_file_index() {
-                        // archivo: pasar a la galeria con ese archivo seleccionado y reproducirlo
+                        // file: switch to the gallery with that file selected and play it
                         self.open_gallery();
                         self.sel = i;
                         return Action::Play(Mode::Single);
@@ -300,7 +299,7 @@ impl App {
                 }
                 KeyCode::Backspace | KeyCode::Left | KeyCode::Char('h') => self.go_up(),
                 KeyCode::Tab => self.cycle_root(),
-                KeyCode::Char('o') | KeyCode::Char(' ') => self.open_gallery(),
+                KeyCode::Char('o' | ' ') => self.open_gallery(),
                 _ => {}
             },
             Screen::Gallery => match k.code {
@@ -332,7 +331,7 @@ impl App {
         Action::None
     }
 
-    /// Datos de prueba sin tocar el disco.
+    /// Test data without touching the disk.
     #[cfg(test)]
     pub fn for_test(screen: Screen) -> App {
         use crate::fsx::Kind;
@@ -340,8 +339,8 @@ impl App {
         cfg.normalize();
         let files = (0..40)
             .map(|i| MediaFile {
-                path: PathBuf::from(format!("/srv/pantalla/f{i}.jpg")),
-                name: format!("foto_{i:02}.jpg"),
+                path: PathBuf::from(format!("/srv/media/f{i}.jpg")),
+                name: format!("photo_{i:02}.jpg"),
                 size: 1_500_000 + i as u64,
                 mtime: SystemTime::UNIX_EPOCH
                     + std::time::Duration::from_secs(1_700_000_000 + i as u64 * 86_400),
@@ -350,16 +349,16 @@ impl App {
             .collect();
         let dirs = (0..5)
             .map(|i| DirEntryInfo {
-                path: PathBuf::from(format!("/srv/pantalla/d{i}")),
-                name: format!("carpeta_{i}"),
+                path: PathBuf::from(format!("/srv/media/d{i}")),
+                name: format!("folder_{i}"),
                 images: i * 3,
                 videos: i,
             })
             .collect();
         App {
-            roots: vec![PathBuf::from("/srv/pantalla")],
+            roots: vec![PathBuf::from("/srv/media")],
             screen,
-            cwd: PathBuf::from("/srv/pantalla"),
+            cwd: PathBuf::from("/srv/media"),
             hidden: false,
             sort: Sort::Name,
             dirs,
@@ -390,52 +389,52 @@ mod tests {
     }
 
     #[test]
-    fn navegacion_confinada_y_persistencia() {
+    fn confined_navigation_and_persistence() {
         let base = fsx::tests::tmpdir("app");
         std::fs::create_dir_all(base.join("root").join("a").join("b")).unwrap();
         std::fs::write(base.join("root").join("a").join("x.png"), b"1").unwrap();
         let mut cfg = Config::default();
         cfg.roots = vec![base.join("root").to_string_lossy().into_owned()];
         cfg.default_dir = None;
-        let st = base.join("estado").join("galeria.yaml");
+        let st = base.join("state").join("galeria.yaml");
         let mut app = App::new(cfg.clone(), State::default(), Some(st.clone()), None);
         let root = app.cwd.clone();
         assert!(app.is_root());
-        // en la raiz no se puede subir
+        // cannot go up from the root
         press(&mut app, KeyCode::Backspace);
         assert_eq!(app.cwd, root);
-        // entrar a "a" (fila 0 en la raiz) y subir
+        // enter "a" (row 0 at the root) and go up
         press(&mut app, KeyCode::Enter);
         assert!(app.cwd.ends_with("a"));
         assert!(app.has_parent_row());
         press(&mut app, KeyCode::Backspace);
         assert_eq!(app.cwd, root);
-        // abrir galeria guarda la ultima carpeta
+        // opening the gallery saves the last folder
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Char('o'));
         assert_eq!(app.screen, Screen::Gallery);
         assert_eq!(app.files.len(), 1);
         let saved = State::load_from(&st);
         assert!(saved.last_dir.unwrap().ends_with("a"));
-        // nueva instancia arranca en la ultima carpeta
+        // a new instance starts in the last folder
         let app2 = App::new(cfg, State::load_from(&st), None, None);
         assert!(app2.cwd.ends_with("a"));
         let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
-    fn navegador_muestra_y_reproduce_archivos() {
+    fn browser_lists_and_plays_files() {
         let base = fsx::tests::tmpdir("app3");
         let root = base.join("root");
         std::fs::create_dir_all(root.join("sub")).unwrap();
-        std::fs::write(root.join("peli.mkv"), b"1").unwrap();
-        std::fs::write(root.join("foto.JPG"), b"1").unwrap();
-        std::fs::write(root.join("notas.txt"), b"1").unwrap();
+        std::fs::write(root.join("movie.mkv"), b"1").unwrap();
+        std::fs::write(root.join("photo.JPG"), b"1").unwrap();
+        std::fs::write(root.join("notes.txt"), b"1").unwrap();
         let mut cfg = Config::default();
         cfg.roots = vec![root.to_string_lossy().into_owned()];
         cfg.default_dir = None;
         let mut app = App::new(cfg, State::default(), None, None);
-        // en la raiz: 1 carpeta + 2 medios (el .txt no cuenta)
+        // at the root: 1 folder + 2 media files (the .txt does not count)
         assert_eq!(app.row_count(), 3);
         assert_eq!(app.browser_file_index(), None);
         press(&mut app, KeyCode::Down);
@@ -448,14 +447,14 @@ mod tests {
     }
 
     #[test]
-    fn last_dir_fuera_de_raiz_se_ignora() {
+    fn last_dir_outside_root_is_ignored() {
         let base = fsx::tests::tmpdir("app2");
         std::fs::create_dir_all(base.join("root")).unwrap();
-        std::fs::create_dir_all(base.join("otro")).unwrap();
+        std::fs::create_dir_all(base.join("other")).unwrap();
         let mut cfg = Config::default();
         cfg.roots = vec![base.join("root").to_string_lossy().into_owned()];
         let st = State {
-            last_dir: Some(base.join("otro").to_string_lossy().into_owned()),
+            last_dir: Some(base.join("other").to_string_lossy().into_owned()),
         };
         let app = App::new(cfg, st, None, None);
         assert!(app.cwd.ends_with("root"));
@@ -463,11 +462,11 @@ mod tests {
     }
 
     #[test]
-    fn ayuda_se_abre_y_cierra_con_cualquier_tecla() {
+    fn help_opens_and_any_key_closes_it() {
         let mut app = App::for_test(Screen::Gallery);
         press(&mut app, KeyCode::Char('?'));
         assert!(app.help);
-        // la tecla que cierra no actua (q no sale)
+        // the closing key does nothing else (q does not quit)
         assert_eq!(press(&mut app, KeyCode::Char('q')), Action::None);
         assert!(!app.help);
         press(&mut app, KeyCode::F(1));
@@ -478,7 +477,7 @@ mod tests {
     }
 
     #[test]
-    fn teclas_galeria() {
+    fn gallery_keys() {
         let mut app = App::for_test(Screen::Gallery);
         assert_eq!(
             press(&mut app, KeyCode::Char('p')),

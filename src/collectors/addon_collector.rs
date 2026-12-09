@@ -1,17 +1,17 @@
-//! Planificador de addons (kiosk y agente).
+//! Addon scheduler (kiosk and agent).
 //!
-//! `tick()` se llama cada segundo desde una tarea de fondo:
-//! 1. cada `addons.update_interval_sec` vuelve a descubrir (manifiestos,
-//!    activaciones, `custom_addons`, `addons.d/`): agregar o quitar un addon no
-//!    necesita reiniciar;
-//! 2. recoge los resultados que terminaron;
-//! 3. lanza los addons de datos a los que les toca (intervalo propio de cada
-//!    uno), cada uno en su tarea: un addon lento no frena a los demás. Nunca hay
-//!    dos ejecuciones del mismo addon a la vez.
+//! `tick()` is called every second from a background task:
+//! 1. every `addons.update_interval_sec` it rediscovers (manifests,
+//!    activations, `custom_addons`, `addons.d/`), so adding or removing an addon
+//!    needs no restart;
+//! 2. it collects finished results;
+//! 3. it launches the data addons that are due (each has its own interval),
+//!    each in its own task, so a slow addon does not hold back the others. The
+//!    same addon never runs twice at once.
 //!
-//! Solo devuelve una instantánea cuando algo cambió (o hay avisos nuevos).
-//! Si se suelta el colector (recarga de config, fin del agente) se abortan las
-//! tareas y `kill_on_drop` + el guardián de grupo matan a los hijos.
+//! It only returns a snapshot when something changed (or there are new notices).
+//! If the collector is dropped (config reload, agent shutdown) the tasks are
+//! aborted and `kill_on_drop` plus the process-group guard kill the children.
 
 use crate::addons::discover::{discover, Mode, Rejected};
 use crate::addons::exec::{run_data, ExecEnv};
@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 use tokio::task::JoinSet;
 
-/// Cada cuánto llama el runtime a `tick()`.
+/// How often the runtime calls `tick()`.
 pub const ADDON_TICK: Duration = Duration::from_secs(1);
 
 type RunResult = (String, Result<AddonPayload, String>);
@@ -38,7 +38,7 @@ struct State {
     last_run: HashMap<String, Instant>,
     inflight: JoinSet<RunResult>,
     task_ids: HashMap<tokio::task::Id, String>,
-    /// Avisos ya registrados (se vuelve a avisar si el problema desaparece y vuelve)
+    /// Notices already reported (re-reported if the problem goes away and comes back).
     reported: HashSet<String>,
     started: bool,
 }
@@ -65,8 +65,8 @@ impl AddonCollector {
         }
     }
 
-    /// Conserva el último estado conocido (tras una recarga de configuración el
-    /// dato viejo se sigue mostrando hasta la próxima ejecución).
+    /// Keeps the last known state (after a config reload the old data is still
+    /// shown until the next run).
     pub fn with_seed(self, prev: &[AddonData]) -> Self {
         if let Ok(mut st) = self.state.try_lock() {
             st.entries = prev
@@ -124,7 +124,7 @@ impl AddonCollector {
             changed |= Self::absorb(&mut st, res);
         }
 
-        // Lanzar los que tocan (y no están ya corriendo)
+        // Launch the ones that are due (and not already running).
         let running: HashSet<String> = st.task_ids.values().cloned().collect();
         let to_launch: Vec<AddonSpec> = st
             .specs
@@ -148,8 +148,8 @@ impl AddonCollector {
             st.task_ids.insert(handle.id(), id);
         }
 
-        // Primera vuelta: se espera a la primera ronda para no mostrar la
-        // tarjeta vacía un segundo (antes el colector esperaba a todos)
+        // First pass: wait for the first round so the card is not shown empty
+        // for a second.
         if !st.started {
             st.started = true;
             while let Some(res) = st.inflight.join_next_with_id().await {
@@ -164,7 +164,7 @@ impl AddonCollector {
         Some(Self::snapshot(&st, notices))
     }
 
-    /// Aplica un resultado terminado. Devuelve true si cambió algo.
+    /// Applies a finished result. Returns true if something changed.
     fn absorb(
         st: &mut State,
         res: Result<(tokio::task::Id, RunResult), tokio::task::JoinError>,
@@ -175,11 +175,11 @@ impl AddonCollector {
                 (id, r)
             }
             Err(e) => {
-                // La tarea entró en pánico: se libera el addon y se informa
+                // The task panicked: free the addon and report it.
                 let Some(id) = st.task_ids.remove(&e.id()) else {
                     return false;
                 };
-                (id, Err("el addon terminó de forma inesperada".to_string()))
+                (id, Err("the addon terminated unexpectedly".to_string()))
             }
         };
         let Some(spec) = st.specs.iter().find(|s| s.id == id).cloned() else {
@@ -224,7 +224,7 @@ impl AddonCollector {
                     .get(&s.id)
                     .cloned()
                     .unwrap_or_else(|| base_entry(s));
-                // El intervalo vigente (puede cambiar al recargar los manifiestos)
+                // Current interval (may change when manifests are reloaded).
                 d.interval_sec = Some(s.interval.as_secs());
                 d
             })
@@ -233,7 +233,7 @@ impl AddonCollector {
             id: r.id.clone(),
             name: r.name.clone(),
             source: r.source.clone(),
-            error_message: Some(format!("rechazado: {}", r.reason)),
+            error_message: Some(format!("rejected: {}", r.reason)),
             rejected: true,
             ..Default::default()
         }));
@@ -273,11 +273,14 @@ mod tests {
 
     #[tokio::test]
     async fn no_addons_gives_one_empty_snapshot_then_nothing() {
-        let root = tmp("col-vacio");
+        let root = tmp("col-empty");
         let c = AddonCollector::new(cfg_in(&root));
-        let first = c.tick().await.expect("primera instantánea");
+        let first = c.tick().await.expect("first snapshot");
         assert!(first.data.is_empty() && first.views.is_empty() && first.notices.is_empty());
-        assert!(c.tick().await.is_none(), "sin cambios no se emite");
+        assert!(
+            c.tick().await.is_none(),
+            "nothing is emitted without changes"
+        );
     }
 
     #[cfg(unix)]
@@ -286,7 +289,7 @@ mod tests {
         let root = tmp("col-stale");
         let dir = root.join("addons.d");
         std::fs::create_dir_all(&dir).unwrap();
-        let flag = root.join("fallar");
+        let flag = root.join("fail");
         write_exec(
             &dir.join("ups.sh"),
             &format!(
@@ -302,20 +305,20 @@ mod tests {
         let a = &s.data[0];
         assert!(a.is_active && !a.is_stale() && a.last_success.is_some());
         assert_eq!(a.display_title(), "UPS");
-        assert_eq!(a.interval_sec, Some(2), "intervalo para la frescura");
-        // Falla: conserva el dato, marcado obsoleto
+        assert_eq!(a.interval_sec, Some(2), "interval used for freshness");
+        // Failure: keeps the data, marked stale.
         std::fs::write(&flag, "").unwrap();
         c.state.lock().await.last_run.clear();
         let a = wait_for(&c, |a| a.is_stale() && a.consecutive_failures >= 1).await;
-        assert!(a.error_message.as_deref().unwrap().contains("código 4"));
-        // Se recupera
+        assert!(a.error_message.as_deref().unwrap().contains("code 4"));
+        // Recovers.
         std::fs::remove_file(&flag).unwrap();
         c.state.lock().await.last_run.clear();
         wait_for(&c, |a| !a.is_stale() && a.consecutive_failures == 0).await;
     }
 
-    /// Espera (hasta 10 s) a que el primer addon cumpla la condición. El addon corre en segundo
-    /// plano: una espera fija falla de vez en cuando con la máquina cargada.
+    /// Waits (up to 10 s) for the first addon to meet the condition. The addon runs in the
+    /// background: a fixed sleep fails now and then on a loaded machine.
     #[cfg(unix)]
     async fn wait_for(c: &AddonCollector, ok: impl Fn(&AddonData) -> bool) -> AddonData {
         let mut last: Option<AddonData> = None;
@@ -328,16 +331,16 @@ mod tests {
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        panic!("no se alcanzó el estado esperado: {last:?}");
+        panic!("expected state not reached: {last:?}");
     }
 
     #[tokio::test]
     async fn rejected_addons_are_visible_rows_and_notices_once() {
-        let root = tmp("col-rechazo");
+        let root = tmp("col-rejected");
         let mut cfg = cfg_in(&root);
         cfg.custom_addons.push(crate::config::CustomAddonConfig {
             id: "accion".into(),
-            name: "Acción".into(),
+            name: "Action".into(),
             command: crate::addons::CommandSpec::Line("x".into()),
             enabled: true,
             kind: AddonKind::Action,
@@ -357,9 +360,9 @@ mod tests {
             .error_message
             .as_deref()
             .unwrap()
-            .contains("no soportado"));
+            .contains("not supported"));
         assert_eq!(s.notices.len(), 1);
-        // Redescubrir no repite el aviso
+        // Rediscovery does not repeat the notice.
         c.state.lock().await.discovered_at = None;
         assert!(c.tick().await.is_none());
     }

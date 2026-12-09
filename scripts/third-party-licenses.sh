@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Genera THIRD-PARTY-LICENSES.md (avisos de copyright y textos de licencia de las dependencias
-# que se compilan en el binario publicado, mas la std de Rust y musl) con cargo-about.
-# La CI lo ejecuta antes de armar el paquete del release; tambien sirve en local.
+# Generates THIRD-PARTY-LICENSES.md (copyright notices and license texts of the dependencies
+# compiled into the published binary, plus Rust's std and musl) with cargo-about.
+# CI runs it before assembling the release package; it also works locally.
 #
-# Uso: scripts/third-party-licenses.sh [salida]     (por defecto THIRD-PARTY-LICENSES.md)
-# Requiere: cargo install cargo-about --locked --features cli --version 0.9.3
+# Usage: scripts/third-party-licenses.sh [output]     (default THIRD-PARTY-LICENSES.md)
+# Requires: cargo install cargo-about --locked --features cli --version 0.9.3
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -15,6 +15,6 @@ command -v cargo-about > /dev/null 2>&1 || {
     exit 1
 }
 
-# --fail: error si alguna dependencia no tiene una licencia aceptada en about.toml
+# --fail: error if any dependency has no license accepted in about.toml
 cargo about generate --locked --fail --config about.toml --output-file "$OUT" about.hbs
 echo "generated $OUT ($(grep -c '^- \[' "$OUT") crate entries)"

@@ -1,5 +1,5 @@
-//! Argumentos de línea de comandos: parseo estricto, a mano y sin efectos
-//! (función pura, probada abajo). `main` ejecuta el resultado.
+//! Command-line arguments: strict, hand-written parsing with no side effects
+//! (a pure function, tested below). `main` acts on the result.
 
 pub const DEFAULT_CONFIG: &str = "config.yaml";
 
@@ -17,11 +17,11 @@ pub enum Cli {
     Version {
         json: bool,
     },
-    /// Valida la configuración (ruta dada o la de `--config`/por defecto)
+    /// Validate the configuration (given path, else `--config`, else the default)
     CheckConfig(String),
 }
 
-/// `args` sin el nombre del programa. Error = mensaje para mostrar con la ayuda (código 2).
+/// `args` excludes the program name. Error = message to print with the help (exit code 2).
 pub fn parse_args(args: &[String]) -> Result<Cli, String> {
     let mut agent = false;
     let mut port: Option<u16> = None;
@@ -36,39 +36,39 @@ pub fn parse_args(args: &[String]) -> Result<Cli, String> {
             "-h" | "--help" => return Ok(Cli::Help),
             "-v" | "--version" => version = true,
             "--json" => json = true,
-            // "agent" sin guiones se aceptaba antes; se mantiene como alias
+            // "agent" without dashes is kept as an alias
             "--agent" | "agent" => agent = true,
             "-p" | "--port" => {
-                let v = it.next().ok_or("--port requiere un número de puerto")?;
+                let v = it.next().ok_or("--port requires a port number")?;
                 if port.is_some() {
-                    return Err("--port repetido".into());
+                    return Err("--port given more than once".into());
                 }
                 port = Some(
                     v.parse::<u16>()
-                        .map_err(|_| format!("puerto inválido: '{v}' (se esperaba 0-65535)"))?,
+                        .map_err(|_| format!("invalid port: '{v}' (expected 0-65535)"))?,
                 );
             }
             "-c" | "--config" => {
-                let v = it.next().ok_or("--config requiere una ruta")?;
+                let v = it.next().ok_or("--config requires a path")?;
                 if config.is_some() {
-                    return Err("--config repetido".into());
+                    return Err("--config given more than once".into());
                 }
                 config = Some(v.clone());
             }
             "--check-config" => {
                 if check.is_some() {
-                    return Err("--check-config repetido".into());
+                    return Err("--check-config given more than once".into());
                 }
-                // Ruta opcional: solo si el siguiente argumento no es una opción
+                // Optional path: only if the next argument is not an option
                 let path = it.next_if(|n| !n.starts_with('-')).cloned();
                 check = Some(path);
             }
-            other => return Err(format!("argumento desconocido: '{other}'")),
+            other => return Err(format!("unknown argument: '{other}'")),
         }
     }
 
     if json && !version {
-        return Err("--json solo se usa con --version".into());
+        return Err("--json is only valid with --version".into());
     }
     if version {
         return Ok(Cli::Version { json });
@@ -86,7 +86,7 @@ pub fn parse_args(args: &[String]) -> Result<Cli, String> {
     }))
 }
 
-/// Salida de `--version --json`.
+/// Output of `--version --json`.
 pub fn version_json() -> String {
     serde_json::json!({
         "version": crate::version::VERSION,
@@ -97,27 +97,27 @@ pub fn version_json() -> String {
     .to_string()
 }
 
-pub const HELP: &str = "Sentinux - Monitor Gráfico y Salvapantalla Ambiental de Servidores Linux
+pub const HELP: &str = "Sentinux - graphical monitor and ambient screensaver for Linux servers
 
-MODO DE USO:
-  sentinux [OPCIONES]
+USAGE:
+  sentinux [OPTIONS]
 
-OPCIONES:
-  -h, --help              Muestra este mensaje de ayuda
-  -v, --version           Muestra la versión (con --json: version, commit, fecha, protocolo)
-      --agent             Ejecuta en modo Agente Daemon ultra-ligero (para nodos remotos)
-  -p, --port <PUERTO>     Puerto del agente (por defecto 9095)
-  -c, --config <RUTA>     Archivo de configuración (por defecto config.yaml)
-      --check-config [RUTA]  Valida el YAML y sale (0 = válido, 2 = inválido); no toca la terminal
+OPTIONS:
+  -h, --help              Show this help message
+  -v, --version           Show the version (with --json: version, commit, date, protocol)
+      --agent             Run as a lightweight agent daemon (for remote nodes)
+  -p, --port <PORT>       Agent port (default 9095)
+  -c, --config <PATH>     Configuration file (default config.yaml)
+      --check-config [PATH]  Validate the YAML and exit (0 = valid, 2 = invalid); no terminal use
 
-CONTROLES INTERACTIVOS (MODO TUI):
-  q, Esc      Salir inmediatamente del programa y volver a la consola
-  c           Abrir editor interactivo de configuración y preferencias
-  Tab, 1-9    Cambiar entre pestañas (Servidor Local y Nodos Remotos)
-  s, Espacio  Modo salvapantalla ambiental (reloj gigante y alertas)
-  +, -        Ajustar brillo de pantalla (si está soportado por hardware)
-  R (Config)  Releer config.yaml y aplicarlo sin reiniciar
-  Ctrl+R      (en Config) Reiniciar el proceso (solo Linux)
+INTERACTIVE CONTROLS (TUI MODE):
+  q, Esc      Quit immediately and return to the console
+  c           Open the interactive configuration editor
+  Tab, 1-9    Switch tabs (local server and remote nodes)
+  s, Space    Ambient screensaver mode (big clock and alerts)
+  +, -        Adjust screen brightness (if the hardware supports it)
+  R (Config)  Reload config.yaml and apply it without restarting
+  Ctrl+R      (in Config) Restart the process (Linux only)
 ";
 
 #[cfg(test)]
@@ -125,7 +125,11 @@ mod tests {
     use super::*;
 
     fn p(a: &[&str]) -> Result<Cli, String> {
-        parse_args(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+        parse_args(
+            &a.iter()
+                .map(std::string::ToString::to_string)
+                .collect::<Vec<_>>(),
+        )
     }
 
     fn run(agent: bool, port: Option<u16>, config: &str) -> Cli {
@@ -151,7 +155,7 @@ mod tests {
 
     #[test]
     fn port_must_be_numeric_and_present() {
-        assert!(p(&["--port", "abc"]).unwrap_err().contains("puerto"));
+        assert!(p(&["--port", "abc"]).unwrap_err().contains("port"));
         assert!(p(&["--port", "70000"]).is_err());
         assert!(p(&["--port"]).is_err());
         assert!(p(&["--port", "1", "--port", "2"]).is_err());

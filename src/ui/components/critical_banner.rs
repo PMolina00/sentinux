@@ -7,7 +7,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::Frame;
 
-/// Notificaciones críticas sin confirmar: (título, cuerpo).
+/// Unacknowledged critical notifications: (title, body).
 fn pending(app: &App) -> Vec<(String, String)> {
     if !app.config.assistant.enabled {
         return Vec::new();
@@ -24,16 +24,16 @@ fn pending(app: &App) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-/// Alto que ocupa el banner (0 si no hay críticas). En pantallas bajas muestra una sola.
+/// Height of the banner (0 if there are no criticals). Short screens show only one.
 ///
-/// Con `n` críticas visibles ocupa `n + 2` filas: franja, chapa con la primera,
-/// una fila por cada una de las demás y franja con la indicación de cómo confirmar.
+/// With `n` visible criticals it takes `n + 2` rows: stripe, plate with the first,
+/// one row for each of the others and a stripe with the hint on how to acknowledge.
 pub fn critical_banner_height(app: &App, screen_height: u16) -> u16 {
     let n = pending(app).len();
     if n == 0 {
         return 0;
     }
-    // Salvapantallas con la crítica vencida: solo una línea indicadora
+    // Screensaver with an expired critical: a single indicator line
     if app.critical_compact() {
         return 1;
     }
@@ -49,8 +49,8 @@ fn item_text(title: &str, body: &str) -> String {
     }
 }
 
-/// Franja de peligro (WARNING) fija arriba de cualquier vista (también del
-/// salvapantallas) mientras haya una notificación crítica sin confirmar.
+/// Hazard banner (WARNING) pinned above any view (the screensaver too) while
+/// there is an unacknowledged critical notification.
 pub fn render_critical_banner(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let area = area.intersection(f.area());
     let items = pending(app);
@@ -60,7 +60,7 @@ pub fn render_critical_banner(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let t = ctx.theme;
     let head = format!("{} ({})", ctx.i18n.critical_title(), items.len());
 
-    // Una fila: solo la chapa y el contador
+    // One row: just the plate and the count
     if area.height == 1 {
         HazardBanner::new(HazardTone::Alert, head).render_frame(f, area, ctx);
         return;
@@ -95,7 +95,7 @@ pub fn render_critical_banner(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
         })
         .collect();
 
-    // Sin la franja inferior propia: la dibuja HazardBanner y encima va la indicación
+    // No bottom stripe of our own: HazardBanner draws it and the hint goes on top
     HazardBanner::new(HazardTone::Alert, title)
         .body(body)
         .render_frame(f, area, ctx);
@@ -141,8 +141,8 @@ mod tests {
             notifications: (0..n)
                 .map(|i| FeedNotification {
                     id: Some(format!("n-{i:012}")),
-                    title: format!("Servicio caído {i}"),
-                    body: "jellyfin no responde".into(),
+                    title: format!("Service down {i}"),
+                    body: "jellyfin not responding".into(),
                     severity: "critical".into(),
                     ..Default::default()
                 })
@@ -183,21 +183,21 @@ mod tests {
         let rows: Vec<String> = (0..4).map(|y| row(&buf, y)).collect();
         assert!(rows[0].starts_with("╱╱╱╱"));
         assert!(
-            rows[1].starts_with(" WARNING  CRÍTICO (3) · Servicio caído 0 - jellyfin"),
+            rows[1].starts_with(" WARNING  CRÍTICO (3) · Service down 0 - jellyfin"),
             "{}",
             rows[1]
         );
         assert_eq!(buf[(1, 1)].bg, fx.theme.alert);
         assert_eq!(buf[(1, 1)].fg, fx.theme.on_alert);
-        assert!(rows[2].contains("● Servicio caído 1"), "{}", rows[2]);
-        assert!(!rows.concat().contains("caído 2"), "solo las que entran");
+        assert!(rows[2].contains("● Service down 1"), "{}", rows[2]);
+        assert!(!rows.concat().contains("down 2"), "only the ones that fit");
         assert!(
             rows[3].contains("PESTAÑA ASISTENTE: ENTER CONFIRMA"),
             "{}",
             rows[3]
         );
 
-        // 80x24: una sola, en tres filas
+        // 80x24: a single one, in three rows
         let buf = banner(&app, 80, 24, false);
         assert!(row(&buf, 1).contains("CRÍTICO (3)"));
         assert!(row(&buf, 2).starts_with("╱╱"));
@@ -234,7 +234,7 @@ mod tests {
         );
         let buf = banner(&app, 120, 40, true);
         assert!(row(&buf, 0).starts_with("////"));
-        assert!(row(&buf, 2).contains("! Servicio caído 1"));
+        assert!(row(&buf, 2).contains("! Service down 1"));
     }
 
     #[test]

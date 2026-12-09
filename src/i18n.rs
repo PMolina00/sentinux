@@ -83,7 +83,7 @@ impl I18n {
         }
     }
 
-    // Textos de Cabecera y Menús
+    // Header and menu texts
     pub fn standby_title(&self) -> &'static str {
         match self.lang {
             Language::Es => "MODO AMBIENTAL / STANDBY",
@@ -107,7 +107,7 @@ impl I18n {
         }
     }
 
-    // Tarjetas del Dashboard
+    // Dashboard cards
     pub fn title_system(&self) -> &'static str {
         match self.lang {
             Language::Es => "RECURSOS Y HARDWARE",
@@ -164,7 +164,7 @@ impl I18n {
         }
     }
 
-    // Etiquetas individuales
+    // Individual labels
     pub fn label_cores(&self) -> &'static str {
         match self.lang {
             Language::Es => "Núcleos",
@@ -313,7 +313,7 @@ impl I18n {
         }
     }
 
-    /// Antigüedad del último dato recibido de un nodo ("visto hace 3 min").
+    /// Age of the last data received from a node ("seen 3 min ago").
     pub fn last_seen_ago(&self, secs: i64) -> String {
         let amount = format_age(secs);
         match self.lang {
@@ -322,7 +322,7 @@ impl I18n {
         }
     }
 
-    /// Antigüedad del feed del asistente ("generado hace 4 min").
+    /// Age of the assistant feed ("generated 4 min ago").
     pub fn generated_ago(&self, secs: i64) -> String {
         let amount = format_age(secs);
         match self.lang {
@@ -478,7 +478,7 @@ impl I18n {
         }
     }
 
-    /// Pares (tecla, acción) para la barra inferior del dashboard.
+    /// (key, action) pairs for the dashboard footer.
     pub fn footer_keys(&self) -> Vec<(&'static str, &'static str)> {
         vec![
             ("Tab/1-9", self.pick("Pestañas", "Tabs")),
@@ -501,7 +501,7 @@ impl I18n {
         }
     }
 
-    /// Filas (tecla, descripción) del panel de ayuda. Caben en 80x24 (22 filas).
+    /// (key, description) rows of the help panel. Must fit in 80x24 (22 rows).
     pub fn help_rows(&self) -> Vec<(&'static str, &'static str)> {
         let p = |es, en| self.pick(es, en);
         vec![
@@ -517,7 +517,7 @@ impl I18n {
                 ),
             ),
             (
-                "n + inicial",
+                p("n + inicial", "n + initial"),
                 p(
                     "Saltar a un nodo o vista por su inicial",
                     "Jump to a node or view by initial",
@@ -538,7 +538,7 @@ impl I18n {
                 ),
             ),
             (
-                "s / Espacio",
+                p("s / Espacio", "s / Space"),
                 p(
                     "Salvapantallas (cualquier tecla vuelve)",
                     "Screensaver (any key wakes up)",
@@ -625,10 +625,10 @@ impl I18n {
         ]
     }
 
-    // ---------------------------------------------------------------- asistente interactivo
+    // ---------------------------------------------------------------- interactive assistant
 
-    /// Barra inferior de la pestaña Asistente. `kind` es lo que está resaltado
-    /// (None si no hay nada) y define qué acción se ofrece.
+    /// Footer of the Assistant tab. `kind` is the highlighted item
+    /// (None if there is none) and decides which action is offered.
     pub fn assistant_footer_keys(
         &self,
         kind: Option<crate::models::ItemKind>,
@@ -797,7 +797,7 @@ impl I18n {
         }
     }
 
-    /// Quién redactó el resumen: "llm" -> IA, "rules" -> reglas.
+    /// Who wrote the briefing: "llm" -> AI, "rules" -> rules.
     pub fn briefing_source_label(&self, source: &str) -> String {
         match (source.trim().to_lowercase().as_str(), self.lang) {
             ("llm" | "ai" | "ia", Language::Es) => "IA".to_string(),
@@ -836,9 +836,9 @@ impl I18n {
         }
     }
 
-    /// Cuenta regresiva: "en 1 h 20 min", "en 5 min", "ahora".
+    /// Countdown: "in 1 h 20 min", "in 5 min", "now".
     pub fn in_duration(&self, secs: i64) -> String {
-        let mins = (secs.max(0) + 30) / 60; // redondeo al minuto más cercano
+        let mins = (secs.max(0) + 30) / 60; // round to the nearest minute
         let (h, m) = (mins / 60, mins % 60);
         let amount = match (h, m) {
             (0, 0) => {
@@ -878,7 +878,7 @@ impl I18n {
         }
     }
 
-    // Métodos para el Editor de Configuración Integrado
+    // Built-in config editor
     pub fn title_config_editor(&self) -> &'static str {
         match self.lang {
             Language::Es => "CONFIGURACIÓN DEL SISTEMA",
@@ -998,9 +998,9 @@ impl I18n {
         }
     }
 
-    // ---------------------------------------------------------------- rótulos HUD (DENNŌ)
+    // ---------------------------------------------------------------- HUD labels (DENNŌ)
 
-    /// Rótulo corto del panel de ayuda.
+    /// Short label of the help panel.
     pub fn hud_help_label(&self) -> &'static str {
         match self.lang {
             Language::Es => "AYUDA",
@@ -1008,7 +1008,7 @@ impl I18n {
         }
     }
 
-    /// Rótulo corto del banner de alertas del servidor.
+    /// Short label of the server alerts banner.
     pub fn hud_alerts_label(&self) -> &'static str {
         match self.lang {
             Language::Es => "ALERTAS",
@@ -1016,7 +1016,7 @@ impl I18n {
         }
     }
 
-    /// Palabra fija de la severidad de una alerta (el color nunca va solo).
+    /// Fixed word for an alert severity (colour is never the only cue).
     pub fn hud_severity_word(&self, sev: &crate::models::AlertSeverity) -> &'static str {
         use crate::models::AlertSeverity;
         match (sev, self.lang) {
@@ -1028,7 +1028,7 @@ impl I18n {
         }
     }
 
-    /// Rótulo de la lectura de tiempo encendido en la cabecera.
+    /// Label of the uptime readout in the header.
     pub fn hud_uptime_label(&self) -> &'static str {
         match self.lang {
             Language::Es => "UPTIME",
@@ -1037,10 +1037,10 @@ impl I18n {
     }
 }
 
-// ---------------------------------------------------------------- tarjetas HUD (DENNŌ, fase B2)
+// ---------------------------------------------------------------- HUD cards (DENNŌ)
 
 impl I18n {
-    /// Etiqueta HUD de la tarjeta de CPU/RAM
+    /// HUD label of the CPU/RAM card
     pub fn hud_label_system(&self) -> &'static str {
         match self.lang {
             Language::Es => "SISTEMA",
@@ -1048,7 +1048,7 @@ impl I18n {
         }
     }
 
-    /// Etiqueta HUD de la tarjeta de discos
+    /// HUD label of the disks card
     pub fn hud_label_storage(&self) -> &'static str {
         match self.lang {
             Language::Es => "ALMACENAMIENTO",
@@ -1056,7 +1056,7 @@ impl I18n {
         }
     }
 
-    /// Etiqueta HUD de la tarjeta de red
+    /// HUD label of the network card
     pub fn hud_label_network(&self) -> &'static str {
         match self.lang {
             Language::Es => "RED",
@@ -1064,7 +1064,7 @@ impl I18n {
         }
     }
 
-    /// Etiqueta HUD de la tarjeta de nodos remotos
+    /// HUD label of the remote nodes card
     pub fn hud_label_nodes(&self) -> &'static str {
         match self.lang {
             Language::Es => "NODOS REMOTOS",
@@ -1072,7 +1072,7 @@ impl I18n {
         }
     }
 
-    /// Etiqueta HUD de la tarjeta de addons
+    /// HUD label of the addons card
     pub fn hud_label_addons(&self) -> &'static str {
         match self.lang {
             Language::Es => "ADDONS Y SERVICIOS",
@@ -1080,7 +1080,7 @@ impl I18n {
         }
     }
 
-    /// Etiqueta HUD de la tarjeta de clima
+    /// HUD label of the weather card
     pub fn hud_label_weather(&self) -> &'static str {
         match self.lang {
             Language::Es => "CLIMA",
@@ -1088,7 +1088,7 @@ impl I18n {
         }
     }
 
-    /// Etiqueta HUD de la tarjeta de agenda
+    /// HUD label of the calendar card
     pub fn hud_label_calendar(&self) -> &'static str {
         match self.lang {
             Language::Es => "AGENDA",
@@ -1096,7 +1096,7 @@ impl I18n {
         }
     }
 
-    /// Carga media del sistema
+    /// System load average
     pub fn label_load(&self) -> &'static str {
         match self.lang {
             Language::Es => "CARGA",
@@ -1104,7 +1104,7 @@ impl I18n {
         }
     }
 
-    /// Memoria en caché
+    /// Cached memory
     pub fn label_cache(&self) -> &'static str {
         match self.lang {
             Language::Es => "CACHÉ",
@@ -1112,7 +1112,7 @@ impl I18n {
         }
     }
 
-    /// Latencia de red
+    /// Network latency
     pub fn label_ping(&self) -> &'static str {
         match self.lang {
             Language::Es => "PING",
@@ -1120,7 +1120,7 @@ impl I18n {
         }
     }
 
-    /// Docker no disponible
+    /// Docker not available
     pub fn label_docker_inactive(&self) -> &'static str {
         match self.lang {
             Language::Es => "inactivo",
@@ -1128,7 +1128,7 @@ impl I18n {
         }
     }
 
-    /// Tarjeta de discos sin montajes
+    /// Disks card with no mounts
     pub fn no_mounts(&self) -> &'static str {
         match self.lang {
             Language::Es => "Sin puntos de montaje configurados.",
@@ -1136,7 +1136,7 @@ impl I18n {
         }
     }
 
-    /// Disco que no responde
+    /// Disk that does not respond
     pub fn label_disk_inaccessible(&self) -> &'static str {
         match self.lang {
             Language::Es => "SIN ACCESO",
@@ -1144,7 +1144,7 @@ impl I18n {
         }
     }
 
-    /// Tarjeta de addons vacía
+    /// Empty addons card
     pub fn no_addons(&self) -> &'static str {
         match self.lang {
             Language::Es => "No hay addons activos en addons.d/",
@@ -1152,7 +1152,7 @@ impl I18n {
         }
     }
 
-    /// Addon sin datos ni error
+    /// Addon with neither data nor error
     pub fn label_addon_inactive(&self) -> &'static str {
         match self.lang {
             Language::Es => "Inactivo",
@@ -1160,7 +1160,7 @@ impl I18n {
         }
     }
 
-    /// Temperatura alta (precaución)
+    /// High temperature (warning)
     pub fn label_temp_high(&self) -> &'static str {
         match self.lang {
             Language::Es => "CALIENTE",
@@ -1168,7 +1168,7 @@ impl I18n {
         }
     }
 
-    /// Temperatura crítica (alerta)
+    /// Critical temperature (alert)
     pub fn label_temp_critical(&self) -> &'static str {
         match self.lang {
             Language::Es => "CRÍTICA",
@@ -1177,10 +1177,10 @@ impl I18n {
     }
 }
 
-// ---------------------------------------------------------------- asistente y preguntas (DENNŌ)
+// ---------------------------------------------------------------- assistant and questions (DENNŌ)
 
 impl I18n {
-    /// Rótulo del cuadro de preguntas (puesto de mando del operador)
+    /// Label of the question box (operator console)
     pub fn hud_label_ask(&self) -> &'static str {
         match self.lang {
             Language::Es => "PREGUNTAR",
@@ -1188,7 +1188,7 @@ impl I18n {
         }
     }
 
-    /// Rótulo del pozo de respuesta
+    /// Label of the answer well
     pub fn hud_label_answer(&self) -> &'static str {
         match self.lang {
             Language::Es => "RESPUESTA",
@@ -1196,7 +1196,7 @@ impl I18n {
         }
     }
 
-    /// Tarea con vencimiento anterior a hoy
+    /// Task due before today
     pub fn task_due_overdue(&self) -> &'static str {
         match self.lang {
             Language::Es => "ATRASADA",
@@ -1204,7 +1204,7 @@ impl I18n {
         }
     }
 
-    /// Tarea que vence hoy
+    /// Task due today
     pub fn task_due_today(&self) -> &'static str {
         match self.lang {
             Language::Es => "VENCE HOY",
@@ -1212,7 +1212,7 @@ impl I18n {
         }
     }
 
-    /// Tarea que vence mañana
+    /// Task due tomorrow
     pub fn task_due_tomorrow(&self) -> &'static str {
         match self.lang {
             Language::Es => "MAÑANA",
@@ -1220,7 +1220,7 @@ impl I18n {
         }
     }
 
-    /// Palabra de severidad de una notificación
+    /// Severity word of a notification
     pub fn severity_word(&self, critical: bool, warning: bool) -> &'static str {
         match (critical, warning, self.lang) {
             (true, _, Language::Es) => "CRÍTICO",
@@ -1231,7 +1231,7 @@ impl I18n {
         }
     }
 
-    /// Título de la franja que pide confirmar una tarea como hecha
+    /// Title of the strip asking to confirm a task as done
     pub fn confirm_task_title(&self, task: &str) -> String {
         match self.lang {
             Language::Es => format!("¿MARCAR COMO HECHA? {task}"),
@@ -1253,7 +1253,7 @@ impl I18n {
         }
     }
 
-    /// Límite de espera de una pregunta (se muestra junto al tiempo transcurrido)
+    /// Wait limit of a question (shown next to the elapsed time)
     pub fn ask_wait_limit(&self) -> &'static str {
         match self.lang {
             Language::Es => "máx. 01:40",
@@ -1262,14 +1262,14 @@ impl I18n {
     }
 }
 
-// Textos de las vistas de nodos (grilla y pestaña de nodo remoto)
+// Node views (grid and remote node tab)
 impl I18n {
-    /// Marca del nodo local en la grilla
+    /// Tag of the local node in the grid
     pub fn hud_tag_local(&self) -> &'static str {
         "LOCAL"
     }
 
-    /// Marca de un nodo remoto en la grilla
+    /// Tag of a remote node in the grid
     pub fn hud_tag_remote(&self) -> &'static str {
         match self.lang {
             Language::Es => "REMOTO",
@@ -1277,7 +1277,7 @@ impl I18n {
         }
     }
 
-    /// Etiqueta HUD de la lista de procesos de un nodo
+    /// HUD label of a node's process list
     pub fn hud_label_processes(&self) -> &'static str {
         match self.lang {
             Language::Es => "PROCESOS",
@@ -1285,7 +1285,7 @@ impl I18n {
         }
     }
 
-    /// Etiqueta HUD de los contenedores de un nodo
+    /// HUD label of a node's containers
     pub fn hud_label_containers(&self) -> &'static str {
         match self.lang {
             Language::Es => "CONTENEDORES",
@@ -1293,7 +1293,7 @@ impl I18n {
         }
     }
 
-    /// Título del aviso de nodo remoto caído
+    /// Title of the remote-node-down notice
     pub fn remote_offline_title(&self) -> &'static str {
         match self.lang {
             Language::Es => "SERVIDOR REMOTO FUERA DE LÍNEA",
@@ -1319,7 +1319,7 @@ impl I18n {
         "HOST"
     }
 
-    /// Qué revisar en el servidor caído (la línea siguiente es el comando)
+    /// What to check on the down server (the next line is the command)
     pub fn remote_offline_hint(&self) -> &'static str {
         match self.lang {
             Language::Es => "Verificá que 'sentinux --agent' esté corriendo en ese servidor:",
@@ -1327,7 +1327,7 @@ impl I18n {
         }
     }
 
-    /// Tras las teclas `[Tab]` `[1]`
+    /// After the `[Tab]` `[1]` keys
     pub fn remote_back_hint(&self) -> &'static str {
         match self.lang {
             Language::Es => "volver al servidor local",
@@ -1343,10 +1343,10 @@ impl I18n {
     }
 }
 
-// ---------------------------------------------------------------- salvapantallas y editor (DENNŌ)
+// ---------------------------------------------------------------- screensaver and editor (DENNŌ)
 
 impl I18n {
-    /// Rótulo de la tarjeta de título del salvapantallas ("SESIÓN 304")
+    /// Label of the screensaver title card ("SESSION 304")
     pub fn label_session(&self) -> &'static str {
         match self.lang {
             Language::Es => "SESIÓN",
@@ -1354,7 +1354,7 @@ impl I18n {
         }
     }
 
-    /// Día de la semana completo en MAYÚSCULAS
+    /// Full weekday name in UPPERCASE
     pub fn weekday_upper(&self, day: chrono::Weekday) -> &'static str {
         use chrono::Weekday::*;
         match (self.lang, day) {
@@ -1375,7 +1375,7 @@ impl I18n {
         }
     }
 
-    /// Mes abreviado a 3 letras en MAYÚSCULAS (1 = enero)
+    /// Three-letter month abbreviation in UPPERCASE (1 = January)
     pub fn month_abbr_upper(&self, month: u32) -> &'static str {
         const ES: [&str; 12] = [
             "ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC",
@@ -1390,7 +1390,7 @@ impl I18n {
         }
     }
 
-    /// Fecha corta del rótulo de sesión: "SÁBADO 31 OCT"
+    /// Short date of the session label: "SATURDAY 31 OCT"
     pub fn session_date(&self, dt: &DateTime<Local>) -> String {
         format!(
             "{} {} {}",
@@ -1400,12 +1400,12 @@ impl I18n {
         )
     }
 
-    /// Nodo propio en la página de nodos del salvapantallas
+    /// Own node on the screensaver nodes page
     pub fn label_local(&self) -> &'static str {
         "LOCAL"
     }
 
-    /// Etiqueta de la chapa del editor de configuración
+    /// Label of the config editor badge
     pub fn hud_label_config(&self) -> &'static str {
         match self.lang {
             Language::Es => "CONFIGURACIÓN",
@@ -1413,7 +1413,7 @@ impl I18n {
         }
     }
 
-    /// Palabras de la barra de teclas del editor: navegar, cambiar, aplicar, guardar, volver
+    /// Words of the editor key bar: navigate, change, apply, save, back, reload
     pub fn config_key_words(&self) -> [&'static str; 6] {
         match self.lang {
             Language::Es => [
@@ -1423,7 +1423,7 @@ impl I18n {
         }
     }
 
-    // ---------------------------------------------------------------- recarga de configuración
+    // ---------------------------------------------------------------- config reload
 
     pub fn cfg_applied(&self, path: &str) -> String {
         match self.lang {
@@ -1453,7 +1453,7 @@ impl I18n {
         }
     }
 
-    /// Guardar bloqueado porque el archivo en disco no parsea.
+    /// Save blocked because the file on disk does not parse.
     pub fn cfg_save_blocked(&self) -> &'static str {
         match self.lang {
             Language::Es => "✗ config.yaml en disco es inválido: corrígelo y pulsa R (no se guarda para no pisarlo)",
@@ -1468,7 +1468,7 @@ impl I18n {
         }
     }
 
-    /// Título de la alerta persistente cuando config.yaml no parsea al arrancar.
+    /// Title of the persistent alert when config.yaml does not parse at startup.
     pub fn alert_config_invalid(&self) -> &'static str {
         match self.lang {
             Language::Es => "config.yaml inválido: usando valores por defecto",
@@ -1498,8 +1498,8 @@ fn format_age(secs: i64) -> String {
     }
 }
 
-// ------------------------------------------------------------- área ui-impl
-// (temas, editor de Config con estado, frescura, vista pared)
+// ------------------------------------------------------------- themes, stateful config editor,
+// freshness, wall view
 impl I18n {
     fn pick(&self, es: &'static str, en: &'static str) -> &'static str {
         match self.lang {
@@ -1579,7 +1579,7 @@ impl I18n {
             "[ FULL RELOAD: RESTART (Ctrl+R ×2) ]",
         )
     }
-    /// Etiqueta corta de cómo se aplica un campo.
+    /// Short tag describing how a field is applied.
     pub fn cfg_apply_tag(&self, apply: crate::ui::config_form::Apply) -> &'static str {
         use crate::ui::config_form::Apply;
         match apply {
@@ -1588,7 +1588,7 @@ impl I18n {
             Apply::Reexec => self.pick("CTRL+R", "CTRL+R"),
         }
     }
-    /// Explicación del campo elegido (línea de estado sin otro mensaje).
+    /// Explanation of the selected field (status line when there is no other message).
     pub fn cfg_apply_hint(&self, apply: crate::ui::config_form::Apply) -> &'static str {
         use crate::ui::config_form::Apply;
         match apply {
@@ -1633,7 +1633,7 @@ impl I18n {
     pub fn cfg_lamp_warning(&self) -> &'static str {
         self.pick("AVISO", "WARNING")
     }
-    // ---------------------------------------------------------------- estado global y avisos
+    // ---------------------------------------------------------------- global status and notices
 
     pub fn status_nominal(&self) -> &'static str {
         self.pick("TODO NOMINAL", "ALL NOMINAL")
@@ -1705,7 +1705,7 @@ impl I18n {
     pub fn notices_empty(&self) -> &'static str {
         self.pick("sin avisos desde el arranque", "no notices since startup")
     }
-    /// Teclas extra del pie del editor: reiniciar y registro.
+    /// Extra keys in the editor footer: restart and log.
     pub fn config_key_words_extra(&self) -> [&'static str; 2] {
         [
             self.pick("REINICIAR", "RESTART"),
@@ -1736,7 +1736,7 @@ impl I18n {
             Language::En => format!("STALE {age}"),
         }
     }
-    /// Escala de un gráfico: `máx 12.4 MB/s`
+    /// Chart scale: `max 12.4 MB/s`
     pub fn scale_max(&self, value: &str) -> String {
         match self.lang {
             Language::Es => format!("máx {value}"),
@@ -1746,7 +1746,7 @@ impl I18n {
     pub fn fresh_nodata(&self) -> &'static str {
         self.pick("SIN DATOS", "NO DATA")
     }
-    /// `42% de 4` (carga de 1 min sobre la cantidad de núcleos)
+    /// `42% of 4` (1-min load over the number of cores)
     pub fn load_of_cores(&self, pct: u32, cores: usize) -> String {
         match self.lang {
             Language::Es => format!("{pct}% de {cores}"),
@@ -1787,5 +1787,20 @@ mod tests {
         assert_eq!(es.in_duration(7_200), "en 2 h");
         assert_eq!(es.in_duration(10), "ahora");
         assert_eq!(I18n::new("en").in_duration(4_800), "in 1 h 20 min");
+    }
+
+    #[test]
+    fn help_key_labels_follow_the_language() {
+        let keys = |lang| -> Vec<&'static str> {
+            I18n::new(lang)
+                .help_rows()
+                .into_iter()
+                .map(|(k, _)| k)
+                .collect()
+        };
+        assert!(keys("en").contains(&"n + initial"));
+        assert!(keys("en").contains(&"s / Space"));
+        assert!(keys("es").contains(&"n + inicial"));
+        assert!(keys("es").contains(&"s / Espacio"));
     }
 }

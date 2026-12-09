@@ -18,6 +18,11 @@ Para quienes administran unas pocas máquinas en casa o en una oficina pequeña 
 
 ## Cómo se ve
 
+<!-- MARCADOR DE VISUAL: docs/demo/sentinux.gif aún no se ha generado.
+     Ejecuta scripts/demo-gif.sh (necesita vhs) y sustituye este comentario por:
+     ![Panel de Sentinux](docs/demo/sentinux.gif) -->
+> **Animación pendiente:** `docs/demo/sentinux.gif` se genera con [`scripts/demo-gif.sh`](scripts/demo-gif.sh) a partir de [`docs/demo/sentinux.tape`](docs/demo/sentinux.tape) con [vhs](https://github.com/charmbracelet/vhs), usando la configuración de demostración neutra de [`docs/demo/`](docs/demo/).
+
 Una captura real de 80x24, tomada de la suite de pruebas (la interfaz está disponible en español e inglés):
 
 ```text
@@ -55,19 +60,6 @@ Para imprimir tú mismo las pantallas actuales: `cargo test dump_screens -- --ig
 - **Editor de configuración** dentro de la aplicación (`c`), con recarga en vivo.
 - **Temas**, iconos ASCII o Unicode, y un modo de color para consolas con pocos colores.
 - **Scripts de despliegue para flotas** (`deploy/`) con verificación de checksum, firmas minisign opcionales, comprobaciones de salud y reversión automática.
-
-## Estado del proyecto
-
-La versión 0.3.1 es la primera versión pública. Sentinux lo mantiene una sola persona y se ha usado a diario en unas pocas máquinas x86_64 y aarch64 con Debian y Ubuntu. Espera algunas asperezas.
-
-Limitaciones conocidas:
-
-- **El agente habla HTTP sin cifrar.** No hay TLS. Úsalo solo en una LAN de confianza o a través de una VPN como WireGuard o Tailscale. Consulta [Seguridad](#seguridad).
-- **El kiosk normalmente se ejecuta como root** (necesita la consola, la retroiluminación y el socket de Docker), y los addons también, a menos que configures `addons.run_as`.
-- Solo Linux. La CI compila y prueba en Linux x86_64; otros sistemas no están soportados.
-- Los addons de `kind: action` no están implementados.
-- La pestaña Asistente necesita dos cosas que este repositorio no proporciona: un feed JSON que generes tú mismo y una pasarela de chat compatible con OpenAI en el nodo que lo sirve.
-- Las guías y las notas para desarrolladores se escribieron en español y se tradujeron; cuando las dos versiones difieren, la versión en español es la de referencia.
 
 ## Instalación
 
@@ -161,7 +153,7 @@ curl -s http://127.0.0.1:9095/health
 
 Después, agrega el servidor y el mismo token en `remote_nodes.servers` dentro de la configuración del kiosk.
 
-El agente se niega a iniciar cuando escucha en una dirección que no es de loopback sin `api_token`. La API HTTP se describe en [docs/dev/agente-protocolo.md](docs/dev/agente-protocolo.md).
+El agente se niega a iniciar cuando escucha en una dirección que no es de loopback sin `api_token`. La API HTTP se describe en [docs/dev/agente-protocolo.es.md](docs/dev/agente-protocolo.es.md).
 
 ## Seguridad
 
@@ -192,7 +184,7 @@ Un addon de datos es cualquier ejecutable que imprime un objeto JSON:
  "metrics": [{"label": "Battery", "value": "100 %", "status": "ok"}]}
 ```
 
-Se describe mediante un manifiesto `addon.yaml` y se habilita por host en `/etc/sentinux/addons.enabled.d/`. El contrato completo, incluidos los addons de vista y las alertas, está en [ADDONS_GUIDE.md](ADDONS_GUIDE.md).
+Se describe mediante un manifiesto `addon.yaml` y se habilita por host en `/etc/sentinux/addons.enabled.d/`. El contrato completo, incluidos los addons de vista y las alertas, está en [ADDONS_GUIDE.es.md](ADDONS_GUIDE.es.md).
 
 ## Teclas
 
@@ -212,17 +204,29 @@ Se describe mediante un manifiesto `addon.yaml` y se habilita por host en `/etc/
 
 ## Despliegue en varios hosts
 
-`deploy/sentinux-deploy` compila los binarios estáticos, los empaqueta con un manifiesto y los instala en los hosts listados en `deploy/hosts.yaml` mediante una clave SSH restringida. El lado del servidor (`deploy/sentinux-install`) verifica el paquete, conserva los releases anteriores y revierte si falla la comprobación de salud. Empieza por [docs/dev/despliegue.md](docs/dev/despliegue.md).
+`deploy/sentinux-deploy` compila los binarios estáticos, los empaqueta con un manifiesto y los instala en los hosts listados en `deploy/hosts.yaml` mediante una clave SSH restringida. El lado del servidor (`deploy/sentinux-install`) verifica el paquete, conserva los releases anteriores y revierte si falla la comprobación de salud. Empieza por [docs/dev/despliegue.es.md](docs/dev/despliegue.es.md).
 
 ## Documentación
 
-Cada documento existe en inglés y en español; cada archivo enlaza a su equivalente al principio.
+Cada documento existe en inglés (`X.md`) y en español (`X.es.md`); cada archivo enlaza a su equivalente al principio.
 
-- [ARCHITECTURE.md](ARCHITECTURE.md): diseño interno.
-- [ADDONS_GUIDE.md](ADDONS_GUIDE.md): cómo escribir addons.
+- [ARCHITECTURE.es.md](ARCHITECTURE.es.md): diseño interno.
+- [ADDONS_GUIDE.es.md](ADDONS_GUIDE.es.md): cómo escribir addons.
 - [docs/dev/](docs/dev/): notas para desarrolladores sobre el protocolo del agente, los addons, el despliegue, el entorno de ejecución del kiosk y la interfaz.
-- [docs/decisiones.md](docs/decisiones.md): decisiones de diseño y sus motivos.
-- [ROADMAP.es.md](ROADMAP.es.md) y [CHANGELOG.md](CHANGELOG.md).
+- [docs/decisiones.es.md](docs/decisiones.es.md): decisiones de diseño y sus motivos.
+- [ROADMAP.es.md](ROADMAP.es.md) y [CHANGELOG.es.md](CHANGELOG.es.md).
+
+## Estado del proyecto
+
+La versión 0.3.1 es la primera versión pública. Sentinux lo mantiene una sola persona y se ha usado a diario en unas pocas máquinas x86_64 y aarch64 con Debian y Ubuntu. Espera algunas asperezas.
+
+Limitaciones conocidas:
+
+- **El agente habla HTTP sin cifrar.** No hay TLS. Úsalo solo en una LAN de confianza o a través de una VPN como WireGuard o Tailscale. Consulta [Seguridad](#seguridad).
+- **El kiosk normalmente se ejecuta como root** (necesita la consola, la retroiluminación y el socket de Docker), y los addons también, a menos que configures `addons.run_as`.
+- Solo Linux. La CI compila y prueba en Linux x86_64; otros sistemas no están soportados.
+- Los addons de `kind: action` no están implementados.
+- La pestaña Asistente necesita dos cosas que este repositorio no proporciona: un feed JSON que generes tú mismo y una pasarela de chat compatible con OpenAI en el nodo que lo sirve.
 
 ## Contribuir
 

@@ -1,5 +1,5 @@
-//! sentinux-galeria: addon de vista de Sentinux (kind: view).
-//! Explorador de medios en consola + reproduccion con mpv (--vo=drm).
+//! sentinux-galeria: Sentinux view addon (kind: view).
+//! Console media browser + playback with mpv (--vo=drm).
 
 mod app;
 mod config;
@@ -33,7 +33,7 @@ fn leave_screen() {
 }
 
 fn main() {
-    // Un panic nunca debe dejar la terminal rota (el nucleo recupera la suya al salir).
+    // A panic must never leave the terminal broken (the core restores its own on exit).
     let prev = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         leave_screen();
@@ -83,7 +83,7 @@ fn run(term: &mut Term, app: &mut App) -> io::Result<()> {
     }
 }
 
-/// Trabajo diferido cuando el usuario no pulsa teclas: vista previa y duracion.
+/// Deferred work while the user is not pressing keys: preview and duration.
 fn idle_tasks(term: &Term, app: &mut App) {
     let Some(m) = app.selected_file().cloned() else {
         return;
@@ -115,8 +115,8 @@ fn idle_tasks(term: &Term, app: &mut App) {
     app.preview = Some(Preview { key, lines });
 }
 
-/// Aviso de rendimiento para lo que se va a reproducir (solo con ffprobe y
-/// `sw_decode_max_height` en la config). Se miran como mucho 8 videos; devuelve el primero que avisa.
+/// Performance warning for what is about to play (only with ffprobe and
+/// `sw_decode_max_height` configured). Checks at most 8 videos; returns the first warning.
 fn playback_warning(app: &App, files: &[std::path::PathBuf]) -> Option<String> {
     if !app.have_ffprobe || app.cfg.sw_decode_max_height.is_none() {
         return None;
@@ -154,15 +154,14 @@ fn play(term: &mut Term, app: &mut App, mode: player::Mode) -> io::Result<()> {
     let log = player::log_path();
     let cmd = player::build_cmd_logged(&app.cfg, mode, &files, log.as_deref());
     let warning = playback_warning(app, &files);
-    // Salir de raw/alternate screen antes de ceder la pantalla a mpv.
     leave_screen();
     println!(
-        "Reproduciendo {} archivo(s) con mpv.  q = salir, espacio = pausa, </> = +-5 s",
+        "Playing {} file(s) with mpv.  q = quit, space = pause, </> = +-5 s",
         files.len()
     );
     if let Some(w) = &warning {
-        // Se avisa y se reproduce igual (una pausa breve para poder leerlo)
-        println!("Aviso: {w}");
+        // Warn and play anyway (short pause so it can be read)
+        println!("Warning: {w}");
         let _ = io::stdout().flush();
         std::thread::sleep(Duration::from_millis(1500));
     }
@@ -172,7 +171,7 @@ fn play(term: &mut Term, app: &mut App, mode: player::Mode) -> io::Result<()> {
     term.clear()?;
     match res {
         Err(e) => app.error = Some(e),
-        // Sin error de mpv, el aviso queda en la barra de estado
+        // Without an mpv error, the warning stays in the status bar
         Ok(()) => app.notice = warning,
     }
     app.refresh();

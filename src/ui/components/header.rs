@@ -1,7 +1,7 @@
 use crate::app::{App, Tab};
 use crate::i18n::I18n;
 use crate::ui::theme::Theme;
-use crate::ui::widgets::hud::{cell_width, pad_num, truncate_cells, Readout};
+use crate::ui::widgets::hud::{pad_num, spans_width, truncate_cells, Readout};
 use crate::ui::widgets::Icons;
 use crate::ui::Ctx;
 use chrono::Local;
@@ -11,14 +11,14 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{BorderType, Paragraph};
 use ratatui::Frame;
 
-/// Ancho a partir del cual se muestran el uptime y el host.
+/// Minimum width at which uptime and host are shown.
 const UPTIME_MIN_WIDTH: u16 = 100;
-/// Ancho a partir del cual se muestran la fecha, el brillo y los nombres completos.
+/// Minimum width at which date, brightness and full node names are shown.
 const WIDE_MIN_WIDTH: u16 = 150;
 
-/// Cabecera: `SENTINUX` + pestañas numeradas a la izquierda, reloj y fecha a
-/// la derecha. Usa la primera fila del área; la segunda (si hay) es la línea
-/// que la separa del contenido.
+/// Header: `SENTINUX` + numbered tabs on the left, clock and date on the
+/// right. Uses the first row of the area; the second one (if any) is the line
+/// separating it from the content.
 pub fn render_header(
     f: &mut Frame,
     area: Rect,
@@ -43,7 +43,7 @@ fn render_header_ctx(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let row = Rect { height: 1, ..area };
     let width = area.width;
 
-    // --- derecha: [fecha] [brillo] reloj
+    // --- right: [date] [brightness] clock
     let now = Local::now();
     let mut right: Vec<Span<'static>> = Vec::new();
     if width >= WIDE_MIN_WIDTH {
@@ -70,7 +70,7 @@ fn render_header_ctx(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     right.push(Span::raw(" "));
     let right_w = spans_width(&right);
 
-    // --- izquierda: marca [host uptime] pestañas
+    // --- left: brand [host uptime] tabs
     let mut left: Vec<Span<'static>> = vec![Span::styled(" SENTINUX", t.signal_style())];
     if ctx.jp {
         left.push(Span::styled(" 監視", Style::default().fg(t.signal)));
@@ -89,7 +89,7 @@ fn render_header_ctx(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
 
     let budget = (width as usize).saturating_sub(right_w);
     let head_w = spans_width(&left) + 1;
-    // Nombres de nodo cada vez más cortos hasta que entren las pestañas
+    // Shorten node names step by step until the tabs fit
     let name_max: &[usize] = if width >= WIDE_MIN_WIDTH {
         &[usize::MAX, 8, 6, 4]
     } else {
@@ -102,7 +102,7 @@ fn render_header_ctx(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
             break;
         }
     }
-    // Con muchas pestañas que no entran ni con nombres cortos: solo la activa y `3/12`
+    // Too many tabs to fit even with short names: only the active one and `3/12`
     if head_w + spans_width(&tabs) > budget && app.tabs().len() > 1 {
         tabs = active_tab_only(app, ctx);
     }
@@ -131,7 +131,7 @@ fn render_header_ctx(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
         },
     );
 
-    // Segunda fila: línea de estado global sobre la regla que separa el contenido
+    // Second row: global status line over the rule separating the content
     if area.height >= 2 {
         let status_row = Rect {
             y: area.y + 1,
@@ -142,8 +142,8 @@ fn render_header_ctx(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     }
 }
 
-/// Pestañas como selector numerado: ` 01 LOCAL │ 02 NODO3 │ … `.
-/// La activa va invertida en `signal`; un nodo caído lleva marca de `alert`.
+/// Tabs as a numbered selector: ` 01 LOCAL │ 02 NODO3 │ … `.
+/// The active one is inverted in `signal`; a down node gets an `alert` mark.
 fn tab_spans(app: &App, ctx: &Ctx, name_max: usize) -> Vec<Span<'static>> {
     let t = ctx.theme;
     let tabs = app.tabs();
@@ -199,11 +199,11 @@ fn tab_spans(app: &App, ctx: &Ctx, name_max: usize) -> Vec<Span<'static>> {
     out
 }
 
-/// Alternativa compacta cuando no entran todas las pestañas: `‹ 03 NODO3 › 3/12`.
+/// Compact fallback when not all tabs fit: `‹ 03 NODO3 › 3/12`.
 fn active_tab_only(app: &App, ctx: &Ctx) -> Vec<Span<'static>> {
     let t = ctx.theme;
     let all = tab_spans(app, ctx, 6);
-    // La activa es el tramo invertido (único con fondo `signal`)
+    // The active tab is the inverted span (the only one with a `signal` background)
     let active: Vec<Span<'static>> = all
         .into_iter()
         .filter(|s| s.style.bg == Some(t.signal))
@@ -225,12 +225,8 @@ fn active_tab_only(app: &App, ctx: &Ctx) -> Vec<Span<'static>> {
     out
 }
 
-fn spans_width(spans: &[Span]) -> usize {
-    spans.iter().map(|s| cell_width(&s.content)).sum()
-}
-
-/// Nombre de nodo para la pestaña: completo si `max` es ilimitado; si no, la
-/// primera palabra cortada a `max` celdas.
+/// Node name for the tab: full if `max` is unlimited; otherwise the first
+/// word cut to `max` cells.
 fn short(name: &str, max: usize) -> String {
     if max == usize::MAX {
         return name.to_string();
@@ -239,8 +235,7 @@ fn short(name: &str, max: usize) -> String {
     truncate_cells(word, max)
 }
 
-/// Utilidades de prueba compartidas por los componentes de cabecera, pie,
-/// ayuda y banners.
+/// Test helpers shared by the header, footer, help and banner components.
 #[cfg(test)]
 pub(crate) mod test_support {
     use crate::app::App;
@@ -256,10 +251,10 @@ pub(crate) mod test_support {
     use ratatui::{Frame, Terminal};
 
     pub const SIZES: [(u16, u16); 3] = [(80, 24), (120, 40), (40, 10)];
-    /// Tamaños degenerados que no deben hacer panic.
+    /// Degenerate sizes that must not panic.
     pub const TINY: [(u16, u16); 4] = [(1, 1), (20, 1), (20, 3), (20, 10)];
 
-    /// App con dos nodos remotos: nodo3 en línea, nodo4 caído.
+    /// App with two remote nodes: nodo3 online, nodo4 down.
     pub fn app() -> App {
         let mut config = AppConfig {
             language: "es".into(),
@@ -271,7 +266,7 @@ pub(crate) mod test_support {
             RemoteServerConfig {
                 id: "nodo3-server".into(),
                 name: "Nodo3 Server".into(),
-                address: "http://192.168.10.20:9095".into(),
+                address: "http://10.0.0.3:9095".into(),
                 alert_on_disconnect: true,
                 token: None,
             },
@@ -293,7 +288,7 @@ pub(crate) mod test_support {
         let mut nodo3 = RemoteNodeMetrics::new_offline(
             "nodo3-server".into(),
             "Nodo3 Server".into(),
-            "http://192.168.10.20:9095".into(),
+            "http://10.0.0.3:9095".into(),
             true,
         );
         nodo3.is_online = true;
@@ -339,7 +334,7 @@ pub(crate) mod test_support {
         }
     }
 
-    /// Dibuja con `draw` en una terminal de prueba y devuelve el buffer.
+    /// Draws with `draw` on a test terminal and returns the buffer.
     pub fn render(w: u16, h: u16, draw: impl FnOnce(&mut Frame)) -> Buffer {
         let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
         terminal.draw(draw).unwrap();
@@ -382,9 +377,9 @@ mod tests {
             assert!(top.starts_with(" SENTINUX"), "{top}");
             assert!(top.contains("01 LOCAL"), "{w}: {top}");
             assert!(top.contains("05 ASISTENTE"), "{w}: {top}");
-            assert!(top.contains("NODO4 ●"), "nodo caído marcado: {top}");
+            assert!(top.contains("NODO4 ●"), "down node is marked: {top}");
             assert!(!top.contains("NODO3 ●"), "{top}");
-            // Reloj HH:MM:SS al final
+            // HH:MM:SS clock at the end
             let clock = top.trim_end();
             let tail: String = clock.chars().rev().take(8).collect();
             assert_eq!(tail.chars().filter(|c| *c == ':').count(), 2, "{top}");
@@ -411,7 +406,7 @@ mod tests {
         let x = top[..x].chars().count() as u16;
         assert_eq!(buf[(x, 0)].bg, fx.theme.signal);
         assert_eq!(buf[(x, 0)].fg, fx.theme.on_signal);
-        assert!(top.contains("03 NODO4 ● "), "marca también en la activa");
+        assert!(top.contains("03 NODO4 ● "), "mark on the active tab too");
     }
 
     #[test]
@@ -449,11 +444,11 @@ mod tests {
     }
 }
 
-/// Volcado de la pantalla completa para revisar a ojo:
+/// Full-screen dump for visual review:
 /// `cargo test dump_full_screen -- --ignored --nocapture`
 #[cfg(test)]
 #[test]
-#[ignore]
+#[ignore = "manual visual dump; run with --ignored --nocapture"]
 fn dump_full_screen() {
     use test_support::*;
     let app = app();

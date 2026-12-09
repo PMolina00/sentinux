@@ -17,25 +17,25 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::task::JoinHandle;
 
-/// Ventana para confirmar la salida (`ui.confirm_quit`) o completar el salto `n`+inicial
+/// Window to confirm quitting (`ui.confirm_quit`) or finish an `n`+initial jump
 const PREFIX_WINDOW: Duration = Duration::from_secs(5);
-/// Cuánto dura un aviso transitorio (error al confirmar, etc.)
+/// How long a transient toast lasts (e.g. an acknowledge error)
 const TOAST_SECS: u64 = 6;
-/// Tras una acción se ignoran las teclas de acción este rato (teclas repetidas / rebotes)
+/// Action keys are ignored for this long after an action (key repeat / bounce)
 const ACTION_COOLDOWN: Duration = Duration::from_millis(400);
-/// Ventana para confirmar con una segunda pulsación que una tarea está hecha
+/// Window for the second press that confirms a task is done
 const CONFIRM_WINDOW: Duration = Duration::from_secs(3);
-/// En el salvapantallas, una crítica fija la página como máximo este tiempo por ítem
+/// In the screensaver, a critical item pins the page for at most this long
 pub const CRITICAL_STANDBY_MAX: Duration = Duration::from_secs(30 * 60);
-/// Si el próximo evento está más lejos que esto no se muestra la página de cuenta regresiva
+/// The countdown page is hidden if the next event is further away than this
 pub const NEXT_EVENT_WINDOW_SECS: i64 = 24 * 3600;
 
-/// ¿Sigue vigente una espera (confirmación de salida, prefijo `n`)?
+/// Is a pending wait (quit confirmation, `n` prefix) still active?
 fn pending(at: Option<Instant>) -> bool {
     at.is_some_and(|u| Instant::now() < u)
 }
 
-/// Contenido de cada pestaña, en el orden en que aparecen.
+/// Content of each tab, in display order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Local,
@@ -44,7 +44,7 @@ pub enum Tab {
     Assistant,
 }
 
-/// Páginas que rotan en el salvapantallas.
+/// Pages that rotate in the screensaver.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StandbyPage {
     Clock,
@@ -53,7 +53,7 @@ pub enum StandbyPage {
     NextEvent,
 }
 
-/// Aviso corto que se muestra en lugar de la barra de teclas.
+/// Short message shown in place of the key bar.
 #[derive(Debug, Clone)]
 pub struct Toast {
     pub text: String,
@@ -61,24 +61,24 @@ pub struct Toast {
     pub until: Instant,
 }
 
-/// Fase del cuadro de pregunta a OpenClaw.
+/// Phase of the OpenClaw question dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AskPhase {
-    /// Escribiendo la pregunta
+    /// Typing the question
     Input,
-    /// Esperando la respuesta (solo una pregunta a la vez)
+    /// Waiting for the answer (one question at a time)
     Waiting,
-    /// Mostrando la respuesta
+    /// Showing the answer
     Answer,
-    /// La pregunta falló; el motivo está en `error`
+    /// The question failed; the reason is in `error`
     Failed,
 }
 
-/// Turnos que se recuerdan en la ventana de preguntas
+/// Turns remembered by the question dialog
 const ASK_MAX_TURNS: usize = 6;
 
 impl AskState {
-    /// Prompt con el historial como contexto; si no cabe en `ASK_MAX_CHARS` se recorta lo más antiguo.
+    /// Prompt with the history as context; trimmed from the oldest end to fit `ASK_MAX_CHARS`.
     fn prompt_with_context(&self, question: &str) -> String {
         if self.history.is_empty() {
             return question.to_string();
@@ -89,7 +89,7 @@ impl AskState {
             .map(|(q, a)| format!("P: {q}\nR: {a}\n"))
             .collect();
         let last = format!("P: {question}");
-        // Pregunta casi al máximo: no cabe ni el prefijo, va sola sin contexto
+        // Question near the limit: not even the prefix fits, send it alone
         if last.chars().count() > ASK_MAX_CHARS {
             return question.to_string();
         }
@@ -100,20 +100,20 @@ impl AskState {
     }
 }
 
-/// Estado del cuadro modal "Preguntar a OpenClaw".
+/// State of the "Ask OpenClaw" modal.
 pub struct AskState {
     pub open: bool,
     pub phase: AskPhase,
     pub input: String,
-    /// Última pregunta enviada (se muestra sobre la respuesta)
+    /// Last question sent (shown above the answer)
     pub question: String,
-    /// Turnos respondidos de la sesión (pregunta, respuesta), del más antiguo al más nuevo
+    /// Answered turns of the session (question, answer), oldest first
     pub history: Vec<(String, String)>,
     pub answer: String,
     pub error: String,
-    /// Desplazamiento de la respuesta; la vista lo recorta al máximo real
+    /// Answer scroll offset; the view clamps it to the real maximum
     pub scroll: Cell<u16>,
-    /// Sugerencia resaltada (Arriba/Abajo)
+    /// Highlighted suggestion (Up/Down)
     pub preset: Option<usize>,
     pub started: Option<Instant>,
     req_id: u64,
@@ -139,29 +139,29 @@ impl Default for AskState {
     }
 }
 
-/// Estado de la interacción con el feed del asistente (selección, ocultos, aviso, pregunta).
+/// Assistant feed interaction state (selection, hidden items, toast, question).
 #[derive(Default)]
 pub struct AssistUi {
-    /// Identidad del ítem seleccionado; sobrevive a refrescos del feed. Sin ella (o si
-    /// el ítem ya no está) ninguna tecla de acción actúa hasta que se vuelva a mover.
+    /// Identity of the selected item; survives feed refreshes. Without it (or if the
+    /// item is gone) no action key does anything until the selection moves again.
     pub selected_key: Option<String>,
-    /// Ids confirmados localmente (ocultos de inmediato, antes de que el agente responda)
-    /// y claves `local:` de críticas sin id descartadas en esta sesión
+    /// Ids acknowledged locally (hidden right away, before the agent answers) and
+    /// `local:` keys of id-less critical items dismissed in this session
     pub hidden: HashSet<String>,
-    /// Momento de la última acción (para ignorar teclas de acción un instante)
+    /// Time of the last action (to ignore action keys briefly)
     pub last_action: Option<Instant>,
-    /// Tarea pendiente de confirmar con una segunda pulsación, y hasta cuándo vale
+    /// Task awaiting a confirming second press, and until when it is valid
     pub confirm: Option<(String, Instant)>,
-    /// Cuándo se empezó a mostrar cada crítica en el salvapantallas actual
+    /// When each critical item started showing in the current screensaver
     pub critical_seen: HashMap<String, Instant>,
     pub toast: Option<Toast>,
     pub ask: AskState,
-    /// Desplazamiento recordado de cada lista (la vista lo ajusta al dibujar)
+    /// Remembered scroll offset of each list (the view adjusts it when drawing)
     pub notif_scroll: Cell<usize>,
     pub task_scroll: Cell<usize>,
 }
 
-/// Resultados de las tareas en segundo plano.
+/// Results of background tasks.
 #[derive(Debug)]
 enum AssistMsg {
     ActionDone {
@@ -174,25 +174,25 @@ enum AssistMsg {
     },
 }
 
-/// Estado del editor de Config (la vista pinta la lámpara según esto).
+/// Config editor state (the view draws its status lamp from this).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfigState {
     Idle,
-    /// Guardado pedido: se escribe en el próximo tick
+    /// Save requested: written on the next tick
     Saving,
-    /// Escrito y aplicado; falta que el bucle relance los colectores
+    /// Written and applied; waiting for the loop to restart the collectors
     Applying,
-    /// La config nueva está en uso (desde ese instante)
+    /// The new config is in use (since that instant)
     Applied(Instant),
-    /// Recargada desde disco (R)
+    /// Reloaded from disk (R)
     Reloaded(Instant),
-    /// Error de validación, escritura o recarga (el texto va en el mensaje)
+    /// Validation, write or reload error (the text is in the message)
     Failed,
-    /// Esc con cambios: otra vez Esc antes de este instante descarta
+    /// Esc with changes: another Esc before this instant discards them
     ConfirmDiscard(Instant),
-    /// Ctrl+R: otra vez antes de este instante reinicia el proceso
+    /// Ctrl+R: pressing it again before this instant restarts the process
     ConfirmReexec(Instant),
-    /// Reinicio pedido: se muestra RECARGANDO… hasta que el bucle sale
+    /// Restart requested: shows the reloading state until the loop exits
     Reexecuting,
 }
 
@@ -203,7 +203,7 @@ pub enum ViewMode {
     Config,
 }
 
-/// Separación mínima entre evaluaciones de alertas disparadas por datos.
+/// Minimum spacing between data-triggered alert evaluations.
 const ALERTS_MIN_INTERVAL: Duration = Duration::from_secs(2);
 
 pub struct App {
@@ -212,19 +212,19 @@ pub struct App {
     pub config_selected_idx: usize,
     pub config_status_message: Option<String>,
     pub config_state: ConfigState,
-    /// Panel de registro de avisos abierto (L en Config)
+    /// Notice log panel open (L in Config)
     pub show_notices: bool,
-    /// `q`/`Esc` pulsado con `ui.confirm_quit`: otra `q` antes de este instante sale
+    /// `q`/`Esc` pressed with `ui.confirm_quit`: another `q` before this instant quits
     pub quit_pending: Option<Instant>,
-    /// `n` pulsado: la próxima tecla es la inicial de la pestaña a la que saltar
+    /// `n` pressed: the next key is the initial of the tab to jump to
     pub jump_pending: Option<Instant>,
-    /// Vista pared (tecla `w`): números grandes por nodo en lugar de las tarjetas
+    /// Wall view (`w` key): big numbers per node instead of the cards
     pub wall: bool,
-    /// Desplazamiento del historial de avisos (la vista lo recorta)
+    /// Notice history scroll offset (the view clamps it)
     pub history_scroll: Cell<usize>,
-    /// Nombre de la vista de addon que se está abriendo: desde su tecla hasta que
-    /// vuelve (`finish_view`). Quien cede la terminal puede dibujar un cuadro
-    /// "Abriendo…" con este nombre justo antes (ver `ui::render`).
+    /// Name of the addon view being opened, from its key press until it returns
+    /// (`finish_view`). Whoever hands over the terminal can draw an "Opening…"
+    /// box with this name just before (see `ui::render`).
     opening_name: Option<String>,
     pending_save: bool,
     pending_reexec: bool,
@@ -234,7 +234,7 @@ pub struct App {
     pub screensaver_timeout: Duration,
     pub active_tab: usize,
 
-    // Datos recopilados
+    // Collected data
     pub system: SystemMetrics,
     pub disks: Vec<DiskMetrics>,
     pub network: NetworkMetrics,
@@ -245,9 +245,9 @@ pub struct App {
     pub brightness_mgr: BrightnessManager,
     pub remote_nodes: Vec<crate::models::RemoteNodeMetrics>,
     pub addons_data: Vec<crate::models::AddonData>,
-    /// Addons de vista registrados (tecla → ceder la pantalla)
+    /// Registered view addons (key -> hand over the screen)
     pub addon_views: Vec<crate::addons::AddonSpec>,
-    /// Vista pedida con su tecla: el bucle la lanza (ver runtime)
+    /// View requested with its key: the loop launches it (see runtime)
     view_request: Option<crate::addons::AddonSpec>,
     pub assistant: AssistantState,
     pub assist: AssistUi,
@@ -255,46 +255,46 @@ pub struct App {
     assist_tx: UnboundedSender<AssistMsg>,
     assist_rx: UnboundedReceiver<AssistMsg>,
 
-    // Historial corto para sparklines (solo en memoria)
+    // Short in-memory history for sparklines
     pub cpu_history: History,
     pub ram_history: History,
     pub remote_cpu_history: HashMap<String, History>,
 
-    // Overlay de ayuda (tecla ?) y momento en que se entró al salvapantallas
+    // Help overlay (? key) and when the screensaver was entered
     pub show_help: bool,
     pub standby_since: Instant,
 
-    // Anti-burnin shift offset (para pantallas fijas)
+    // Anti-burn-in shift offset (for always-on screens)
     pub burnin_offset_x: u16,
     pub burnin_offset_y: u16,
     pub last_burnin_shift: Instant,
 
-    // ------------------------------------------------ runtime (recarga, avisos)
-    /// Ruta de config.yaml (la de `--config`): se guarda y se relee aquí
+    // ------------------------------------------------ runtime (reload, notices)
+    /// Path of config.yaml (from `--config`): saved to and reloaded from here
     pub config_path: PathBuf,
-    /// config.yaml no parseó al arrancar o al recargar: se muestra como alerta
-    /// persistente y se bloquea el guardado para no pisar el archivo
+    /// config.yaml failed to parse at startup or reload: shown as a persistent
+    /// alert, and saving is blocked so the file is not overwritten
     pub config_load_error: Option<String>,
-    /// Último fallo del lector de teclado (mientras se reintenta)
+    /// Last keyboard reader failure (while retrying)
     pub input_error: Option<String>,
-    /// Avisos recientes de ejecución (clima sin red, recargas, señales...)
+    /// Recent runtime notices (weather offline, reloads, signals...)
     pub notices: VecDeque<(chrono::DateTime<chrono::Local>, String)>,
-    /// El bucle debe reconstruir los colectores con `config` (tras aplicar una config)
+    /// The loop must rebuild the collectors from `config` (after applying a config)
     restart_collectors: bool,
-    /// El bucle debe terminar para reejecutar el binario (Ctrl+R en Config)
+    /// The loop must exit to re-exec the binary (Ctrl+R in Config)
     reexec_requested: bool,
-    /// Temas (incluidos + de usuario) con caché de resolución; se recargan al
-    /// aplicar una config
+    /// Themes (built-in + user) with a resolution cache; reloaded when a config
+    /// is applied
     pub themes: crate::ui::theme::ThemeStore,
-    /// Cuándo se aplicó el último resultado de cada colector (índice
-    /// `CollectorKind::index`); `None` = todavía sin datos. La UI lo usa
-    /// para la frescura de cada tarjeta (fresco/retrasado/obsoleto).
+    /// When the last result of each collector was applied (indexed by
+    /// `CollectorKind::index`); `None` = no data yet. The UI uses it for each
+    /// card's freshness (fresh/late/stale).
     pub data_at: [Option<Instant>; events::CollectorKind::COUNT],
-    /// Última evaluación de alertas (apply_update las espacia >= 2 s)
+    /// Last alert evaluation (apply_update spaces them >= 2 s apart)
     alerts_eval_at: Option<Instant>,
 }
 
-/// Avisos que se recuerdan en memoria.
+/// Notices kept in memory.
 const MAX_NOTICES: usize = 100;
 
 impl App {
@@ -379,7 +379,7 @@ impl App {
 
     // ---------------------------------------------------------------- runtime
 
-    /// Aplica el resultado de un colector y reevalúa las alertas si corresponde.
+    /// Applies a collector result and re-evaluates alerts when relevant.
     pub fn apply_update(&mut self, update: DataUpdate) {
         self.data_at[update.kind().index()] = Some(Instant::now());
         let alerts = match update {
@@ -417,7 +417,7 @@ impl App {
                 for n in snap.notices {
                     self.log_notice(format!("addons: {n}"));
                 }
-                // Si se deshabilitaron mientras corría la consulta, se ignora
+                // Ignore the result if addons were disabled while it was running
                 if self.config.addons.enabled {
                     self.addons_data = snap.data;
                     self.addon_views = snap.views;
@@ -432,9 +432,9 @@ impl App {
                 false
             }
         };
-        // Evaluar alertas en cada resultado (hasta varios por segundo) es caro en
-        // CPUs modestas: se espacian a >= 2 s. Los cambios de estado propios del
-        // kiosk llaman a `reevaluate_alerts` directamente, sin espera.
+        // Evaluating alerts on every result (several per second) is expensive on
+        // modest CPUs, so evaluations are spaced >= 2 s apart. The kiosk's own state
+        // changes call `reevaluate_alerts` directly, without waiting.
         if alerts
             && self
                 .alerts_eval_at
@@ -444,8 +444,8 @@ impl App {
         }
     }
 
-    /// Única evaluación de alertas (antes estaba copiada en 5 lugares): las de
-    /// métricas más las del propio kiosk (config inválida, teclado caído).
+    /// The single alert evaluation: metric alerts plus the kiosk's own
+    /// (invalid config, keyboard down).
     pub fn reevaluate_alerts(&mut self) {
         self.alerts_eval_at = Some(Instant::now());
         let mut alerts = AlertEvaluator::evaluate(
@@ -463,7 +463,7 @@ impl App {
     fn runtime_alerts(&self) -> Vec<Alert> {
         let mut out = Vec::new();
         if self.config_load_error.is_none() && self.input_error.is_none() {
-            return out; // caso normal: sin construir I18n ni leer el reloj
+            return out; // common case: no I18n construction, no clock read
         }
         let i18n = I18n::new(&self.config.language);
         let now = chrono::Local::now();
@@ -488,30 +488,30 @@ impl App {
         out
     }
 
-    /// Vista de addon pedida con su tecla (la consume el bucle).
+    /// Addon view requested with its key (consumed by the loop).
     pub fn take_view_request(&mut self) -> Option<crate::addons::AddonSpec> {
         self.view_request.take()
     }
 
-    /// Nombre del addon de vista que se está abriendo (para el cuadro "Abriendo…").
+    /// Name of the view addon being opened (for the "Opening…" box).
     pub fn opening_view(&self) -> Option<&str> {
         self.opening_name.as_deref()
     }
 
-    /// Volvió una vista de addon: si falló, toast de error y aviso.
+    /// An addon view returned: on failure, show an error toast and log a notice.
     pub fn finish_view(&mut self, spec: &crate::addons::AddonSpec, result: Result<(), String>) {
-        // El tiempo en la vista cuenta como actividad: no saltar al salvapantallas
+        // Time spent in the view counts as activity: do not jump to the screensaver
         self.last_interaction = Instant::now();
         self.opening_name = None;
         if let Err(e) = result {
             let msg = format!("{}: {e}", spec.name);
-            self.log_notice(format!("addon de vista {msg}"));
+            self.log_notice(format!("view addon {msg}"));
             self.set_toast(msg, true);
         }
     }
 
-    /// Anota un aviso de ejecución en memoria y, si `log_file` está configurado,
-    /// en ese archivo (en segundo plano). Nunca escribe en la terminal.
+    /// Records a runtime notice in memory and, if `log_file` is set, appends it to
+    /// that file (in the background). Never writes to the terminal.
     pub fn log_notice(&mut self, msg: String) {
         let now = chrono::Local::now();
         if let Some(path) = self.config.log_file.clone().filter(|p| !p.is_empty()) {
@@ -539,7 +539,7 @@ impl App {
         }
     }
 
-    /// Como `log_notice` pero no repite el mismo aviso seguido (clima offline cada 30 min).
+    /// Like `log_notice` but skips an immediate repeat (e.g. weather offline every 30 min).
     fn log_notice_once(&mut self, msg: String) {
         if self.notices.back().is_some_and(|(_, m)| *m == msg) {
             return;
@@ -547,7 +547,7 @@ impl App {
         self.log_notice(msg);
     }
 
-    /// El lector de teclado falló (se está reintentando): aviso visible.
+    /// The keyboard reader failed (and is retrying): show a visible warning.
     pub fn report_input_error(&mut self, msg: String) {
         let first = self.input_error.is_none();
         self.set_toast(msg.clone(), true);
@@ -560,14 +560,14 @@ impl App {
 
     pub fn clear_input_error(&mut self) {
         if self.input_error.take().is_some() {
-            self.log_notice("teclado: lector recuperado".into());
+            self.log_notice("keyboard: reader recovered".into());
             self.reevaluate_alerts();
         }
     }
 
-    /// config.yaml no parseó al arrancar: alerta persistente + guardado bloqueado.
+    /// config.yaml failed to parse at startup: persistent alert + saving blocked.
     pub fn set_config_load_error(&mut self, err: String) {
-        self.log_notice(format!("config inválida: {err}"));
+        self.log_notice(format!("invalid config: {err}"));
         self.set_toast_for(
             format!(
                 "{}: {err}",
@@ -580,17 +580,17 @@ impl App {
         self.reevaluate_alerts();
     }
 
-    /// Aplica una configuración completa sin reiniciar el proceso: todo lo que
-    /// depende de ella se reconstruye aquí y el bucle relanza los colectores
-    /// (intervalos, nodos, clima, addons, feed...). Tema, idioma, iconos y demás
-    /// opciones de UI se leen de `config` en cada frame.
+    /// Applies a full configuration without restarting the process: everything
+    /// that depends on it is rebuilt here and the loop restarts the collectors
+    /// (intervals, nodes, weather, addons, feed...). Theme, language, icons and
+    /// other UI options are read from `config` on every frame.
     pub fn apply_config(&mut self, new: AppConfig) {
         let old = std::mem::replace(&mut self.config, new);
         let cfg = self.config.clone();
         self.config_draft = cfg.clone();
         self.screensaver_timeout = Duration::from_secs(cfg.screensaver_timeout_seconds);
 
-        // Brillo: se recrea el gestor solo si cambió su sección
+        // Brightness: recreate the manager only if its section changed
         if !same(&old.brightness, &cfg.brightness) {
             self.brightness_mgr = BrightnessManager::new(cfg.brightness.clone());
             if self.view_mode == ViewMode::Standby {
@@ -599,7 +599,7 @@ impl App {
             self.brightness = self.brightness_mgr.get_metrics();
         }
 
-        // Asistente: cliente nuevo; si cambió el nodo, el feed viejo no vale
+        // Assistant: new client; if the node changed, the old feed is invalid
         self.assist_client = AssistantClient::new(&cfg.assistant, &cfg.remote_nodes);
         if !cfg.assistant.enabled
             || old.assistant.node_id != cfg.assistant.node_id
@@ -610,7 +610,7 @@ impl App {
             self.assist.selected_key = None;
         }
 
-        // Nodos: se conservan los datos de los que siguen, se agregan los nuevos
+        // Nodes: keep data for the ones that remain, add the new ones
         self.remote_nodes = if cfg.remote_nodes.enabled {
             cfg.remote_nodes
                 .servers
@@ -646,7 +646,7 @@ impl App {
             self.weather = WeatherData::default();
         }
         if !same(&old.storage.mounts, &cfg.storage.mounts) {
-            // Los montajes viejos no deben quedar en pantalla hasta la próxima lectura
+            // Old mounts must not stay on screen until the next reading
             let paths: HashSet<&str> = cfg.storage.mounts.iter().map(|m| m.path.as_str()).collect();
             self.disks
                 .retain(|d| paths.contains(d.mount_point.as_str()));
@@ -657,7 +657,7 @@ impl App {
         self.restart_collectors = true;
     }
 
-    /// Edad del último dato de un colector y su intervalo configurado.
+    /// Age of a collector's last data and its configured interval.
     pub fn data_age(&self, kind: events::CollectorKind) -> (Option<Duration>, Duration) {
         let iv = crate::runtime::Intervals::from_config(&self.config);
         let interval = match kind {
@@ -673,7 +673,7 @@ impl App {
         (self.data_at[kind.index()].map(|t| t.elapsed()), interval)
     }
 
-    /// Carpeta de temas de usuario: `ui.themes_dir` o `themes/` junto a config.yaml.
+    /// User themes folder: `ui.themes_dir` or `themes/` next to config.yaml.
     pub fn themes_dir(&self) -> PathBuf {
         match self
             .config
@@ -686,23 +686,22 @@ impl App {
             None => self
                 .config_path
                 .parent()
-                .map(|p| p.join("themes"))
-                .unwrap_or_else(|| PathBuf::from("themes")),
+                .map_or_else(|| PathBuf::from("themes"), |p| p.join("themes")),
         }
     }
 
-    /// Registro de temas vigente (se carga en el primer uso).
+    /// Current theme registry (loaded on first use).
     pub fn theme_registry(&self) -> std::sync::Arc<crate::ui::theme::ThemeRegistry> {
         self.themes.get(|| Some(self.themes_dir()))
     }
 
-    /// Vuelve a leer los temas de usuario y deja sus avisos (y el de un tema
-    /// inexistente) en el registro de avisos.
+    /// Re-reads the user themes and logs their warnings (and a missing-theme
+    /// warning) to the notice log.
     pub fn reload_themes(&mut self) {
         self.themes.invalidate();
         let reg = self.theme_registry();
         for w in &reg.warnings {
-            self.log_notice_once(format!("temas: {w}"));
+            self.log_notice_once(format!("themes: {w}"));
         }
         if !reg.contains(&self.config.theme) {
             let msg = I18n::new(&self.config.language).theme_missing(&self.config.theme);
@@ -710,8 +709,8 @@ impl App {
         }
     }
 
-    /// Recarga completa: relee config.yaml de disco y aplica todo. Si el archivo
-    /// no es válido se mantiene la configuración actual y se muestra el error.
+    /// Full reload: re-reads config.yaml from disk and applies everything. If the
+    /// file is invalid the current configuration is kept and the error is shown.
     pub fn hard_reload(&mut self) {
         let path = self.config_path.display().to_string();
         match AppConfig::load(&self.config_path) {
@@ -732,10 +731,10 @@ impl App {
         }
     }
 
-    /// Último recurso: reejecutar el binario con los mismos argumentos.
+    /// Last resort: re-exec the binary with the same arguments.
     pub fn request_reexec(&mut self) {
         if cfg!(unix) {
-            self.log_notice("reinicio del proceso pedido desde Config".into());
+            self.log_notice("process restart requested from Config".into());
             self.reexec_requested = true;
         } else {
             self.config_status_message = Some(
@@ -746,11 +745,11 @@ impl App {
         }
     }
 
-    /// El bucle consume el pedido de reconstruir colectores.
+    /// The loop consumes the request to rebuild collectors.
     pub fn take_collectors_restart(&mut self) -> bool {
         let restart = std::mem::take(&mut self.restart_collectors);
-        // El bucle relanza los colectores con la config nueva: recién ahora
-        // está en uso entera -> APLICADO
+        // The loop restarts the collectors with the new config: only now is it
+        // fully in use -> APPLIED
         if restart && self.config_state == ConfigState::Applying {
             self.config_state = ConfigState::Applied(Instant::now());
             let text = I18n::new(&self.config.language)
@@ -772,8 +771,8 @@ impl App {
         }
     }
 
-    /// Lista de pestañas: Local, un nodo remoto por servidor, la grilla de
-    /// Nodos (si hay remotos) y el Asistente (si está habilitado).
+    /// Tab list: Local, one remote node per server, the Nodes grid (if there are
+    /// remote nodes) and the Assistant (if enabled).
     pub fn tabs(&self) -> Vec<Tab> {
         let mut tabs = vec![Tab::Local];
         tabs.extend((0..self.remote_nodes.len()).map(Tab::Remote));
@@ -786,14 +785,14 @@ impl App {
         tabs
     }
 
-    /// Igual que `tabs().len()` pero sin armar el vector (se consulta varias
-    /// veces por frame y por tecla).
+    /// Same as `tabs().len()` without building the vector (queried several times
+    /// per frame and per key).
     pub fn total_tabs(&self) -> usize {
         let n = self.remote_nodes.len();
         1 + n + usize::from(n > 0) + usize::from(self.config.assistant.enabled)
     }
 
-    /// Igual que `tabs()[active_tab]` (o Local), sin armar el vector.
+    /// Same as `tabs()[active_tab]` (or Local), without building the vector.
     pub fn current_tab(&self) -> Tab {
         let n = self.remote_nodes.len();
         match self.active_tab {
@@ -805,13 +804,13 @@ impl App {
         }
     }
 
-    /// Guarda una muestra de CPU/RAM local para las sparklines.
+    /// Stores a local CPU/RAM sample for the sparklines.
     pub fn record_system_sample(&mut self) {
         self.cpu_history.push(self.system.cpu_global_usage);
         self.ram_history.push(self.system.ram_used_percent);
     }
 
-    /// Guarda la CPU de cada nodo remoto en línea.
+    /// Stores the CPU of each online remote node.
     pub fn record_remote_samples(&mut self) {
         for node in &self.remote_nodes {
             if node.is_online {
@@ -823,7 +822,7 @@ impl App {
         }
     }
 
-    /// Página del salvapantallas que corresponde mostrar ahora.
+    /// Screensaver page to show right now.
     pub fn standby_page(&self) -> StandbyPage {
         let mut pages = vec![StandbyPage::Clock];
         if !self.remote_nodes.is_empty() {
@@ -835,8 +834,8 @@ impl App {
                 pages.push(StandbyPage::NextEvent);
             }
         }
-        // Una crítica sin confirmar pisa la rotación: se queda el detalle en pantalla
-        // (como mucho 30 min por ítem: después el salvapantallas rota con normalidad)
+        // An unacknowledged critical item overrides the rotation and keeps its detail
+        // on screen (at most 30 min per item; then the screensaver rotates normally)
         if self.critical_locks_standby() {
             return StandbyPage::Assistant;
         }
@@ -848,7 +847,7 @@ impl App {
         pages[(slot as usize) % pages.len()]
     }
 
-    /// Próximo evento con hora dentro de las próximas 24 h: (inicio, título).
+    /// Next timed event within the next 24 h: (start, title).
     pub fn next_event_soon(&self) -> Option<(chrono::DateTime<chrono::Local>, String)> {
         let now = chrono::Local::now();
         let feed = self.assistant.feed.as_ref()?;
@@ -856,9 +855,9 @@ impl App {
         ((when - now).num_seconds() <= NEXT_EVENT_WINDOW_SECS).then(|| (when, ev.title.clone()))
     }
 
-    // ---------------------------------------------------------------- asistente
+    // ---------------------------------------------------------------- assistant
 
-    /// Ítems seleccionables (notificaciones y tareas) en el orden en que se dibujan.
+    /// Selectable items (notifications and tasks) in drawing order.
     pub fn visible_items(&self) -> Vec<ActionItem> {
         match &self.assistant.feed {
             Some(feed) => actionable_items(feed, &self.assist.hidden),
@@ -866,7 +865,7 @@ impl App {
         }
     }
 
-    /// Índice del ítem resaltado dentro de `items` (None si no hay selección vigente).
+    /// Index of the highlighted item within `items` (None if nothing is selected).
     pub fn selected_index(&self, items: &[ActionItem]) -> Option<usize> {
         let key = self.assist.selected_key.as_ref()?;
         items.iter().position(|i| &i.key == key)
@@ -882,9 +881,9 @@ impl App {
         if items.is_empty() {
             return;
         }
-        // Moverse cancela una confirmación pendiente
+        // Moving cancels a pending confirmation
         self.assist.confirm = None;
-        // Sin selección vigente, la primera pulsación elige el primer ítem
+        // With no current selection, the first press selects the first item
         let next = match self.selected_index(&items) {
             Some(cur) => (cur as isize + delta).clamp(0, items.len() as isize - 1) as usize,
             None => 0,
@@ -892,13 +891,13 @@ impl App {
         self.assist.selected_key = Some(items[next].key.clone());
     }
 
-    /// Clave estable de una crítica: su id o, sin id, la clave local (título + hora).
+    /// Stable key of a critical item: its id or, without one, the local key (title + time).
     fn critical_key(n: &crate::models::FeedNotification) -> String {
         n.id.clone().unwrap_or_else(|| local_key(n))
     }
 
-    /// Una crítica sin confirmar que todavía debe fijar el salvapantallas: cada ítem
-    /// lo fija como máximo `CRITICAL_STANDBY_MAX`; después la rotación sigue normal.
+    /// An unacknowledged critical item should still pin the screensaver: each item
+    /// pins it for at most `CRITICAL_STANDBY_MAX`; then the rotation resumes.
     pub fn critical_locks_standby(&self) -> bool {
         let Some(feed) = self.assistant.feed.as_ref().filter(|_| self.has_critical()) else {
             return false;
@@ -913,12 +912,12 @@ impl App {
             })
     }
 
-    /// En el salvapantallas con la crítica ya vencida solo queda un indicador chico.
+    /// In the screensaver, once the critical pin has expired only a small indicator remains.
     pub fn critical_compact(&self) -> bool {
         self.view_mode == ViewMode::Standby && self.has_critical() && !self.critical_locks_standby()
     }
 
-    /// Anota desde cuándo se muestra cada crítica en el salvapantallas.
+    /// Records since when each critical item has been shown in the screensaver.
     fn track_critical_seen(&mut self) {
         let Some(feed) = &self.assistant.feed else {
             self.assist.critical_seen.clear();
@@ -937,7 +936,7 @@ impl App {
         }
     }
 
-    /// Hay una notificación crítica sin confirmar (en cualquier vista).
+    /// There is an unacknowledged critical notification (in any view).
     pub fn has_critical(&self) -> bool {
         self.config.assistant.enabled
             && self
@@ -956,7 +955,7 @@ impl App {
     }
 
     fn set_toast_for(&mut self, text: String, is_error: bool, dur: Duration) {
-        // Todo aviso queda en el historial (L / F2): el toast dura segundos
+        // Every toast is also kept in the history (L / F2); the toast itself lasts seconds
         self.log_notice_once(text.clone());
         self.assist.toast = Some(Toast {
             text,
@@ -965,11 +964,11 @@ impl App {
         });
     }
 
-    /// Confirma la notificación / marca hecha la tarea resaltada. `only` limita
-    /// el tipo (tecla `a` solo notificaciones, `x` solo tareas).
+    /// Acknowledges the highlighted notification / marks the highlighted task done.
+    /// `only` restricts the kind (`a` key: notifications only, `x`: tasks only).
     fn activate_selected(&mut self, only: Option<ItemKind>) {
         let now = Instant::now();
-        // Justo después de una acción no actúa nada (evita confirmar de más por rebote)
+        // Nothing acts right after an action (avoids double acknowledges from bounce)
         if self
             .assist
             .last_action
@@ -977,7 +976,7 @@ impl App {
         {
             return;
         }
-        // Sin selección vigente no actúa nada hasta que el usuario se mueva con ↑/↓
+        // With no current selection nothing acts until the user moves with Up/Down
         let Some(item) = self.selected_item() else {
             return;
         };
@@ -986,7 +985,7 @@ impl App {
         }
         let i18n = I18n::new(&self.config.language);
         let Some(id) = item.id.clone() else {
-            // Una crítica sin id no se puede confirmar en el agente: se descarta solo aquí
+            // An id-less critical item cannot be acknowledged on the agent: dismiss it locally
             let local = self
                 .assistant
                 .feed
@@ -1005,7 +1004,7 @@ impl App {
             }
             return;
         };
-        // Sin token de escritura el kiosk solo lee: no se manda nada
+        // Without a write token the kiosk is read-only: nothing is sent
         if self.assist_client.as_ref().is_some_and(|c| !c.can_write()) {
             self.set_toast(WRITE_DISABLED_MSG.to_string(), true);
             return;
@@ -1014,7 +1013,7 @@ impl App {
             ItemKind::Notification => ("ack", "notification"),
             ItemKind::Task => ("done", "task"),
         };
-        // Marcar una tarea como hecha pide una segunda pulsación dentro de la ventana
+        // Marking a task done requires a second press within the window
         if item.kind == ItemKind::Task {
             let confirmed = self
                 .assist
@@ -1028,7 +1027,7 @@ impl App {
             }
         }
         self.assist.confirm = None;
-        // Optimista: se oculta ya; si el agente falla vuelve a aparecer
+        // Optimistic: hide it now; it reappears if the agent call fails
         self.assist.hidden.insert(id.clone());
         self.assist.selected_key = None;
         self.assist.last_action = Some(now);
@@ -1049,12 +1048,12 @@ impl App {
                     events::request_redraw();
                 });
             }
-            (None, _) => fail(&tx, id, "Asistente sin nodo configurado"),
-            (_, Err(_)) => fail(&tx, id, "Sin entorno asíncrono"),
+            (None, _) => fail(&tx, id, "Assistant has no node configured"),
+            (_, Err(_)) => fail(&tx, id, "No async runtime"),
         }
     }
 
-    /// Aplica los resultados de las tareas en segundo plano y limpia lo vencido.
+    /// Applies background task results and clears expired state.
     pub fn poll_assist(&mut self) {
         while let Ok(msg) = self.assist_rx.try_recv() {
             match msg {
@@ -1089,7 +1088,7 @@ impl App {
                 }
             }
         }
-        // Ocultos que el feed ya no trae: el agente ya los procesó
+        // Hidden items the feed no longer carries were already processed by the agent
         if let Some(feed) = &self.assistant.feed {
             let live: HashSet<&str> = feed
                 .notifications
@@ -1136,7 +1135,7 @@ impl App {
     fn close_ask(&mut self) {
         let ask = &mut self.assist.ask;
         if ask.phase == AskPhase::Waiting {
-            // Cancelar la espera: la respuesta tardía se ignora
+            // Cancel the wait: a late answer is ignored
             if let Some(task) = ask.task.take() {
                 task.abort();
             }
@@ -1177,7 +1176,7 @@ impl App {
             (Some(client), Ok(handle)) => {
                 let client = client.clone();
                 self.assist.ask.task = Some(handle.spawn(async move {
-                    // Mientras espera, avisa ~4 veces por segundo para animar el indicador
+                    // While waiting, wake ~4 times per second to animate the indicator
                     let mut fut = Box::pin(async move { client.ask(&prompt).await });
                     let mut tick = tokio::time::interval(Duration::from_millis(250));
                     let result = loop {
@@ -1192,12 +1191,12 @@ impl App {
             }
             (None, _) => {
                 let ask = &mut self.assist.ask;
-                ask.error = "Asistente sin nodo configurado".to_string();
+                ask.error = "Assistant has no node configured".to_string();
                 ask.phase = AskPhase::Failed;
             }
             (_, Err(_)) => {
                 let ask = &mut self.assist.ask;
-                ask.error = "Sin entorno asíncrono".to_string();
+                ask.error = "No async runtime".to_string();
                 ask.phase = AskPhase::Failed;
             }
         }
@@ -1211,8 +1210,8 @@ impl App {
         }
     }
 
-    /// Texto pegado (bracketed paste). Solo cuenta con el cuadro de pregunta abierto
-    /// y escribiendo: se inserta sin enviar; en cualquier otro caso se ignora.
+    /// Pasted text (bracketed paste). Only used while the question box is open and
+    /// in input mode: inserted without sending; ignored otherwise.
     pub fn handle_paste(&mut self, text: &str) {
         let ask = &mut self.assist.ask;
         if !ask.open || ask.phase != AskPhase::Input || self.view_mode != ViewMode::Dashboard {
@@ -1224,9 +1223,9 @@ impl App {
         }
     }
 
-    /// Teclado con el cuadro de pregunta abierto: todo va al modal, nada es global.
+    /// Keys while the question box is open: everything goes to the modal, nothing is global.
     fn handle_ask_key(&mut self, key: KeyEvent) {
-        // F1 es la ayuda en todas partes; con ella abierta, cualquier tecla la cierra
+        // F1 is help everywhere; while it is open, any key closes it
         if self.show_help {
             self.show_help = false;
             return;
@@ -1244,7 +1243,7 @@ impl App {
                     self.assist.ask.input.pop();
                     self.assist.ask.preset = None;
                 }
-                // Alt+1..4: sugerencia directa
+                // Alt+1..4: send a suggestion directly
                 KeyCode::Char(c @ '1'..='4')
                     if key.modifiers.contains(KeyModifiers::ALT)
                         && (c as usize - '0' as usize) <= n_presets =>
@@ -1294,8 +1293,8 @@ impl App {
                     }
                     KeyCode::Home => scroll.set(0),
                     KeyCode::End => scroll.set(u16::MAX),
-                    // Otra pregunta
-                    KeyCode::Char('p') | KeyCode::Char('/') => {
+                    // Another question
+                    KeyCode::Char('p' | '/') => {
                         self.assist.ask.input.clear();
                         self.assist.ask.phase = AskPhase::Input;
                     }
@@ -1304,7 +1303,7 @@ impl App {
             }
             AskPhase::Failed => match key.code {
                 KeyCode::Esc => self.close_ask(),
-                KeyCode::Enter | KeyCode::Char('p') | KeyCode::Char('/') => {
+                KeyCode::Enter | KeyCode::Char('p' | '/') => {
                     self.assist.ask.phase = AskPhase::Input;
                 }
                 _ => {}
@@ -1342,7 +1341,7 @@ impl App {
         }
     }
 
-    /// Iniciales (minúscula) de cada pestaña, en orden, para el salto `n` + letra.
+    /// Lowercase initial of each tab, in order, for the `n` + letter jump.
     pub fn tab_initials(&self) -> Vec<char> {
         let i18n = I18n::new(&self.config.language);
         let first = |s: &str| s.chars().next().map_or(' ', |c| c.to_ascii_lowercase());
@@ -1360,8 +1359,8 @@ impl App {
             .collect()
     }
 
-    /// Salta a la siguiente pestaña (después de la actual, circular) cuya inicial
-    /// es `c`; con iniciales repetidas, pulsarla otra vez avanza a la siguiente.
+    /// Jumps to the next tab (after the current one, wrapping) whose initial is `c`;
+    /// with repeated initials, pressing it again moves to the next match.
     pub fn jump_to_initial(&mut self, c: char) -> bool {
         let c = c.to_ascii_lowercase();
         let initials = self.tab_initials();
@@ -1383,17 +1382,17 @@ impl App {
     }
 
     pub fn handle_key_event(&mut self, key: KeyEvent) {
-        // Tecla sintética de las tareas en segundo plano: solo procesa resultados
-        // (no cuenta como actividad del usuario ni despierta el salvapantallas).
+        // Synthetic key from background tasks: only processes results (it is not
+        // user activity and does not wake the screensaver).
         if events::is_wake_key(&key) {
             self.poll_assist();
             return;
         }
         self.process_pending();
-        // Registrar interacción para el temporizador de inactividad
+        // Record the interaction for the idle timer
         self.last_interaction = Instant::now();
 
-        // Con el cuadro de pregunta abierto, el teclado es solo suyo
+        // While the question box is open, it owns the keyboard
         if self.assist.ask.open && self.view_mode == ViewMode::Dashboard {
             self.handle_ask_key(key);
             return;
@@ -1401,32 +1400,32 @@ impl App {
 
         match self.view_mode {
             ViewMode::Standby => {
-                // Con una crítica pendiente se despierta directo en el Asistente
+                // With a pending critical item, wake straight into the Assistant
                 if self.has_critical() {
                     if let Some(idx) = self.assistant_tab_index() {
                         self.active_tab = idx;
                     }
                 }
-                // Al presionar CUALQUIER tecla en modo Salvapantalla, despertamos al Dashboard
+                // Any key in the screensaver wakes up to the dashboard
                 self.view_mode = ViewMode::Dashboard;
                 self.brightness_mgr.set_dimmed(false);
                 self.brightness = self.brightness_mgr.get_metrics();
             }
-            // Salida pendiente de confirmar: q confirma, cualquier otra tecla cancela
+            // Quit awaiting confirmation: q confirms, any other key cancels
             ViewMode::Dashboard if pending(self.quit_pending) => {
                 self.quit_pending = None;
-                if matches!(key.code, KeyCode::Char('q') | KeyCode::Char('Q')) {
+                if matches!(key.code, KeyCode::Char('q' | 'Q')) {
                     self.running = false;
                 }
             }
-            // Prefijo n: la tecla siguiente es la inicial de la pestaña
+            // n prefix: the next key is the tab's initial
             ViewMode::Dashboard if pending(self.jump_pending) => {
                 self.jump_pending = None;
                 if let KeyCode::Char(c) = key.code {
                     self.jump_to_initial(c);
                 }
             }
-            // Historial de avisos abierto (L / F2): flechas desplazan, otra tecla cierra
+            // Notice history open (L / F2): arrows scroll, any other key closes
             ViewMode::Dashboard if self.show_notices => match key.code {
                 KeyCode::Up | KeyCode::Char('k') => self
                     .history_scroll
@@ -1442,12 +1441,12 @@ impl App {
                     .set(self.history_scroll.get().saturating_add(10)),
                 _ => self.show_notices = false,
             },
-            // Con la ayuda abierta, cualquier tecla la cierra (sin salir del programa)
+            // While help is open, any key closes it (without quitting)
             ViewMode::Dashboard if self.show_help => {
                 self.show_help = false;
             }
             ViewMode::Dashboard => match key.code {
-                // Pestaña Asistente: selección, confirmar y preguntar
+                // Assistant tab: select, acknowledge and ask
                 KeyCode::Up | KeyCode::Char('k') if self.current_tab() == Tab::Assistant => {
                     self.move_selection(-1);
                 }
@@ -1463,10 +1462,10 @@ impl App {
                 KeyCode::Char('x') if self.current_tab() == Tab::Assistant => {
                     self.activate_selected(Some(ItemKind::Task));
                 }
-                KeyCode::Char('p') | KeyCode::Char('/') if self.config.assistant.enabled => {
+                KeyCode::Char('p' | '/') if self.config.assistant.enabled => {
                     self.open_ask();
                 }
-                // Con una confirmación pendiente (franja en pantalla), Esc la cancela sin salir
+                // With a pending confirmation (banner on screen), Esc cancels it without quitting
                 KeyCode::Esc
                     if self.current_tab() == Tab::Assistant
                         && self
@@ -1481,8 +1480,8 @@ impl App {
                 KeyCode::Char('?') | KeyCode::F(1) => {
                     self.show_help = true;
                 }
-                // Con `ui.allow_quit: false` (kiosk) q/Esc no cierran el programa; con
-                // `ui.confirm_quit` (defecto) piden una segunda q
+                // With `ui.allow_quit: false` (kiosk) q/Esc never quit; with
+                // `ui.confirm_quit` (default) they ask for a second q
                 KeyCode::Char('q') | KeyCode::Esc if self.config.ui.allow_quit => {
                     if self.config.ui.confirm_quit {
                         self.quit_pending = Some(Instant::now() + PREFIX_WINDOW);
@@ -1490,24 +1489,22 @@ impl App {
                         self.running = false;
                     }
                 }
-                // Historial de avisos y acciones
+                // Notice and action history
                 KeyCode::Char('L') | KeyCode::F(2) => {
                     self.history_scroll.set(0);
                     self.show_notices = true;
                 }
-                // Vista pared
-                KeyCode::Char('w') | KeyCode::Char('W') => self.wall = !self.wall,
-                // Saltar a una pestaña por inicial: n + letra (la g es de la galería)
-                KeyCode::Char('n') | KeyCode::Char('N') => {
+                // Wall view
+                KeyCode::Char('w' | 'W') => self.wall = !self.wall,
+                // Jump to a tab by initial: n + letter (g belongs to the gallery)
+                KeyCode::Char('n' | 'N') => {
                     self.jump_pending = Some(Instant::now() + PREFIX_WINDOW);
                 }
-                // Ctrl+R desde el dashboard: reinicio completo con doble pulsación
-                KeyCode::Char('r') | KeyCode::Char('R')
-                    if key.modifiers.contains(KeyModifiers::CONTROL) =>
-                {
+                // Ctrl+R from the dashboard: full restart with a double press
+                KeyCode::Char('r' | 'R') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                     self.press_reexec();
                 }
-                KeyCode::Char('c') | KeyCode::Char('C') => self.enter_config(),
+                KeyCode::Char('c' | 'C') => self.enter_config(),
                 KeyCode::Tab => {
                     self.next_tab();
                 }
@@ -1517,23 +1514,23 @@ impl App {
                 KeyCode::Char(c @ '1'..='9') => {
                     self.set_tab(c as usize - '1' as usize);
                 }
-                // 0 = décima pestaña
+                // 0 = tenth tab
                 KeyCode::Char('0') => self.set_tab(9),
                 KeyCode::Right => self.next_tab(),
                 KeyCode::Left => self.prev_tab(),
-                KeyCode::Char('s') | KeyCode::Char(' ') => {
-                    // Entrar manualmente al modo salvapantalla ambiental
+                KeyCode::Char('s' | ' ') => {
+                    // Enter the ambient screensaver manually
                     self.enter_standby();
                 }
-                KeyCode::Char('+') | KeyCode::Char('=') => {
+                KeyCode::Char('+' | '=') => {
                     self.brightness_mgr.increase(5);
                     self.brightness = self.brightness_mgr.get_metrics();
                 }
-                KeyCode::Char('-') | KeyCode::Char('_') => {
+                KeyCode::Char('-' | '_') => {
                     self.brightness_mgr.decrease(5);
                     self.brightness = self.brightness_mgr.get_metrics();
                 }
-                // Addons de vista: su tecla cede la pantalla (las del núcleo van antes)
+                // View addons: their key hands over the screen (core keys take precedence)
                 _ => {
                     if let Some(v) = self
                         .addon_views
@@ -1549,9 +1546,9 @@ impl App {
         }
     }
 
-    // ------------------------------------------------------------ editor Config
+    // ------------------------------------------------------------ Config editor
 
-    /// Cantidad de campos del borrador distintos de la config vigente.
+    /// Number of draft fields that differ from the current config.
     pub fn config_dirty_count(&self) -> usize {
         crate::ui::config_form::changed(&self.config_draft, &self.config).len()
     }
@@ -1572,7 +1569,7 @@ impl App {
 
     fn handle_config_key(&mut self, key: KeyEvent) {
         use crate::ui::config_form::{button_at, rows, Button};
-        // Mientras se guarda o se reinicia no se aceptan teclas
+        // No keys are accepted while saving or restarting
         if matches!(
             self.config_state,
             ConfigState::Saving | ConfigState::Reexecuting
@@ -1580,7 +1577,7 @@ impl App {
             return;
         }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-        // Una confirmación pendiente se cancela con cualquier otra tecla
+        // Any other key cancels a pending confirmation
         let confirming_discard =
             matches!(self.config_state, ConfigState::ConfirmDiscard(u) if Instant::now() < u);
         let confirming_reexec =
@@ -1589,20 +1586,20 @@ impl App {
             matches!(key.code, KeyCode::Enter | KeyCode::Char(' '))
                 && button_at(self.config_selected_idx) == Some(b)
         };
-        let is_reexec_key = (ctrl && matches!(key.code, KeyCode::Char('r') | KeyCode::Char('R')))
-            || on_button(Button::Reexec);
+        let is_reexec_key =
+            (ctrl && matches!(key.code, KeyCode::Char('r' | 'R'))) || on_button(Button::Reexec);
         let is_leave_key =
             matches!(key.code, KeyCode::Esc | KeyCode::Char('q')) || on_button(Button::Discard);
         if (confirming_discard && !is_leave_key) || (confirming_reexec && !is_reexec_key) {
-            // Cualquier otra tecla cancela la confirmación y sigue su curso
+            // Any other key cancels the confirmation and is then handled normally
             self.set_config_status(ConfigState::Idle, None);
         }
         match key.code {
-            // Ctrl+R: reiniciar el proceso (doble pulsación)
-            KeyCode::Char('r') | KeyCode::Char('R') if ctrl => self.press_reexec(),
-            // R: recarga completa desde disco
+            // Ctrl+R: restart the process (double press)
+            KeyCode::Char('r' | 'R') if ctrl => self.press_reexec(),
+            // R: full reload from disk
             KeyCode::Char('R') => self.hard_reload(),
-            // L / F2: registro de avisos
+            // L / F2: notice log
             KeyCode::Char('L') | KeyCode::F(2) => self.show_notices = !self.show_notices,
             KeyCode::Esc | KeyCode::Char('q') if self.show_notices => self.show_notices = false,
             KeyCode::Esc | KeyCode::Char('q') => self.leave_config(),
@@ -1624,15 +1621,13 @@ impl App {
                 Some(Button::Reexec) => self.press_reexec(),
                 None => self.adjust_config_item(true),
             },
-            // S, W o Ctrl+S: guardar y aplicar
-            KeyCode::Char('s') | KeyCode::Char('S') | KeyCode::Char('w') | KeyCode::Char('W') => {
-                self.request_save()
-            }
+            // S, W or Ctrl+S: save and apply
+            KeyCode::Char('s' | 'S' | 'w' | 'W') => self.request_save(),
             _ => {}
         }
     }
 
-    /// Mensajes de resultado que se borran al moverse (no las confirmaciones).
+    /// Clears result messages when moving (not confirmations).
     fn clear_transient_status(&mut self) {
         if matches!(
             self.config_state,
@@ -1645,7 +1640,7 @@ impl App {
         }
     }
 
-    /// Salir de Config: con cambios sin guardar pide una segunda pulsación.
+    /// Leaves Config; with unsaved changes it asks for a second press.
     fn leave_config(&mut self) {
         let n = self.config_dirty_count();
         let now = Instant::now();
@@ -1661,8 +1656,8 @@ impl App {
         self.show_notices = false;
     }
 
-    /// Ctrl+R: la primera pulsación pide confirmar; la segunda muestra
-    /// RECARGANDO… y en el próximo tick el bucle reejecuta el binario.
+    /// Ctrl+R: the first press asks for confirmation; the second shows the
+    /// reloading state and on the next tick the loop re-execs the binary.
     pub fn press_reexec(&mut self) {
         let i18n = I18n::new(&self.config.language);
         if !cfg!(unix) {
@@ -1692,8 +1687,8 @@ impl App {
         }
     }
 
-    /// `s`/GUARDAR: valida; si no hay errores muestra GUARDANDO y el guardado
-    /// real ocurre en el próximo tick (así el estado se llega a ver).
+    /// `s`/SAVE: validates; if there are no errors it shows the saving state and
+    /// the actual save happens on the next tick (so the state is visible).
     pub fn request_save(&mut self) {
         let reg = self.theme_registry();
         let i18n = I18n::new(&self.config_draft.language);
@@ -1712,7 +1707,7 @@ impl App {
         self.pending_save = true;
     }
 
-    /// Procesa el guardado o el reinicio pedidos en la pulsación anterior.
+    /// Performs the save or restart requested by the previous key press.
     pub fn process_pending(&mut self) {
         if std::mem::take(&mut self.pending_save) {
             self.save_and_apply_config();
@@ -1731,9 +1726,9 @@ impl App {
         (field.adjust)(&mut self.config_draft, forward, &reg);
     }
 
-    /// Guarda el borrador en la ruta de `--config` (atómico) y lo aplica entero
-    /// sin reiniciar. Si el config.yaml de disco no parseaba, no se guarda: se
-    /// pisarían nodos y tokens con los valores por defecto.
+    /// Saves the draft to the `--config` path (atomically) and applies all of it
+    /// without restarting. If the config.yaml on disk did not parse, nothing is
+    /// saved: nodes and tokens would be overwritten with defaults.
     pub fn save_and_apply_config(&mut self) {
         let i18n = I18n::new(&self.config_draft.language);
         if self.config_load_error.is_some() {
@@ -1763,7 +1758,7 @@ impl App {
         self.poll_assist();
         self.process_pending();
         if self.view_mode == ViewMode::Dashboard {
-            // Mientras se escribe o se espera una respuesta no se entra al salvapantallas
+            // Never enter the screensaver while typing or waiting for an answer
             if self.assist.ask.open {
                 return;
             }
@@ -1772,7 +1767,7 @@ impl App {
             }
         } else if self.view_mode == ViewMode::Standby {
             self.track_critical_seen();
-            // Protección contra quemado de pantalla: cambiar desplazamiento cada 60 segundos
+            // Burn-in protection: shift the offset every 60 seconds
             if self.last_burnin_shift.elapsed() >= Duration::from_secs(60) {
                 self.last_burnin_shift = Instant::now();
                 self.burnin_offset_x = (self.burnin_offset_x + 1) % 3;
@@ -1782,14 +1777,14 @@ impl App {
     }
 }
 
-/// Igualdad por contenido serializado (las secciones de config no implementan PartialEq).
+/// Equality by serialized content (config sections do not implement PartialEq).
 fn same<T: serde::Serialize>(a: &T, b: &T) -> bool {
     serde_yaml::to_string(a).ok() == serde_yaml::to_string(b).ok()
 }
 
-/// Agrega a `input` el texto pegado como una sola línea: saltos de línea y
-/// tabuladores pasan a espacio, los demás caracteres de control se descartan y
-/// nunca se supera `max` caracteres. Devuelve si cambió algo.
+/// Appends pasted text to `input` as a single line: newlines and tabs become
+/// spaces, other control characters are dropped and `max` characters is never
+/// exceeded. Returns whether anything changed.
 pub fn paste_into(input: &mut String, text: &str, max: usize) -> bool {
     let mut room = max.saturating_sub(input.chars().count());
     let before = input.len();
@@ -1835,7 +1830,7 @@ mod runtime_tests {
     fn invalid_config_on_disk_is_never_overwritten() {
         let d = tmp("invalid");
         let path = d.join("config.yaml");
-        let broken = "remote_nodes:\n  servers: [ {id: o, token: SECRETO\n";
+        let broken = "remote_nodes:\n  servers: [ {id: o, token: SECRET\n";
         std::fs::write(&path, broken).unwrap();
         let err = AppConfig::load(&path).unwrap_err();
 
@@ -1852,7 +1847,7 @@ mod runtime_tests {
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
             broken,
-            "no se pisó"
+            "not overwritten"
         );
         assert!(app
             .config_status_message
@@ -1860,12 +1855,12 @@ mod runtime_tests {
             .unwrap()
             .starts_with('✗'));
 
-        // Recarga con el archivo todavía roto: sigue el error, no se aplica nada
+        // Reload while the file is still broken: the error stays, nothing is applied
         app.hard_reload();
         assert!(app.config_load_error.is_some());
         assert!(!app.take_collectors_restart());
 
-        // Corregido en disco: R lo aplica, se levanta el bloqueo y se reconstruye todo
+        // Fixed on disk: R applies it, lifts the block and rebuilds everything
         std::fs::write(&path, "theme: mocha\n").unwrap();
         app.hard_reload();
         assert!(app.config_load_error.is_none());
@@ -1882,7 +1877,7 @@ mod runtime_tests {
     #[test]
     fn save_writes_to_the_config_path_and_applies_everything() {
         let d = tmp("save");
-        let path = d.join("otra.yaml");
+        let path = d.join("other.yaml");
         let mut app = App::new(AppConfig::default());
         app.config_path = path.clone();
         app.config_draft.theme = "mocha".into();
@@ -1893,13 +1888,13 @@ mod runtime_tests {
         assert_eq!(AppConfig::load(&path).unwrap().theme, "mocha");
         assert_eq!(app.config.theme, "mocha");
         assert_eq!(app.screensaver_timeout, Duration::from_secs(30));
-        assert_eq!(app.remote_nodes.len(), 2, "nodos nuevos sin reiniciar");
+        assert_eq!(app.remote_nodes.len(), 2, "new nodes without restarting");
         assert!(app.take_collectors_restart());
         assert!(app
             .config_status_message
             .as_deref()
             .unwrap()
-            .contains("otra.yaml"));
+            .contains("other.yaml"));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1912,17 +1907,17 @@ mod runtime_tests {
         app.handle_key_event(q);
         app.handle_key_event(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert!(app.running);
-        // Con confirmación (defecto): la primera q pide confirmar, otra tecla cancela
+        // With confirmation (default): the first q asks to confirm, another key cancels
         let mut app = App::new(AppConfig::default());
         app.handle_key_event(q);
         assert!(app.running && app.quit_pending.is_some());
         app.handle_key_event(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
         assert!(app.running && app.quit_pending.is_none());
         app.handle_key_event(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert!(app.running, "Esc no sale directo");
+        assert!(app.running, "Esc does not quit directly");
         app.handle_key_event(q);
         assert!(!app.running);
-        // Sin confirmación sale directo
+        // Without confirmation it quits directly
         let mut cfg = AppConfig::default();
         cfg.ui.confirm_quit = false;
         let mut app = App::new(cfg);
@@ -1945,7 +1940,7 @@ mod runtime_tests {
                     assert_eq!(
                         app.current_tab(),
                         tabs.get(i).copied().unwrap_or(Tab::Local),
-                        "nodos={nodes} asistente={assistant} i={i}"
+                        "nodes={nodes} assistant={assistant} i={i}"
                     );
                 }
             }
@@ -1955,7 +1950,7 @@ mod runtime_tests {
     #[test]
     fn input_error_shows_and_clears() {
         let mut app = App::new(AppConfig::default());
-        app.report_input_error("teclado: EIO (reintento 1)".into());
+        app.report_input_error("keyboard: EIO (retry 1)".into());
         assert!(app.assist.toast.as_ref().is_some_and(|t| t.is_error));
         assert!(app
             .alert_manager
@@ -1978,19 +1973,19 @@ mod paste_tests {
 
     #[test]
     fn paste_flattens_lines_filters_control_and_respects_limit() {
-        let mut s = String::from("hola ");
+        let mut s = String::from("hi ");
         assert!(paste_into(
             &mut s,
-            "uno\r\ndos\nTres\tcuatro\x1b[A\x07!",
+            "one\r\ntwo\nThree\tfour\x1b[A\x07!",
             100
         ));
-        assert_eq!(s, "hola uno dos Tres cuatro[A!");
+        assert_eq!(s, "hi one two Three four[A!");
 
         let mut s = "x".repeat(498);
         assert!(paste_into(&mut s, "ñandú", 500));
         assert_eq!(s.chars().count(), 500);
         assert!(s.ends_with("ña"));
-        assert!(!paste_into(&mut s, "más", 500), "lleno: no cambia");
+        assert!(!paste_into(&mut s, "más", 500), "full: unchanged");
         let mut empty = String::new();
         assert!(!paste_into(&mut empty, "\x01\x02", 10));
     }
@@ -1998,20 +1993,20 @@ mod paste_tests {
     #[test]
     fn paste_only_goes_to_the_open_ask_input_and_never_sends() {
         let mut app = App::new(AppConfig::default());
-        app.handle_paste("ignorado");
-        assert!(app.assist.ask.input.is_empty(), "modal cerrado: se ignora");
+        app.handle_paste("ignored");
+        assert!(app.assist.ask.input.is_empty(), "modal closed: ignored");
 
         app.open_ask();
-        app.handle_paste("línea uno\nlínea dos\n");
-        assert_eq!(app.assist.ask.input, "línea uno línea dos ");
-        assert_eq!(app.assist.ask.phase, AskPhase::Input, "no envía");
+        app.handle_paste("line one\nline two\n");
+        assert_eq!(app.assist.ask.input, "line one line two ");
+        assert_eq!(app.assist.ask.phase, AskPhase::Input, "does not send");
 
         app.handle_paste(&"z".repeat(1000));
         assert_eq!(app.assist.ask.input.chars().count(), ASK_MAX_CHARS);
 
         app.assist.ask.phase = AskPhase::Waiting;
         let before = app.assist.ask.input.clone();
-        app.handle_paste("tarde");
-        assert_eq!(app.assist.ask.input, before, "esperando: se ignora");
+        app.handle_paste("late");
+        assert_eq!(app.assist.ask.input, before, "waiting: ignored");
     }
 }

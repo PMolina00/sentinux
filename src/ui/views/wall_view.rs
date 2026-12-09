@@ -1,7 +1,7 @@
-//! Vista pared (U5, tecla `w`): para leer a 3 m. Un mosaico con una tarjeta por
-//! nodo (el local primero): lámpara + estado en palabra y, en dígitos grandes,
-//! CPU, RAM y el peor disco. El nivel se marca con glifo + palabra, no solo con
-//! color. Tolera de 1 a 8+ nodos: con poco espacio baja a líneas de texto.
+//! Wall view (key `w`): readable from 3 m away. A grid with one card per node
+//! (local first): lamp + state word and, in large digits, CPU, RAM and the
+//! fullest disk. Levels are shown with glyph + word, not colour alone. Handles
+//! 1 to 8+ nodes: when space is short it falls back to text lines.
 
 use crate::app::App;
 use crate::models::{DiskMetrics, SystemMetrics};
@@ -16,12 +16,12 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 
-/// Ancho mínimo del interior de una tarjeta para tres columnas de dígitos grandes.
+/// Minimum card interior width for three columns of large digits.
 const BIG_MIN_WIDTH: u16 = 42;
-/// Filas necesarias: estado + hueco + rótulos + dígitos.
+/// Rows needed: state + gap + labels + digits.
 const BIG_MIN_HEIGHT: u16 = 3 + DIGIT_ROWS;
 
-/// Lo que se muestra de un nodo.
+/// What is shown for one node.
 struct WallNode {
     name: String,
     online: bool,
@@ -65,7 +65,7 @@ fn nodes(app: &App, ctx: &Ctx) -> Vec<WallNode> {
     out
 }
 
-/// Columnas del mosaico según cantidad de nodos y ancho disponible.
+/// Grid columns for a node count and available width.
 pub fn grid_columns(count: usize, width: u16) -> usize {
     let by_count = match count {
         0 | 1 => 1,
@@ -74,12 +74,12 @@ pub fn grid_columns(count: usize, width: u16) -> usize {
         5..=6 => 3,
         _ => 4,
     };
-    // Cada tarjeta necesita al menos ~38 celdas para ser legible
+    // Each card needs at least ~38 cells to stay readable
     let by_width = (width / 38).max(1) as usize;
     by_count.min(by_width).max(1)
 }
 
-/// Nivel de un porcentaje: glifo, palabra y color (umbrales 75 / 90).
+/// Level of a percentage: glyph, word and colour (thresholds 75 / 90).
 fn level(pct: f64, ctx: &Ctx) -> (Option<(&'static str, &'static str)>, Color) {
     let t = ctx.theme;
     let en = ctx.i18n.lang == crate::i18n::Language::En;
@@ -166,7 +166,7 @@ fn render_node(f: &mut Frame, area: Rect, node: &WallNode, ctx: &Ctx) {
         return;
     }
 
-    // Estado en palabra: la lámpara siempre lleva su texto
+    // The lamp always carries its state word
     let state_word = if node.online {
         lamp.word(ctx.i18n.lang).to_string()
     } else {
@@ -197,7 +197,7 @@ fn render_node(f: &mut Frame, area: Rect, node: &WallNode, ctx: &Ctx) {
     if inner.width >= BIG_MIN_WIDTH && body.height >= BIG_MIN_HEIGHT - 1 {
         render_big(f, body, &metrics, node.online, ctx);
     } else {
-        // Compacto: una línea por métrica, en negrita
+        // Compact: one bold line per metric
         for (i, (label, v)) in metrics.iter().enumerate() {
             if i as u16 >= body.height {
                 break;
@@ -228,7 +228,7 @@ fn render_node(f: &mut Frame, area: Rect, node: &WallNode, ctx: &Ctx) {
     }
 }
 
-/// Tres columnas con rótulo y dígitos de bloque, centradas en vertical.
+/// Three columns of label + block digits, vertically centred.
 fn render_big(
     f: &mut Frame,
     body: Rect,
@@ -248,7 +248,7 @@ fn render_big(
         let (lv, color) = v.map_or((None, t.ink_dim), |p| level(p, ctx));
         let digits = pct_text(*v);
         let style = Style::default().fg(color).add_modifier(Modifier::BOLD);
-        // Bloque centrado en su columna: ancho de los dígitos o del rótulo, el mayor
+        // Centre the block in its column: width of the digits or the label, whichever is wider
         let word_w = lv
             .filter(|_| online)
             .map_or(0, |(g, w)| cell_width(&format!(" {g} {w}")));
@@ -342,7 +342,7 @@ mod tests {
             assert!(s.contains("▲ ALTO"), "{w}x{h}");
             assert!(s.contains("CPU") && s.contains("RAM") && s.contains("DISCO"));
         }
-        // En grande hay bloques de dígitos (80x24 baja a texto)
+        // Large layout uses block digits (80x24 falls back to text)
         assert!(wall(&a, 170, 48).contains('█'));
         assert!(wall(&a, 80, 24).contains("42%"));
     }
@@ -353,7 +353,7 @@ mod tests {
         for i in 0..6 {
             let mut n = a.remote_nodes[0].clone();
             n.id = format!("n{i}");
-            n.name = format!("Nodo {i}");
+            n.name = format!("Node {i}");
             a.remote_nodes.push(n);
         }
         for (w, h) in [(80, 24), (170, 48), (227, 54), (40, 10)] {
@@ -361,7 +361,7 @@ mod tests {
             assert!(!s.is_empty());
         }
         let s = wall(&a, 227, 54);
-        assert!(s.contains("NODO 5"));
+        assert!(s.contains("NODE 5"));
         for (w, h) in TINY {
             wall(&a, w, h);
         }

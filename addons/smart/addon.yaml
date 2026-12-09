@@ -1,8 +1,8 @@
-# Addon de datos: salud S.M.A.R.T. de los discos y uso de las ramas de almacenamiento.
-# Necesita smartctl (smartmontools) y root (el agente corre como root).
-# Activar:  touch /etc/sentinux/addons.enabled.d/smart.yaml
-# Ajustes (variables de entorno en la activación, ver README.md):
-#   env: { SMART_MOUNTS: "/srv/disco1 /mnt/disco2 /srv/almacen", SMART_TEMP_WARN: "55" }
+# Data addon: S.M.A.R.T. health of the disks and usage of the storage mounts.
+# Needs smartctl (smartmontools) and root (the agent runs as root).
+# Enable:  touch /etc/sentinux/addons.enabled.d/smart.yaml
+# Settings (environment variables in the activation file, see README.md):
+#   env: { SMART_MOUNTS: "/srv/disk1 /srv/disk2 /srv/pool", SMART_TEMP_WARN: "55" }
 id: smart
 name: Discos SMART
 version: 1.0.0

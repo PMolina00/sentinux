@@ -20,55 +20,55 @@ struct CachedMetrics {
     last_updated: Instant,
 }
 
-/// Tamaño máximo de la cabecera HTTP que se acepta
+/// Maximum accepted size of the HTTP request head
 const MAX_REQUEST_BYTES: usize = 8 * 1024;
-/// Tamaño máximo del archivo de feed que se sirve en /api/feed
+/// Maximum size of the feed file served at /api/feed
 const MAX_FEED_BYTES: u64 = 256 * 1024;
 
-/// Tamaño máximo del cuerpo de POST /api/action
+/// Maximum body size for POST /api/action
 const MAX_ACTION_BODY: usize = 1024;
-/// Tamaño máximo del cuerpo de POST /api/ask
+/// Maximum body size for POST /api/ask
 const MAX_ASK_BODY: usize = 2048;
-/// Tamaño máximo del archivo de acciones (si lo supera, 507)
+/// Maximum size of the actions file (beyond it, 507)
 const MAX_ACTIONS_FILE_BYTES: u64 = 1024 * 1024;
-/// Largo máximo de la pregunta (en caracteres)
+/// Maximum prompt length, in characters
 const MAX_PROMPT_CHARS: usize = 500;
-/// Largo máximo de la respuesta devuelta al kiosk
+/// Maximum length of the answer returned to the kiosk
 const MAX_ANSWER_BYTES: usize = 8 * 1024;
-/// Límites de frecuencia: acciones y preguntas por minuto
+/// Rate limits: actions and questions per minute
 const ACTION_RATE_PER_MIN: usize = 30;
 const ASK_RATE_PER_MIN: usize = 6;
-/// Tiempo máximo para recibir las cabeceras (un cliente lento no retiene la conexión)
+/// Time allowed to receive the headers (a slow client must not hold the connection)
 const HEADER_TIMEOUT: Duration = Duration::from_secs(2);
-/// Tiempo máximo para recibir el cuerpo de una POST
+/// Time allowed to receive a POST body
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
-/// Validez de la caché de /api/status
+/// Lifetime of the /api/status cache
 const CACHE_TTL: Duration = Duration::from_millis(1500);
-/// Conexiones simultáneas máximas desde una misma IP
+/// Maximum concurrent connections from a single IP
 const MAX_CONN_PER_IP: usize = 8;
-/// POST por minuto y por IP de origen (además del límite global)
+/// POSTs per minute per source IP (on top of the global limit)
 const POST_RATE_PER_IP_PER_MIN: usize = 20;
-/// IPs distintas que se recuerdan para los límites por IP
+/// Distinct IPs remembered for the per-IP limits
 const MAX_TRACKED_IPS: usize = 4096;
-/// Tareas simultáneas que responden 503 (si se agotan, se cierra sin responder)
+/// Concurrent tasks answering 503 (when exhausted, the socket is closed without a reply)
 const MAX_REJECT_TASKS: usize = 32;
-/// Ventana y tope del log de rechazos
+/// Window and cap for the rejection log
 const LOG_WINDOW: Duration = Duration::from_secs(10);
 const LOG_MAX_PER_WINDOW: u32 = 10;
-/// Conexiones simultáneas máximas (el resto espera en el backlog del sistema)
+/// Maximum concurrent connections
 const MAX_CONNECTIONS: usize = 64;
-/// Plazo total de una conexión que no es /api/ask
+/// Total deadline for a connection other than /api/ask
 const CONN_DEADLINE: Duration = Duration::from_secs(15);
-/// Margen que se suma al timeout del gateway para el plazo total de /api/ask
+/// Margin added to the gateway timeout for the total /api/ask deadline
 const ASK_DEADLINE_EXTRA: Duration = Duration::from_secs(10);
-/// Tiempo máximo para escribir la respuesta al cliente
+/// Time allowed to write the response to the client
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
-/// Tope de la respuesta del gateway que se lee en memoria
+/// Cap on the gateway response read into memory
 const MAX_UPSTREAM_BYTES: usize = 64 * 1024;
-/// Una misma acción repetida dentro de esta ventana se descarta (202 sin escribir)
+/// A repeated action within this window is dropped (202 without writing)
 const DEDUP_WINDOW: Duration = Duration::from_secs(10 * 60);
 
-/// Ruta pedida y si la autorización es válida, ya resuelto a partir de la petición.
+/// Requested route, already resolved against the request's authorization.
 #[derive(Debug, PartialEq, Eq)]
 enum Route {
     Health,
@@ -78,28 +78,28 @@ enum Route {
     Action,
     Ask,
     Unauthorized,
-    /// POST sin `write_token` configurado: no se permiten escrituras sin token
+    /// POST without a configured `write_token`: writes are never allowed without a token
     Forbidden,
     NotFound,
 }
 
-/// Errores al determinar el cuerpo de una petición POST
+/// Errors when determining the body of a POST request
 #[derive(Debug, PartialEq, Eq)]
 enum BodyError {
-    /// Sin Content-Length (o con Transfer-Encoding): 411
+    /// No Content-Length (or Transfer-Encoding present): 411
     Missing,
-    /// Content-Length inválido o duplicado: 400
+    /// Invalid or duplicate Content-Length: 400
     Invalid,
-    /// Content-Length mayor al máximo de la ruta: 413
+    /// Content-Length above the route maximum: 413
     TooLarge,
 }
 
-/// Posición donde termina la cabecera (justo después de `\r\n\r\n`).
+/// Offset where the head ends (right after `\r\n\r\n`).
 fn find_header_end(buf: &[u8]) -> Option<usize> {
     buf.windows(4).position(|w| w == b"\r\n\r\n").map(|p| p + 4)
 }
 
-/// Lee y valida `Content-Length` antes de leer el cuerpo.
+/// Reads and validates `Content-Length` before the body is read.
 fn content_length(head: &str, max: usize) -> Result<usize, BodyError> {
     let mut found: Option<usize> = None;
     for line in head.lines().skip(1) {
@@ -118,7 +118,7 @@ fn content_length(head: &str, max: usize) -> Result<usize, BodyError> {
             if v.is_empty() || !v.bytes().all(|b| b.is_ascii_digit()) {
                 return Err(BodyError::Invalid);
             }
-            // Un número demasiado grande para u64 también es "demasiado grande"
+            // A number too large for usize also counts as "too large"
             found = Some(v.parse::<usize>().unwrap_or(usize::MAX));
         }
     }
@@ -129,7 +129,7 @@ fn content_length(head: &str, max: usize) -> Result<usize, BodyError> {
     }
 }
 
-/// Ventana deslizante de 1 minuto: como mucho `max` eventos por minuto.
+/// One-minute sliding window: at most `max` events per minute.
 struct RateLimiter {
     max: usize,
     hits: Mutex<VecDeque<Instant>>,
@@ -161,7 +161,7 @@ impl RateLimiter {
     }
 }
 
-/// Acciones ya vistas recientemente (en memoria): evita líneas duplicadas.
+/// Recently seen actions (in memory), to avoid duplicate lines.
 struct Dedup {
     seen: Mutex<HashMap<String, Instant>>,
 }
@@ -173,7 +173,7 @@ impl Dedup {
         }
     }
 
-    /// Devuelve true si la clave ya se vio dentro de la ventana; si no, la registra.
+    /// Returns true if the key was seen within the window; otherwise records it.
     fn is_duplicate(&self, key: &str, now: Instant) -> bool {
         let Ok(mut seen) = self.seen.lock() else {
             return false;
@@ -186,7 +186,7 @@ impl Dedup {
         false
     }
 
-    /// Olvida una clave (la escritura falló: que pueda reintentarse).
+    /// Forgets a key (the write failed, so it can be retried).
     fn forget(&self, key: &str) {
         if let Ok(mut seen) = self.seen.lock() {
             seen.remove(key);
@@ -194,16 +194,16 @@ impl Dedup {
     }
 }
 
-/// Estado compartido de las rutas POST.
+/// Shared state of the POST routes.
 struct PostState {
     dedup: Dedup,
     action_limiter: RateLimiter,
     ask_limiter: RateLimiter,
-    /// Concurrencia 1 para /api/ask
+    /// Concurrency of 1 for /api/ask
     ask_busy: AtomicBool,
 }
 
-/// Libera `ask_busy` al terminar (incluso si la tarea se cancela).
+/// Releases `ask_busy` on drop (even if the task is cancelled).
 struct BusyGuard<'a>(&'a AtomicBool);
 
 impl<'a> BusyGuard<'a> {
@@ -220,7 +220,7 @@ impl Drop for BusyGuard<'_> {
     }
 }
 
-/// Cuerpo de POST /api/action
+/// Body of POST /api/action
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ActionRequest {
@@ -229,14 +229,14 @@ struct ActionRequest {
     id: String,
 }
 
-/// Cuerpo de POST /api/ask
+/// Body of POST /api/ask
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AskRequest {
     prompt: String,
 }
 
-/// `^[a-z]-[0-9a-f]{12}$`, comprobado a mano (sin crate regex).
+/// `^[a-z]-[0-9a-f]{12}$`, checked by hand (no regex crate).
 fn valid_id(id: &str) -> bool {
     let b = id.as_bytes();
     b.len() == 14
@@ -247,8 +247,8 @@ fn valid_id(id: &str) -> bool {
             .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c))
 }
 
-/// Parsea y valida estrictamente el cuerpo de /api/action.
-/// Combinaciones válidas: ack+notification (id `n-`) y done+task (id `t-`).
+/// Strictly parses and validates the /api/action body.
+/// Valid combinations: ack+notification (id `n-`) and done+task (id `t-`).
 fn parse_action(body: &[u8]) -> Option<ActionRequest> {
     let req: ActionRequest = serde_json::from_slice(body).ok()?;
     let prefix = match (req.action.as_str(), req.kind.as_str()) {
@@ -259,7 +259,7 @@ fn parse_action(body: &[u8]) -> Option<ActionRequest> {
     (valid_id(&req.id) && req.id.starts_with(prefix)).then_some(req)
 }
 
-/// Quita caracteres de control; saltos de línea y tabs se vuelven espacios.
+/// Strips control characters; newlines and tabs become spaces.
 fn sanitize_prompt(raw: &str) -> String {
     let cleaned: String = raw
         .chars()
@@ -272,7 +272,7 @@ fn sanitize_prompt(raw: &str) -> String {
     cleaned.trim().to_string()
 }
 
-/// Respuesta del modelo: sin caracteres de control (salvo saltos de línea) y con tope de 8 KB.
+/// Model answer: no control characters (except newlines), capped at 8 KB.
 fn sanitize_answer(raw: &str) -> String {
     let mut out = String::new();
     for c in raw.chars() {
@@ -290,7 +290,7 @@ fn sanitize_answer(raw: &str) -> String {
     out.trim().to_string()
 }
 
-/// Código numérico de una respuesta HTTP ya armada (`HTTP/1.1 401 ...`).
+/// Numeric status of an already built HTTP response (`HTTP/1.1 401 ...`).
 fn status_code(resp: &str) -> u16 {
     resp.split_whitespace()
         .nth(1)
@@ -298,13 +298,13 @@ fn status_code(resp: &str) -> u16 {
         .unwrap_or(0)
 }
 
-/// Conexiones simultáneas por IP de origen.
+/// Concurrent connections per source IP.
 struct IpConns {
     max: usize,
     map: Mutex<HashMap<IpAddr, usize>>,
 }
 
-/// Libera el cupo de la IP al terminar la conexión.
+/// Releases the IP's slot when the connection ends.
 struct IpConnGuard {
     owner: Arc<IpConns>,
     ip: IpAddr,
@@ -345,7 +345,7 @@ impl Drop for IpConnGuard {
     }
 }
 
-/// Ventana de 1 minuto por IP de origen.
+/// One-minute window per source IP.
 struct IpRateLimiter {
     max: usize,
     hits: Mutex<HashMap<IpAddr, VecDeque<Instant>>>,
@@ -364,7 +364,7 @@ impl IpRateLimiter {
             return false;
         };
         let minute = Duration::from_secs(60);
-        // Tope de IPs recordadas: se podan las vencidas para no crecer sin límite
+        // Bounded table: prune expired IPs so it cannot grow without limit
         if map.len() >= MAX_TRACKED_IPS {
             map.retain(|_, q| {
                 q.back()
@@ -389,8 +389,8 @@ impl IpRateLimiter {
     }
 }
 
-/// Fallos de autenticación (401/403) por IP: tras `AUTH_FAIL_MAX` en `AUTH_FAIL_WINDOW`
-/// la IP recibe 429 durante `AUTH_BLOCK`. Cubre GET y POST (frena adivinar tokens).
+/// Authentication failures (401/403) per IP: after `AUTH_FAIL_MAX` within `AUTH_FAIL_WINDOW`
+/// the IP gets 429 for `AUTH_BLOCK`. Covers GET and POST (slows down token guessing).
 const AUTH_FAIL_MAX: u32 = 20;
 const AUTH_FAIL_WINDOW: Duration = Duration::from_secs(60);
 const AUTH_BLOCK: Duration = Duration::from_secs(300);
@@ -398,7 +398,7 @@ const AUTH_BLOCK: Duration = Duration::from_secs(300);
 type AuthFailEntry = (Instant, u32, Option<Instant>);
 
 struct AuthFailLimiter {
-    /// IP -> (inicio de ventana, fallos en ventana, bloqueada hasta)
+    /// IP -> (window start, failures in window, blocked until)
     state: Mutex<HashMap<IpAddr, AuthFailEntry>>,
 }
 
@@ -428,7 +428,7 @@ impl AuthFailLimiter {
                     || now.saturating_duration_since(e.0) < AUTH_FAIL_WINDOW
             });
             if map.len() >= MAX_TRACKED_IPS {
-                return; // tabla llena de IPs activas: no crece
+                return; // table full of active IPs: do not grow
             }
         }
         let e = map.entry(ip).or_insert((now, 0, None));
@@ -442,9 +442,9 @@ impl AuthFailLimiter {
     }
 }
 
-/// Limita el log de rechazos (401/403/429/503) para que un ataque no inunde el journal.
+/// Rate-limits the rejection log (401/403/429/503) so an attack cannot flood the journal.
 struct LogLimiter {
-    /// (inicio de ventana, líneas emitidas, líneas suprimidas)
+    /// (window start, lines emitted, lines suppressed)
     state: Mutex<(Instant, u32, u32)>,
 }
 
@@ -455,7 +455,7 @@ impl LogLimiter {
         }
     }
 
-    /// Decide si se emite una línea ahora. Devuelve `(emitir, suprimidas_previas)`.
+    /// Decides whether to emit a line now. Returns `(emit, previously_suppressed)`.
     fn decide(&self, now: Instant) -> (bool, u32) {
         let Ok(mut st) = self.state.lock() else {
             return (false, 0);
@@ -473,7 +473,7 @@ impl LogLimiter {
         (true, previous)
     }
 
-    /// Escribe a stderr (journal) los rechazos con la IP de origen.
+    /// Writes rejections with their source IP to stderr (journal).
     fn log(&self, code: u16, ip: IpAddr) {
         if !matches!(code, 401 | 403 | 429 | 503) {
             return;
@@ -481,17 +481,17 @@ impl LogLimiter {
         let (emit, suppressed) = self.decide(Instant::now());
         if suppressed > 0 {
             eprintln!(
-                "agente: {suppressed} rechazos omitidos en la ventana anterior ({} s)",
+                "agent: {suppressed} rejections suppressed in the previous window ({} s)",
                 LOG_WINDOW.as_secs()
             );
         }
         if emit {
-            eprintln!("agente: HTTP {code} para {ip}");
+            eprintln!("agent: HTTP {code} for {ip}");
         }
     }
 }
 
-/// Responde 503 y cierra, sin leer nada de la petición.
+/// Replies 503 and closes without reading the request.
 async fn reject_busy(mut socket: tokio::net::TcpStream, _slot: tokio::sync::OwnedSemaphorePermit) {
     let resp = json_error("503 Service Unavailable", "Busy");
     let _ = tokio::time::timeout(Duration::from_secs(1), async {
@@ -501,7 +501,7 @@ async fn reject_busy(mut socket: tokio::net::TcpStream, _slot: tokio::sync::Owne
     .await;
 }
 
-/// JSON cacheado si todavía es reciente.
+/// Cached JSON, if still fresh.
 async fn fresh_cache(cache: &RwLock<Option<CachedMetrics>>) -> Option<String> {
     let guard = cache.read().await;
     guard
@@ -510,9 +510,8 @@ async fn fresh_cache(cache: &RwLock<Option<CachedMetrics>>) -> Option<String> {
         .map(|c| c.payload_json.clone())
 }
 
-/// JSON de `/api/status`. Un solo refresco a la vez (single-flight): los demás
-/// esperan la puerta y reutilizan el resultado; la lectura de /proc va a un hilo
-/// bloqueante para no frenar el runtime.
+/// JSON for `/api/status`. Single-flight refresh: other requests wait on the gate and
+/// reuse the result; reading /proc runs on a blocking thread so the runtime is not stalled.
 async fn status_json(
     cache: &RwLock<Option<CachedMetrics>>,
     gate: &tokio::sync::Mutex<()>,
@@ -524,7 +523,7 @@ async fn status_json(
         return json;
     }
     let _gate = gate.lock().await;
-    // Otro cliente pudo refrescar mientras esperábamos
+    // Another client may have refreshed it while we waited
     if let Some(json) = fresh_cache(cache).await {
         return json;
     }
@@ -535,12 +534,11 @@ async fn status_json(
     })
     .await;
     let Ok(sys_metrics) = collected else {
-        // El hilo falló: se sirve lo último que haya, aunque esté viejo
+        // The thread failed: serve whatever is cached, even if stale
         let guard = cache.read().await;
         return guard
             .as_ref()
-            .map(|c| c.payload_json.clone())
-            .unwrap_or_else(|| "{}".to_string());
+            .map_or_else(|| "{}".to_string(), |c| c.payload_json.clone());
     };
     let disk_metrics = disks.collect().await;
     let payload = AgentStatusPayload {
@@ -549,7 +547,7 @@ async fn status_json(
         timestamp: chrono::Local::now().timestamp(),
         protocol: PROTOCOL_VERSION,
         agent_version: agent_version(),
-        // Último resultado de los addons (corren por intervalo, nunca por petición)
+        // Latest addon results (addons run on their interval, never per request)
         addons: addons.read().await.clone(),
     };
     let serialized = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_string());
@@ -560,8 +558,8 @@ async fn status_json(
     serialized
 }
 
-/// Comprueba que la URL apunte a un host loopback (127.0.0.0/8, ::1 o localhost).
-/// Evita que `agent.ask` se use para llegar a otros equipos de la red.
+/// Checks that the URL points to a loopback host (127.0.0.0/8, ::1 or localhost),
+/// so `agent.ask` cannot be used to reach other machines on the network.
 fn is_loopback_url(url: &str) -> bool {
     let Some((scheme, rest)) = url.split_once("://") else {
         return false;
@@ -570,7 +568,7 @@ fn is_loopback_url(url: &str) -> bool {
         return false;
     }
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    // Sin credenciales embebidas (evita trucos tipo http://127.0.0.1@evil)
+    // No embedded credentials (prevents tricks like http://127.0.0.1@evil)
     if authority.is_empty() || authority.contains('@') || authority.contains('\\') {
         return false;
     }
@@ -589,12 +587,12 @@ fn is_loopback_url(url: &str) -> bool {
         .is_ok_and(|ip| ip.is_loopback())
 }
 
-/// Compara dos secretos sin cortar en el primer byte distinto (tiempo constante
-/// respecto del contenido), para no filtrar el token por diferencias de tiempo.
+/// Compares two secrets without stopping at the first differing byte (constant time
+/// with respect to content), so the token cannot leak through timing.
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    // Se recorre siempre max(len) bytes, rellenando con 0 el más corto, de modo que
-    // el tiempo no depende de dónde difiere ni de cuánto mide la entrada del atacante
-    // más allá del máximo. La longitud se compara sin cortocircuito.
+    // Always walk max(len) bytes, padding the shorter input with 0, so timing depends
+    // neither on where the inputs differ nor on the attacker's input length beyond the
+    // maximum. Lengths are compared without short-circuiting.
     let n = a.len().max(b.len());
     let mut diff = a.len() ^ b.len();
     for i in 0..n {
@@ -605,8 +603,8 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     std::hint::black_box(diff) == 0
 }
 
-/// Extrae el token de la cabecera `Authorization: Bearer <token>`.
-/// Con más de una cabecera `Authorization` no devuelve nada (petición ambigua).
+/// Extracts the token from the `Authorization: Bearer <token>` header.
+/// With more than one `Authorization` header it returns nothing (ambiguous request).
 fn bearer_token(request: &str) -> Option<&str> {
     let mut values = request.lines().skip(1).filter_map(|line| {
         let (name, value) = line.split_once(':')?;
@@ -624,16 +622,15 @@ fn bearer_token(request: &str) -> Option<&str> {
         .then_some(token.trim())
 }
 
-/// Decide qué responder. `/health` y `/ping` siempre están abiertos; las rutas GET
-/// exigen `agent.api_token` si está configurado y las POST exigen siempre
-/// `agent.write_token` (el token de lectura no autoriza escrituras).
+/// Decides what to answer. `/health` and `/ping` are always open; GET routes require
+/// `agent.api_token` when configured and POST routes always require `agent.write_token`
+/// (the read token never authorizes writes).
 fn route(request: &str, api_token: Option<&str>, write_token: Option<&str>) -> Route {
     let first_line = request.lines().next().unwrap_or("");
     let mut parts = first_line.split_whitespace();
     let (Some(method), Some(path)) = (parts.next(), parts.next()) else {
         return Route::NotFound;
     };
-    // Ignorar query string
     let path = path.split('?').next().unwrap_or(path);
 
     let (route, is_post) = match (method, path) {
@@ -646,7 +643,7 @@ fn route(request: &str, api_token: Option<&str>, write_token: Option<&str>) -> R
         _ => return Route::NotFound,
     };
 
-    // Las escrituras nunca se permiten sin token de escritura, y solo ese las autoriza
+    // Writes are never allowed without a write token, and only that token authorizes them
     let expected = if is_post {
         match write_token.filter(|t| !t.is_empty()) {
             Some(t) => Some(t),
@@ -671,8 +668,8 @@ fn http_response(status: &str, content_type: &str, body: &str) -> String {
     )
 }
 
-/// Opciones de apertura que no siguen enlaces simbólicos (unix) ni se cuelgan en
-/// un FIFO: `O_NOFOLLOW | O_NONBLOCK`.
+/// Open options that do not follow symlinks (unix) nor block on a FIFO:
+/// `O_NOFOLLOW | O_NONBLOCK`.
 fn safe_open_options() -> std::fs::OpenOptions {
     #[allow(unused_mut)]
     let mut opts = std::fs::OpenOptions::new();
@@ -684,8 +681,8 @@ fn safe_open_options() -> std::fs::OpenOptions {
     opts
 }
 
-/// Lee el archivo del feed ya abierto: debe ser un archivo regular y se cuenta el
-/// tamaño sobre el mismo descriptor (sin carreras entre comprobar y leer).
+/// Reads the feed file: it must be a regular file, and the size is checked on the same
+/// descriptor that is read (no race between check and read).
 fn read_feed_blocking(path: &str) -> Option<String> {
     let mut opts = safe_open_options();
     opts.read(true);
@@ -695,7 +692,7 @@ fn read_feed_blocking(path: &str) -> Option<String> {
         return None;
     }
     let mut content = String::new();
-    // El archivo pudo crecer tras el metadata: se lee con tope y se rechaza si lo pasa
+    // The file may have grown after metadata(): read with a cap and reject if exceeded
     let n = file
         .take(MAX_FEED_BYTES + 1)
         .read_to_string(&mut content)
@@ -703,12 +700,12 @@ fn read_feed_blocking(path: &str) -> Option<String> {
     if n as u64 > MAX_FEED_BYTES {
         return None;
     }
-    // Solo servir JSON válido, para no propagar un archivo a medio escribir
+    // Only serve valid JSON, so a half-written file is never forwarded
     serde_json::from_str::<serde_json::Value>(&content).ok()?;
     Some(content)
 }
 
-/// Lee el feed del disco en cada petición (el generador lo reescribe aparte).
+/// Reads the feed from disk on every request (a separate generator rewrites it).
 async fn read_feed(path: Option<&str>) -> Option<String> {
     let path = path.filter(|p| !p.is_empty())?.to_string();
     tokio::task::spawn_blocking(move || read_feed_blocking(&path))
@@ -716,13 +713,13 @@ async fn read_feed(path: Option<&str>) -> Option<String> {
         .ok()?
 }
 
-/// Respuesta JSON corta; `msg` nunca debe contener detalles internos.
+/// Short JSON error response; `msg` must never contain internal details.
 fn json_error(status: &str, msg: &str) -> String {
     let body = serde_json::json!({ "error": msg }).to_string();
     http_response(status, "application/json; charset=utf-8", &body)
 }
 
-/// Estado HTTP para un error de cuerpo.
+/// HTTP response for a body error.
 fn body_error_response(e: &BodyError) -> String {
     match e {
         BodyError::Missing => json_error("411 Length Required", "Content-Length required"),
@@ -731,11 +728,11 @@ fn body_error_response(e: &BodyError) -> String {
     }
 }
 
-/// Agrega una línea al archivo de acciones (append, nunca trunca; 0600 en unix).
-/// Devuelve `Ok(false)` si el archivo ya supera el máximo.
+/// Appends a line to the actions file (append-only, never truncates; 0600 on unix).
+/// Returns `Ok(false)` if the file already exceeds the maximum.
 fn append_action_line(path: &str, line: &str) -> std::io::Result<bool> {
     use std::io::Write;
-    // Sin seguir enlaces simbólicos: el agente corre como root
+    // Never follow symlinks: the agent runs as root
     let mut opts = safe_open_options();
     opts.append(true).create(true);
     #[cfg(unix)]
@@ -745,17 +742,17 @@ fn append_action_line(path: &str, line: &str) -> std::io::Result<bool> {
     }
     let mut file = opts.open(path)?;
     let meta = file.metadata()?;
-    // Se verifica sobre el archivo ya abierto (no sobre la ruta)
+    // Checked on the opened file, not on the path
     if !meta.is_file() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            "no es un archivo regular",
+            "not a regular file",
         ));
     }
     if meta.len() > MAX_ACTIONS_FILE_BYTES {
         return Ok(false);
     }
-    // Una sola escritura para que las líneas no se mezclen
+    // A single write so concurrent lines do not interleave
     file.write_all(line.as_bytes())?;
     Ok(true)
 }
@@ -767,7 +764,7 @@ async fn handle_action(body: &[u8], actions_file: Option<&str>, state: &PostStat
     let Some(req) = parse_action(body) else {
         return json_error("400 Bad Request", "Invalid action");
     };
-    // Misma acción vista hace poco: se acepta pero no se vuelve a escribir
+    // Same action seen recently: accept it but do not write it again
     let dedup_key = format!("{}|{}|{}", req.action, req.kind, req.id);
     if state.dedup.is_duplicate(&dedup_key, Instant::now()) {
         return http_response(
@@ -807,7 +804,7 @@ async fn handle_action(body: &[u8], actions_file: Option<&str>, state: &PostStat
     }
 }
 
-/// Extrae `choices[0].message.content` de una respuesta OpenAI-compatible.
+/// Extracts `choices[0].message.content` from an OpenAI-compatible response.
 fn extract_answer(v: &serde_json::Value) -> Option<String> {
     v.get("choices")?
         .get(0)?
@@ -817,8 +814,8 @@ fn extract_answer(v: &serde_json::Value) -> Option<String> {
         .map(sanitize_answer)
 }
 
-/// Lee y parsea el cuerpo del gateway por trozos con un tope de `cap` bytes.
-/// El error indica si fue por timeout (true) o por otra causa (false).
+/// Reads and parses the gateway body in chunks, capped at `cap` bytes.
+/// The error is `true` on timeout and `false` for any other cause.
 async fn read_upstream(mut resp: reqwest::Response, cap: usize) -> Result<serde_json::Value, bool> {
     let mut body = Vec::new();
     while let Some(chunk) = resp.chunk().await.map_err(|e| e.is_timeout())? {
@@ -851,11 +848,11 @@ async fn handle_ask(body: &[u8], ask: Option<&AskConfig>, state: &PostState) -> 
 
     let started = Instant::now();
     let timeout = Duration::from_secs(ask.timeout_sec.clamp(1, 300));
-    // Sin redirecciones: la URL validada como loopback no debe poder salir de ahí
+    // No redirects: the URL validated as loopback must not be able to leave it
     let Ok(client) = reqwest::Client::builder()
         .timeout(timeout)
         .redirect(reqwest::redirect::Policy::none())
-        // El gateway es local: nunca por un proxy del entorno
+        // The gateway is local: never go through an environment proxy
         .no_proxy()
         .build()
     else {
@@ -899,7 +896,7 @@ async fn handle_ask(body: &[u8], ask: Option<&AskConfig>, state: &PostState) -> 
     http_response("200 OK", "application/json; charset=utf-8", &out)
 }
 
-/// ¿`bind_address` solo acepta conexiones de este equipo?
+/// Whether `bind_address` only accepts connections from this machine.
 fn is_loopback_bind(bind: &str) -> bool {
     let b = bind.trim();
     if b.eq_ignore_ascii_case("localhost") {
@@ -911,22 +908,22 @@ fn is_loopback_bind(bind: &str) -> bool {
         .is_ok_and(|ip| ip.is_loopback())
 }
 
-/// Un agente expuesto a la red sin `api_token` no arranca, salvo que se pida
-/// explícitamente con `agent.allow_insecure_no_token`.
+/// An agent exposed to the network without `api_token` refuses to start, unless
+/// explicitly allowed with `agent.allow_insecure_no_token`.
 fn check_bind_security(bind: &str, has_token: bool, allow_insecure: bool) -> Result<(), String> {
     if has_token || allow_insecure || is_loopback_bind(bind) {
         return Ok(());
     }
     Err(format!(
-        "agent.bind_address={bind} no es loopback y no hay agent.api_token: el agente NO arranca.\n\
-         Define agent.api_token en config.yaml, usa bind_address: 127.0.0.1, o (bajo tu riesgo)\n\
+        "agent.bind_address={bind} is not loopback and agent.api_token is not set: the agent will NOT start.\n\
+         Set agent.api_token in config.yaml, use bind_address: 127.0.0.1, or (at your own risk)\n\
          agent.allow_insecure_no_token: true."
     ))
 }
 
-/// Lanza el planificador de addons del agente (solo activaciones del host y
-/// `custom_addons`; nunca `addons.d/` ni vistas). Devuelve la caché que lee
-/// `/api/status`. Sin addons queda vacía y el JSON no cambia.
+/// Starts the agent's addon scheduler (host activations and `custom_addons` only; never
+/// `addons.d/` or views). Returns the cache read by `/api/status`. Without addons it stays
+/// empty and the JSON is unchanged.
 fn spawn_agent_addons(
     cfg: &crate::config::AddonsConfig,
 ) -> Arc<RwLock<Vec<crate::models::AddonData>>> {
@@ -946,7 +943,7 @@ fn spawn_agent_addons(
             iv.tick().await;
             if let Some(snap) = collector.tick().await {
                 for n in &snap.notices {
-                    eprintln!("agente: addons: {n}");
+                    eprintln!("agent: addons: {n}");
                 }
                 *out.write().await = snap.data;
             }
@@ -967,19 +964,21 @@ pub async fn run_agent(config: AppConfig) -> Result<()> {
         config.agent.allow_insecure_no_token,
     ) {
         eprintln!("============================================================");
-        eprintln!("Error de seguridad: {msg}");
+        eprintln!("Security error: {msg}");
         eprintln!("============================================================");
-        anyhow::bail!("agente sin api_token expuesto a la red");
+        anyhow::bail!("agent exposed to the network without api_token");
     }
     let bind_addr = format!("{}:{}", config.agent.bind_address, config.agent.port);
     let listener = match TcpListener::bind(&bind_addr).await {
         Ok(l) => l,
         Err(e) => {
             eprintln!("============================================================");
-            eprintln!("Error iniciando el Agente en {}: {}", bind_addr, e);
+            eprintln!("Error starting the agent on {bind_addr}: {e}");
             if e.kind() == std::io::ErrorKind::AddrInUse {
-                eprintln!("El puerto {} ya está en uso en este servidor (por ejemplo por Cockpit u otro servicio).", config.agent.port);
-                eprintln!("Puedes cambiar el puerto en config.yaml (sección 'agent: port:') o usar '--port 9095'.");
+                eprintln!("Port {} is already in use on this server (for example by Cockpit or another service).", config.agent.port);
+                eprintln!(
+                    "Change the port in config.yaml (section 'agent: port:') or use '--port 9095'."
+                );
             }
             eprintln!("============================================================");
             return Err(e.into());
@@ -999,7 +998,7 @@ pub async fn run_agent(config: AppConfig) -> Result<()> {
             .clone()
             .filter(|p| !p.is_empty() && has_write),
     );
-    // agent.ask solo se habilita con token y con una URL loopback
+    // agent.ask is only enabled with a write token and a loopback URL
     let ask_cfg: Arc<Option<AskConfig>> = Arc::new(
         config
             .agent
@@ -1008,17 +1007,17 @@ pub async fn run_agent(config: AppConfig) -> Result<()> {
             .filter(|a| {
                 let ok = is_loopback_url(&a.url);
                 if !ok {
-                    eprintln!("AVISO: agent.ask.url no es loopback (127.0.0.1, ::1, localhost); /api/ask deshabilitado");
+                    eprintln!("WARNING: agent.ask.url is not loopback (127.0.0.1, ::1, localhost); /api/ask disabled");
                 }
                 ok
             })
             .filter(|_| has_write),
     );
     if !has_write && (config.agent.actions_file.is_some() || config.agent.ask.is_some()) {
-        eprintln!("AVISO: sin agent.write_token; /api/action y /api/ask quedan deshabilitados");
+        eprintln!("WARNING: no agent.write_token; /api/action and /api/ask are disabled");
     }
     if has_write && has_token && write_token == api_token {
-        eprintln!("AVISO: agent.write_token igual a agent.api_token; usá tokens distintos");
+        eprintln!("WARNING: agent.write_token equals agent.api_token; use different tokens");
     }
     let post_state = Arc::new(PostState {
         dedup: Dedup::new(),
@@ -1028,32 +1027,32 @@ pub async fn run_agent(config: AppConfig) -> Result<()> {
     });
 
     println!("============================================================");
-    println!("Sentinux Metrics Agent (Modo Demonio / Daemon)");
-    println!("Escuchando en: http://{}", bind_addr);
-    println!("Endpoints disponibles:");
-    println!("   - GET /api/status  (JSON de CPU, RAM, Discos, Procesos, Docker)");
+    println!("Sentinux Metrics Agent (daemon mode)");
+    println!("Listening on: http://{bind_addr}");
+    println!("Available endpoints:");
+    println!("   - GET /api/status  (JSON with CPU, RAM, disks, processes, Docker)");
     println!(
-        "   - GET /api/version (protocolo {}, versión {})",
+        "   - GET /api/version (protocol {}, version {})",
         PROTOCOL_VERSION,
         agent_version()
     );
     if feed_file.is_some() {
-        println!("   - GET /api/feed   (feed del asistente)");
+        println!("   - GET /api/feed   (assistant feed)");
     }
     if actions_file.is_some() {
-        println!("   - POST /api/action (ack/done de notificaciones y tareas)");
+        println!("   - POST /api/action (ack/done for notifications and tasks)");
     }
     if ask_cfg.is_some() {
-        println!("   - POST /api/ask    (preguntas al asistente, proxy loopback)");
+        println!("   - POST /api/ask    (questions to the assistant, loopback proxy)");
     }
-    println!("   - GET /health      (Comprobación rápida de estado, sin token)");
+    println!("   - GET /health      (quick health check, no token)");
     if has_write {
-        println!("Escrituras (POST): write_token requerido");
+        println!("Writes (POST): write_token required");
     }
     if api_token.as_deref().is_some_and(|t| !t.is_empty()) {
-        println!("Autenticación: token bearer requerido");
+        println!("Authentication: bearer token required");
     } else {
-        println!("AVISO: sin api_token; cualquiera que llegue al puerto puede leer las métricas");
+        println!("WARNING: no api_token; anyone who can reach the port can read the metrics");
     }
     println!("============================================================");
 
@@ -1063,14 +1062,14 @@ pub async fn run_agent(config: AppConfig) -> Result<()> {
     )));
     let disk_collector = Arc::new(DiskCollector::new(config.storage.clone()));
 
-    // Addons `kind: data` del host: en segundo plano, cada uno a su intervalo
+    // Host `kind: data` addons run in the background, each on its own interval
     let addons_state = spawn_agent_addons(&config.addons);
 
-    // Cache para evitar re-lecturas excesivas de /proc
+    // Cache to avoid re-reading /proc too often
     let cache: Arc<RwLock<Option<CachedMetrics>>> = Arc::new(RwLock::new(None));
 
-    // Tope de conexiones simultáneas: se acepta y luego se intenta tomar permiso;
-    // sin permiso se responde 503 al instante (no se deja la cola al sistema)
+    // Connection cap: accept first, then try to take a permit; without one, reply 503
+    // immediately instead of leaving the queue to the kernel backlog
     let permits = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     let reject_slots = Arc::new(Semaphore::new(MAX_REJECT_TASKS));
     let ip_conns = Arc::new(IpConns::new(MAX_CONN_PER_IP));
@@ -1087,8 +1086,8 @@ pub async fn run_agent(config: AppConfig) -> Result<()> {
         let (mut socket, peer_addr) = match listener.accept().await {
             Ok(conn) => conn,
             Err(e) => {
-                eprintln!("Error aceptando conexión: {e}");
-                // Evita un bucle caliente si falla de forma persistente (p. ej. sin descriptores)
+                eprintln!("Error accepting connection: {e}");
+                // Avoid a hot loop on persistent failures (e.g. out of file descriptors)
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 continue;
             }
@@ -1120,11 +1119,11 @@ pub async fn run_agent(config: AppConfig) -> Result<()> {
         let post_state = Arc::clone(&post_state);
 
         tokio::spawn(async move {
-            // El permiso se libera al terminar la conexión (o al cancelarse la tarea)
+            // Permits are released when the connection ends (or the task is cancelled)
             let _permit = permit;
             let _ip_guard = ip_guard;
             let started = Instant::now();
-            // Leer hasta el fin de las cabeceras (o el límite), con timeout
+            // Read up to the end of the headers (or the limit), with a timeout
             let mut buf = Vec::with_capacity(1024);
             let mut chunk = [0u8; 1024];
             let read_headers = async {
@@ -1150,20 +1149,20 @@ pub async fn run_agent(config: AppConfig) -> Result<()> {
                 return;
             }
 
-            // Solo la cabecera se usa para rutear; el cuerpo (si hay) queda aparte
+            // Only the head is used for routing; the body (if any) is kept apart
             let header_end = find_header_end(&buf);
             let req_str =
                 String::from_utf8_lossy(&buf[..header_end.unwrap_or(buf.len())]).into_owned();
             let matched = route(&req_str, api_token.as_deref(), write_token.as_deref());
-            // Plazo total de la conexión: 15 s, o el timeout del gateway + 10 s para /api/ask
+            // Total connection deadline: 15 s, or the gateway timeout + 10 s for /api/ask
             let deadline = match (matched == Route::Ask, ask_deadline) {
                 (true, Some(d)) => d,
                 _ => CONN_DEADLINE,
             };
             let remaining = deadline.saturating_sub(started.elapsed());
-            // Las POST también se limitan por IP de origen (frena adivinar tokens)
+            // POSTs are also limited per source IP (slows down token guessing)
             let now = Instant::now();
-            // /health y /ping no cuentan ni se bloquean
+            // /health and /ping are neither counted nor blocked
             let ip_limited = if matched == Route::Health {
                 false
             } else {
@@ -1185,7 +1184,7 @@ pub async fn run_agent(config: AppConfig) -> Result<()> {
                         } else {
                             MAX_ASK_BODY
                         };
-                        // Validar Content-Length ANTES de leer el cuerpo
+                        // Validate Content-Length BEFORE reading the body
                         let len = match (header_end, content_length(&req_str, max)) {
                             (None, _) => return Some(json_error("400 Bad Request", "Bad request")),
                             (_, Err(e)) => return Some(body_error_response(&e)),
@@ -1256,7 +1255,7 @@ pub async fn run_agent(config: AppConfig) -> Result<()> {
 
             log_limiter.log(status_code(&resp), ip);
 
-            // Un cliente que no lee no debe retener la conexión
+            // A client that does not read must not hold the connection
             let _ = tokio::time::timeout(WRITE_TIMEOUT, async {
                 socket.write_all(resp.as_bytes()).await?;
                 socket.flush().await
@@ -1279,7 +1278,7 @@ mod tests {
         r
     }
 
-    /// Ruta GET: no importa el token de escritura
+    /// GET route: the write token is irrelevant
     fn route_ro(request: &str, api_token: Option<&str>) -> Route {
         route(request, api_token, None)
     }
@@ -1322,7 +1321,7 @@ mod tests {
             route_ro(&req("/api/status", Some("Bearer s3cret-token")), t),
             Route::Status
         );
-        // El nombre de la cabecera y el esquema no distinguen mayúsculas
+        // Header name and scheme are case-insensitive
         let r = "GET /api/feed?x=1 HTTP/1.1\r\nauthorization: bearer s3cret-token\r\n\r\n";
         assert_eq!(route(r, t, None), Route::Feed);
     }
@@ -1356,7 +1355,7 @@ mod tests {
         let a = c.acquire(ip("10.0.0.1")).unwrap();
         let _b = c.acquire(ip("10.0.0.1")).unwrap();
         assert!(c.acquire(ip("10.0.0.1")).is_none());
-        // Otra IP no se ve afectada
+        // Another IP is unaffected
         assert!(c.acquire(ip("10.0.0.2")).is_some());
         drop(a);
         assert!(c.acquire(ip("10.0.0.1")).is_some());
@@ -1382,7 +1381,7 @@ mod tests {
         }
         assert!(!l.decide(t0).0);
         assert!(!l.decide(t0).0);
-        // Nueva ventana: vuelve a emitir y avisa de las 2 omitidas
+        // New window: emits again and reports the 2 suppressed lines
         assert_eq!(l.decide(t0 + LOG_WINDOW), (true, 2));
     }
 
@@ -1401,11 +1400,11 @@ mod tests {
 
     #[test]
     fn insecure_bind_without_token_is_refused() {
-        // Expuesto sin token: error
+        // Exposed without a token: error
         assert!(check_bind_security("0.0.0.0", false, false).is_err());
         assert!(check_bind_security("10.0.0.4", false, false).is_err());
         assert!(check_bind_security("::", false, false).is_err());
-        // Con token, loopback u opción explícita: arranca
+        // With a token, loopback or the explicit opt-out: starts
         assert!(check_bind_security("0.0.0.0", true, false).is_ok());
         assert!(check_bind_security("127.0.0.1", false, false).is_ok());
         assert!(check_bind_security("::1", false, false).is_ok());
@@ -1437,7 +1436,7 @@ mod tests {
 
     #[test]
     fn post_routes_require_a_configured_write_token() {
-        // Sin write_token configurado: 403 (no se escribe sin token), aunque haya api_token
+        // No write_token configured: 403 (no writes without a token), even with api_token
         assert_eq!(
             route(&post("/api/action", None), None, None),
             Route::Forbidden
@@ -1448,73 +1447,78 @@ mod tests {
         );
         assert_eq!(
             route(
-                &post("/api/action", Some("Bearer lectura")),
-                Some("lectura"),
+                &post("/api/action", Some("Bearer read-token")),
+                Some("read-token"),
                 None
             ),
             Route::Forbidden
         );
-        let (r, w) = (Some("lectura"), Some("escritura"));
+        let (r, w) = (Some("read-token"), Some("write-token"));
         assert_eq!(route(&post("/api/action", None), r, w), Route::Unauthorized);
         assert_eq!(
-            route(&post("/api/ask", Some("Bearer mal")), r, w),
+            route(&post("/api/ask", Some("Bearer wrong")), r, w),
             Route::Unauthorized
         );
         assert_eq!(
-            route(&post("/api/action", Some("Bearer escritura")), r, w),
+            route(&post("/api/action", Some("Bearer write-token")), r, w),
             Route::Action
         );
         assert_eq!(
-            route(&post("/api/ask", Some("Bearer escritura")), r, w),
+            route(&post("/api/ask", Some("Bearer write-token")), r, w),
             Route::Ask
         );
-        // También sin api_token de lectura
+        // Also without a read api_token
         assert_eq!(
-            route(&post("/api/ask", Some("Bearer escritura")), None, w),
+            route(&post("/api/ask", Some("Bearer write-token")), None, w),
             Route::Ask
         );
-        // GET sobre rutas POST y POST sobre rutas GET no existen
+        // GET on POST routes and POST on GET routes do not exist
         assert_eq!(
             route(&req("/api/action", None), None, None),
             Route::NotFound
         );
         assert_eq!(
-            route(&post("/api/feed", Some("Bearer escritura")), r, w),
+            route(&post("/api/feed", Some("Bearer write-token")), r, w),
             Route::NotFound
         );
     }
 
     #[test]
     fn read_token_cannot_authorize_posts_and_write_token_cannot_read() {
-        let (r, w) = (Some("lectura"), Some("escritura"));
+        let (r, w) = (Some("read-token"), Some("write-token"));
         for path in ["/api/action", "/api/ask"] {
             assert_eq!(
-                route(&post(path, Some("Bearer lectura")), r, w),
+                route(&post(path, Some("Bearer read-token")), r, w),
                 Route::Unauthorized,
                 "{path}"
             );
         }
-        // El token de escritura tampoco sirve para leer
+        // The write token cannot read either
         assert_eq!(
-            route(&req("/api/status", Some("Bearer escritura")), r, w),
+            route(&req("/api/status", Some("Bearer write-token")), r, w),
             Route::Unauthorized
         );
         assert_eq!(
-            route(&req("/api/feed", Some("Bearer lectura")), r, w),
+            route(&req("/api/feed", Some("Bearer read-token")), r, w),
             Route::Feed
         );
     }
 
     #[test]
     fn duplicate_authorization_headers_are_rejected() {
-        let (r, w) = (Some("lectura"), Some("escritura"));
+        let (r, w) = (Some("read-token"), Some("write-token"));
         let dup = |m: &str, path: &str, a: &str, b: &str| {
             format!("{m} {path} HTTP/1.1\r\nAuthorization: {a}\r\nauthorization: {b}\r\n\r\n")
         };
-        // Aun si ambas (o una de las dos) son válidas
+        // Even if both (or one) are valid
         assert_eq!(
             route(
-                &dup("GET", "/api/status", "Bearer lectura", "Bearer lectura"),
+                &dup(
+                    "GET",
+                    "/api/status",
+                    "Bearer read-token",
+                    "Bearer read-token"
+                ),
                 r,
                 w
             ),
@@ -1522,7 +1526,7 @@ mod tests {
         );
         assert_eq!(
             route(
-                &dup("POST", "/api/action", "Bearer x", "Bearer escritura"),
+                &dup("POST", "/api/action", "Bearer x", "Bearer write-token"),
                 r,
                 w
             ),
@@ -1530,7 +1534,12 @@ mod tests {
         );
         assert_eq!(
             route(
-                &dup("POST", "/api/ask", "Bearer escritura", "Bearer escritura"),
+                &dup(
+                    "POST",
+                    "/api/ask",
+                    "Bearer write-token",
+                    "Bearer write-token"
+                ),
                 r,
                 w
             ),
@@ -1547,14 +1556,14 @@ mod tests {
             "ack|notification|n-3f2a9c1b7d0e",
             t0 + Duration::from_secs(60)
         ));
-        // Otra acción u otro id no es duplicado
+        // A different action or id is not a duplicate
         assert!(!d.is_duplicate("done|task|t-9a8b7c6d5e4f", t0));
-        // Pasada la ventana vuelve a aceptarse
+        // Accepted again once the window has passed
         assert!(!d.is_duplicate(
             "ack|notification|n-3f2a9c1b7d0e",
             t0 + DEDUP_WINDOW + Duration::from_secs(1)
         ));
-        // Si la escritura falló se olvida y puede reintentarse
+        // After a failed write the key is forgotten and can be retried
         d.forget("done|task|t-9a8b7c6d5e4f");
         assert!(!d.is_duplicate("done|task|t-9a8b7c6d5e4f", t0));
     }
@@ -1592,13 +1601,13 @@ mod tests {
         let link = dir.join("link.json");
         let _ = std::fs::remove_file(&link);
         symlink(&real, &link).unwrap();
-        // El feed por symlink no se sirve; el real sí
+        // A symlinked feed is not served; the real file is
         assert!(read_feed_blocking(link.to_str().unwrap()).is_none());
         assert!(read_feed_blocking(real.to_str().unwrap()).is_some());
-        // Las acciones por symlink fallan y no tocan el destino
+        // Actions through a symlink fail and leave the target untouched
         assert!(append_action_line(link.to_str().unwrap(), "{\"a\":1}\n").is_err());
         assert_eq!(std::fs::read_to_string(&real).unwrap(), "{\"version\":2}");
-        // Un directorio no es un archivo regular
+        // A directory is not a regular file
         assert!(append_action_line(dir.to_str().unwrap(), "x\n").is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1664,7 +1673,7 @@ mod tests {
         assert!(ok(
             r#"{"action":"done","kind":"task","id":"t-9a8b7c6d5e4f"}"#
         ));
-        // Combinaciones inválidas
+        // Invalid combinations
         assert!(!ok(
             r#"{"action":"done","kind":"notification","id":"n-3f2a9c1b7d0e"}"#
         ));
@@ -1674,16 +1683,16 @@ mod tests {
         assert!(!ok(
             r#"{"action":"delete","kind":"task","id":"t-9a8b7c6d5e4f"}"#
         ));
-        // Prefijo del id que no coincide con el kind
+        // Id prefix does not match the kind
         assert!(!ok(
             r#"{"action":"done","kind":"task","id":"n-9a8b7c6d5e4f"}"#
         ));
-        // Campos desconocidos o faltantes
+        // Unknown or missing fields
         assert!(!ok(
             r#"{"action":"done","kind":"task","id":"t-9a8b7c6d5e4f","x":1}"#
         ));
         assert!(!ok(r#"{"action":"done","kind":"task"}"#));
-        assert!(!ok("no es json"));
+        assert!(!ok("not json"));
     }
 
     #[test]
@@ -1697,7 +1706,7 @@ mod tests {
         assert!(!valid_id("n-3f2a9c1b7d0g"));
         assert!(!valid_id("1-3f2a9c1b7d0e"));
         assert!(!valid_id(""));
-        // Multibyte: no debe entrar en pánico ni validar
+        // Multibyte: must neither panic nor validate
         assert!(!valid_id("n-3f2a9c1b7dñ"));
     }
 
@@ -1744,12 +1753,12 @@ mod tests {
     #[test]
     fn sanitizers_strip_control_chars() {
         assert_eq!(
-            sanitize_prompt("  hola\x1b[31m\nmundo\t! "),
-            "hola[31m mundo !"
+            sanitize_prompt("  hello\x1b[31m\nworld\t! "),
+            "hello[31m world !"
         );
         assert_eq!(sanitize_prompt("\x00\x07"), "");
         assert_eq!(sanitize_answer("a\x1bb\nc\x00"), "ab\nc");
-        // Invisibles y bidireccionales también se descartan
+        // Invisible and bidi characters are dropped too
         assert_eq!(
             sanitize_answer("a\u{200B}b\u{202E}c\u{2066}d\u{FEFF}e\u{E0041}f\u{2028}g"),
             "abcdefg"
@@ -1761,8 +1770,8 @@ mod tests {
 
     #[test]
     fn extract_answer_reads_openai_shape() {
-        let v = serde_json::json!({"choices":[{"message":{"content":"hola\x07"}}]});
-        assert_eq!(extract_answer(&v).as_deref(), Some("hola"));
+        let v = serde_json::json!({"choices":[{"message":{"content":"hello\x07"}}]});
+        assert_eq!(extract_answer(&v).as_deref(), Some("hello"));
         assert_eq!(extract_answer(&serde_json::json!({})), None);
     }
 
@@ -1779,7 +1788,7 @@ mod tests {
             std::fs::read_to_string(p).unwrap(),
             "{\"a\":1}\n{\"a\":2}\n"
         );
-        // Archivo demasiado grande: no escribe
+        // File too large: nothing is written
         std::fs::write(p, vec![b'x'; MAX_ACTIONS_FILE_BYTES as usize + 1]).unwrap();
         assert!(!append_action_line(p, "{\"a\":3}\n").unwrap());
         let _ = std::fs::remove_dir_all(&dir);

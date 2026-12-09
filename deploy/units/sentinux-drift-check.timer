@@ -1,6 +1,6 @@
-# EJEMPLO para nodo4 (ver sentinux-drift-check.service).
+# EXAMPLE for nodo4 (see sentinux-drift-check.service).
 [Unit]
-Description=Sentinux: comprobar deriva cada 10 minutos
+Description=Sentinux: check for drift every 10 minutes
 
 [Timer]
 OnBootSec=2min

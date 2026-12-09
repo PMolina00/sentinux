@@ -1,6 +1,6 @@
 #!/bin/sh
-# Lanzado por kmscon en tty1. Muestra Sentinux; al salir con q/Esc ofrece el login normal.
-# kmscon lanza este script sin PATH: sin el, los addons con requires.bins se rechazaban.
+# Launched by kmscon on tty1. Shows Sentinux; on exit with q/Esc it offers the normal login.
+# kmscon starts this script without a PATH: without one, addons with requires.bins were rejected.
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 cd /opt/sentinux || exit 1
 /opt/sentinux/sentinux

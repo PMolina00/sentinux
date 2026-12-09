@@ -1,168 +1,168 @@
-# kiosk-runtime: bucle, colectores y recarga de configuración
+# kiosk-runtime: loop, collectors and configuration reload
 
-[English](kiosk-runtime.en.md) | **Español**
+**English** | [Español](kiosk-runtime.es.md)
 
-Nota de desarrollo dirigida a quien mantenga el modo kiosk. Describe lo ya implementado (puntos K1-K9, K12, K13 y D1 del trabajo de robustez, más la recarga de configuración): cómo el bucle principal queda libre de E/S bloqueante, cómo se supervisan los colectores y cómo se recarga la configuración. Al final lista los pendientes del proyecto. Los ejemplos usan una flota de hosts de ejemplo (`nodo1` es el kiosk principal con panel físico).
+Development note for anyone who maintains kiosk mode. It describes what is already implemented (items K1-K9, K12, K13 and D1 of the robustness work, plus the configuration reload): how the main loop is kept free of blocking I/O, how the collectors are supervised and how the configuration is reloaded. At the end it lists the project's pending items. The examples use a fleet of example hosts (`nodo1` is the main kiosk with a physical panel).
 
-Área: `src/main.rs`, `src/events.rs`, `src/runtime.rs`, `src/app.rs` (solo la parte de
-runtime), los colectores de sistema, discos, red, clima y calendario, `config.rs`,
-`brightness_manager.rs`, `console_inhibit.rs`, `proc_util.rs`, y lo mínimo de
-`config_view`, `footer` e `i18n`.
+Area: `src/main.rs`, `src/events.rs`, `src/runtime.rs`, `src/app.rs` (only the
+runtime part), the system, disk, network, weather and calendar collectors, `config.rs`,
+`brightness_manager.rs`, `console_inhibit.rs`, `proc_util.rs`, and the bare minimum of
+`config_view`, `footer` and `i18n`.
 
-## Qué cambió
+## What changed
 
-### Colectores fuera del bucle (K1, K2, K6, D1)
-- `runtime::spawn_collectors` lanza una tarea tokio por colector: sistema, red, discos, clima,
-  calendario, nodos remotos, addons (solo si `addons.enabled`) y feed (solo si está configurado).
-  Cada tarea usa `runtime::periodic`:
-  - timer con `MissedTickBehavior::Skip`;
-  - el primer tick es inmediato, así que la carga inicial es asíncrona y el primer frame se
-    dibuja con el estado vacío;
-  - **guarda "resultado sin aplicar"**: el colector levanta su bandera al enviar y el bucle la
-    baja al aplicar. Mientras siga levantada, el colector se salta sus ticks. Por eso nunca hay
-    más de un resultado por colector en cola, y como la tarea mide en serie, tampoco se solapan
-    dos mediciones.
-- Los resultados llegan como `AppEvent::Data { generation, update: DataUpdate }`. El bucle
-  (`runtime::run_loop`) solo los aplica con `App::apply_update`.
-- El sistema (sysinfo + Docker) va entero en `spawn_blocking`, y el `SystemCollector` se crea
-  dentro del hilo bloqueante. El calendario también va en `spawn_blocking`.
-- `App::reevaluate_alerts` es la única evaluación de alertas (antes había 5 copias). Además
-  agrega las alertas del propio kiosk: config inválida (crítica) y teclado caído (advertencia).
-- El tick de 250 ms y el "despertar" del asistente (`request_redraw`) se coalescen con una
-  bandera, así que tampoco se acumulan si el bucle se atrasa. El canal sigue sin límite, pero
-  todos sus productores quedan acotados.
-- **Cambio de comportamiento menor**: la red ahora usa su propio `network.update_interval_sec`
-  (antes iba en el tick de sistema). Los dos valen 1 por defecto.
-- El addon_collector no cambió por dentro: solo se movió a una tarea de fondo, con el último
-  resultado propio como `existing_addons`. Lo mismo para nodos remotos y feed.
+### Collectors out of the loop (K1, K2, K6, D1)
+- `runtime::spawn_collectors` launches one tokio task per collector: system, network, disks, weather,
+  calendar, remote nodes, addons (only if `addons.enabled`) and feed (only if configured).
+  Each task uses `runtime::periodic`:
+  - timer with `MissedTickBehavior::Skip`;
+  - the first tick is immediate, so the initial load is asynchronous and the first frame is
+    drawn with the empty state;
+  - **"unapplied result" guard**: the collector raises its flag when it sends and the loop
+    lowers it when it applies. While it stays raised, the collector skips its ticks. That is why there is never
+    more than one result per collector in the queue, and since the task measures serially, two
+    measurements never overlap either.
+- Results arrive as `AppEvent::Data { generation, update: DataUpdate }`. The loop
+  (`runtime::run_loop`) only applies them with `App::apply_update`.
+- The system (sysinfo + Docker) runs entirely in `spawn_blocking`, and the `SystemCollector` is created
+  inside the blocking thread. The calendar also runs in `spawn_blocking`.
+- `App::reevaluate_alerts` is the single alert evaluation (there used to be 5 copies). It also
+  adds the kiosk's own alerts: invalid config (critical) and keyboard down (warning).
+- The 250 ms tick and the assistant's "wake-up" (`request_redraw`) are coalesced with a
+  flag, so they do not pile up if the loop falls behind either. The channel is still unbounded, but
+  all its producers are bounded.
+- **Minor behavior change**: the network now uses its own `network.update_interval_sec`
+  (before it ran on the system tick). Both default to 1.
+- The addon_collector did not change internally: it was only moved to a background task, with its own last
+  result as `existing_addons`. The same goes for remote nodes and the feed.
 
-### Docker, brightnessctl y setterm (K3)
-- Se quitó el respaldo `docker ps`: no tenía timeout y usaba el mismo socket (si el socket falla
-  por permisos, el CLI también). El socket tiene un plazo total de 3 s y un tope de 4 MB.
-  Antes, `read_to_end` con timeout por lectura no acotaba el total. Sin socket, solo se cuentan
-  los `containerd-shim`, como antes.
-- `proc_util::run_with_timeout` (spawn + `try_wait` + kill) para `setterm` (1 s).
-  `brightnessctl` se lanza con `spawn_with_timeout` (2 s) en `spawn_blocking`, sin esperarlo
-  desde la tecla.
+### Docker, brightnessctl and setterm (K3)
+- The `docker ps` fallback was removed: it had no timeout and used the same socket (if the socket fails
+  because of permissions, the CLI does too). The socket has a total deadline of 3 s and a cap of 4 MB.
+  Before, `read_to_end` with a per-read timeout did not bound the total. Without the socket, only the
+  `containerd-shim` processes are counted, as before.
+- `proc_util::run_with_timeout` (spawn + `try_wait` + kill) for `setterm` (1 s).
+  `brightnessctl` is launched with `spawn_with_timeout` (2 s) in `spawn_blocking`, without waiting for it
+  from the key press.
 
-### Discos (K4)
-- En unix: `/proc/self/mounts` para saber si la ruta es un punto de montaje (no toca el FS montado,
-  maneja `\040`), y luego `libc::statvfs` sobre la ruta. Antes se usaba `Disks::new_with_refreshed_list`
-  por cada montaje en cada tick, que hacía statvfs de **todos** los montajes del sistema,
-  incluidos los NFS colgados ajenos. Fuera de unix se mantiene sysinfo.
-- Los montajes se consultan en paralelo (`join_all`), cada uno en su `spawn_blocking`.
-- Circuit breaker: hay una bandera global por ruta, que sobrevive a las recargas. Si el hilo
-  anterior de ese montaje sigue bloqueado, se informa `Colgado (sin respuesta)` y no se lanza
-  otro hilo. La bandera la libera una guarda `Drop` dentro del hilo, también si hay pánico.
-- `network_timeout_ms` se aplica solo a montajes de red. Los locales tienen un plazo de
-  seguridad de 5 s, para que un disco muriendo no bloquee la tarea para siempre.
+### Disks (K4)
+- On unix: `/proc/self/mounts` to know whether the path is a mount point (it does not touch the mounted FS,
+  handles `\040`), and then `libc::statvfs` on the path. Before, `Disks::new_with_refreshed_list` was used
+  for each mount on every tick, which did statvfs on **all** the system's mounts,
+  including unrelated hung NFS mounts. Outside unix, sysinfo is kept.
+- Mounts are queried in parallel (`join_all`), each in its own `spawn_blocking`.
+- Circuit breaker: there is a global flag per path, which survives reloads. If the previous
+  thread for that mount is still blocked, `Colgado (sin respuesta)` ("Hung (no response)") is reported and no
+  other thread is launched. The flag is released by a `Drop` guard inside the thread, also on panic.
+- `network_timeout_ms` applies only to network mounts. Local ones have a safety deadline
+  of 5 s, so that a dying disk does not block the task forever.
 
-### Teclado (K5)
-- `events::keyboard_reader` es genérico sobre el flujo, para poder testearlo. Ante un `Err` o
-  un fin de flujo, manda `AppEvent::InputError`, espera (backoff de 100 ms × 2ⁿ, máximo 5 s) y
-  crea un `EventStream` nuevo. Con el primer evento bueno manda `InputRecovered`.
-- En la app, `InputError` muestra un toast de error y una alerta "Fallo del teclado" hasta que
-  se recupera.
-- **API para "ceder la pantalla"** (la usan los addons de vista, `kind: view`): `EventHandler::input()` devuelve un
-  `InputHandle` con `pause()`, `resume()`, `is_paused()` y `wait_paused().await`.
-  - `pause()` hace que el lector **suelte** su `EventStream` (crossterm deja de leer stdin) y
-    espere.
-  - `resume()` crea uno nuevo.
-  - Secuencia esperada para un addon de vista: `pause()` → `wait_paused().await` → salir de la
-    pantalla alternativa y del modo raw → ejecutar el programa → volver a la pantalla
-    alternativa y al modo raw → `terminal.clear()` → `resume()`.
-  - Mientras dure, conviene que los colectores sigan andando (no dibujan).
+### Keyboard (K5)
+- `events::keyboard_reader` is generic over the stream, so that it can be tested. On an `Err` or
+  an end of stream, it sends `AppEvent::InputError`, waits (backoff of 100 ms × 2ⁿ, maximum 5 s) and
+  creates a new `EventStream`. On the first good event it sends `InputRecovered`.
+- In the app, `InputError` shows an error toast and a "Fallo del teclado" ("Keyboard failure") alert until
+  it recovers.
+- **API for "yielding the screen"** (used by view addons, `kind: view`): `EventHandler::input()` returns an
+  `InputHandle` with `pause()`, `resume()`, `is_paused()` and `wait_paused().await`.
+  - `pause()` makes the reader **drop** its `EventStream` (crossterm stops reading stdin) and
+    wait.
+  - `resume()` creates a new one.
+  - Expected sequence for a view addon: `pause()` → `wait_paused().await` → leave the
+    alternate screen and raw mode → run the program → return to the alternate screen
+    and raw mode → `terminal.clear()` → `resume()`.
+  - While it lasts, it is best for the collectors to keep running (they do not draw).
 
-### Avisos sin eprintln (K7)
-- `WeatherCollector::fetch_with_notice` devuelve el aviso en vez de imprimirlo.
-- `App::log_notice` guarda los últimos 32 avisos en `App.notices` y, si existe `log_file`, los
-  agrega a ese archivo en `spawn_blocking`. Los avisos repetidos seguidos se omiten.
-- En runtime no queda ningún `eprintln!` en el modo kiosk. Los del agente (`agent.rs`) no son de
-  esta área y van al journal.
+### Notices without eprintln (K7)
+- `WeatherCollector::fetch_with_notice` returns the notice instead of printing it.
+- `App::log_notice` stores the last 32 notices in `App.notices` and, if `log_file` exists, appends
+  them to that file in `spawn_blocking`. Consecutive repeated notices are skipped.
+- No `eprintln!` remains in kiosk mode at runtime. Those in the agent (`agent.rs`) are not in
+  this area and go to the journal.
 
-### Configuración (K8)
-- `AppConfig::load` devuelve un `ConfigLoadError` si el archivo existe pero no se puede leer o
-  parsear. Si el archivo no existe, devuelve los valores por defecto, como siempre (primer
-  arranque). `load_or_default` queda solo para tests y herramientas.
-- `save` → `write_atomic`: escribe un temporal `.<nombre>.tmp-<pid>-<nanos>` en el mismo
-  directorio (`create_new`, 0600), luego `fsync`, `rename` y `fsync` del directorio. Ante un
-  error borra el temporal. Se guarda en `App.config_path`, que es la ruta de `--config`.
-- **Decisión ante un YAML inválido al arrancar**:
-  - **Kiosk**: arranca con valores por defecto, con una alerta crítica fija ("config.yaml
-    inválido", visible en el dashboard y el salvapantallas), un toast de 30 s y el **guardado
-    bloqueado**, que solo se levanta con un `R` exitoso. Motivo: con `Restart=always`, salir con
-    error deja la pantalla en negro o en un bucle de reinicios, sin explicar nada a quien mira el
-    kiosk. Bloquear el guardado evita el daño real del bug viejo: guardar defaults encima y
-    perder nodos y tokens.
-  - **Agente**: sale con código 2 y un mensaje claro en stderr. Los defaults del agente escuchan
-    en `0.0.0.0` sin token, y arrancar así sin avisar sería un riesgo.
-- Sigue pendiente que serde pierde los comentarios del YAML al guardar. Va documentado en el
-  código.
+### Configuration (K8)
+- `AppConfig::load` returns a `ConfigLoadError` if the file exists but cannot be read or
+  parsed. If the file does not exist, it returns the default values, as always (first
+  start). `load_or_default` remains only for tests and tools.
+- `save` → `write_atomic`: writes a temporary file `.<name>.tmp-<pid>-<nanos>` in the same
+  directory (`create_new`, 0600), then `fsync`, `rename` and `fsync` of the directory. On
+  an error it deletes the temporary file. It is saved to `App.config_path`, which is the `--config` path.
+- **Decision on invalid YAML at startup**:
+  - **Kiosk**: starts with default values, with a fixed critical alert ("config.yaml
+    inválido", i.e. invalid, visible on the dashboard and the screensaver), a 30 s toast and **saving
+    blocked**, which is only lifted by a successful `R`. Reason: with `Restart=always`, exiting with
+    an error leaves the screen black or in a restart loop, explaining nothing to whoever is looking at the
+    kiosk. Blocking saving avoids the real damage of the old bug: saving defaults over the file and
+    losing nodes and tokens.
+  - **Agent**: exits with code 2 and a clear message on stderr. The agent's defaults listen
+    on `0.0.0.0` without a token, and starting like that without warning would be a risk.
+- It is still pending that serde loses the YAML comments when saving. It is documented in the
+  code.
 
-### Recarga de configuración
-- Guardar desde Config (`s`, o Enter en "Guardar y aplicar") hace esto:
-  1. `save` atómico;
-  2. `App::apply_config` (completo);
-  3. el bucle ve `take_collectors_restart()`;
-  4. `Supervisor::restart` aborta las tareas y lanza otras con la config nueva y `generation + 1`;
-  5. los resultados viejos que quedaran en el canal se descartan por generación. Cada
-     generación tiene sus propias banderas, así que una tarea vieja que todavía no se canceló no
-     puede trabar a la nueva.
-- `apply_config` reconstruye:
-  - el timeout del salvapantallas;
-  - el `BrightnessManager`, si cambió su sección;
-  - el `AssistantClient`, y resetea el feed si cambió el nodo;
-  - la lista de nodos remotos: conserva los datos de los que siguen y agrega los nuevos como
+### Configuration reload
+- Saving from Config (`s`, or Enter on "Guardar y aplicar", i.e. "Save and apply") does this:
+  1. atomic `save`;
+  2. `App::apply_config` (complete);
+  3. the loop sees `take_collectors_restart()`;
+  4. `Supervisor::restart` aborts the tasks and launches new ones with the new config and `generation + 1`;
+  5. old results left in the channel are discarded by generation. Each
+     generation has its own flags, so an old task that has not been cancelled yet cannot
+     block the new one.
+- `apply_config` rebuilds:
+  - the screensaver timeout;
+  - the `BrightnessManager`, if its section changed;
+  - the `AssistantClient`, and resets the feed if the node changed;
+  - the list of remote nodes: keeps the data of those that remain and adds the new ones as
     offline;
-  - el historial de CPU remota, recortado a los nodos que siguen;
-  - addons, clima y discos, que se limpian si se deshabilitaron o cambiaron;
-  - la pestaña activa, acotada a las que existen;
-  - las alertas.
+  - the remote CPU history, trimmed to the nodes that remain;
+  - addons, weather and disks, which are cleared if they were disabled or changed;
+  - the active tab, bounded to those that exist;
+  - the alerts.
 
-  Tema, idioma, iconos y el resto de `ui.*` se leen de `app.config` en cada frame.
-- **Recarga completa**: con **`R`** en Config, `App::hard_reload` relee `config_path`. Si el
-  archivo es válido, levanta el bloqueo, lo aplica todo y muestra "✓ Configuración recargada
-  desde …". Si no, deja la config actual y muestra "✗ Error en config.yaml …" con la alerta
-  fija.
-- **Último recurso**: con **`Ctrl+R`** en Config, `run_loop` devuelve `LoopExit::Reexec` y
-  `main` hace esto:
-  1. restaura el brillo y la terminal;
-  2. hace `exec` de `current_exe()` con los mismos argumentos. Si Linux informa
-     `"/ruta (deleted)"` porque el binario se reemplazó en un deploy, se ejecuta el archivo
-     nuevo de esa ruta. El inhibidor de consola no se restaura, porque el proceso nuevo lo
-     reactiva.
+  Theme, language, icons and the rest of `ui.*` are read from `app.config` on every frame.
+- **Full reload**: with **`R`** in Config, `App::hard_reload` rereads `config_path`. If the
+  file is valid, it lifts the block, applies everything and shows "✓ Configuración recargada
+  desde …" ("Configuration reloaded from …"). If not, it keeps the current config and shows "✗ Error en config.yaml …" with the fixed
+  alert.
+- **Last resort**: with **`Ctrl+R`** in Config, `run_loop` returns `LoopExit::Reexec` and
+  `main` does this:
+  1. restores the brightness and the terminal;
+  2. performs `exec` of `current_exe()` with the same arguments. If Linux reports
+     `"/path (deleted)"` because the binary was replaced in a deploy, the new
+     file at that path is executed. The console inhibitor is not restored, because the new process
+     reactivates it.
 
-  Fuera de unix muestra "solo disponible en Linux".
-- Las teclas aparecen en la ayuda (`?`), en el pie del editor (chip `R RECARGAR`, el último, que
-  se oculta primero en pantallas angostas) y en `--help`.
+  Outside unix it shows "solo disponible en Linux" ("only available on Linux").
+- The keys appear in the help (`?`), in the editor footer (chip `R RECARGAR`, the last one, which
+  is hidden first on narrow screens) and in `--help`.
 
 ### K9
-- Top 4 de procesos: `select_nth_unstable_by` sobre `(pid, cpu, &Process)`. Solo se copian los
-  nombres de los 4 elegidos.
-- `App::current_tab()` y `total_tabs()` ya no arman el `Vec<Tab>` (se consultan varias veces por
-  frame y por tecla). `tabs()` sigue para la cabecera.
-- **No se hizo** el cacheo de `I18n` y `Theme`:
-  - `I18n::new` solo compara un string;
-  - `Theme::resolve` copia unos 50 colores, y `ColorMode::detect` ya cachea el entorno;
-  - además vive en `ui/mod.rs`, que queda fuera del área de este trabajo.
+- Top 4 processes: `select_nth_unstable_by` over `(pid, cpu, &Process)`. Only the
+  names of the 4 chosen ones are copied.
+- `App::current_tab()` and `total_tabs()` no longer build the `Vec<Tab>` (they are queried several times per
+  frame and per key). `tabs()` remains for the header.
+- Caching of `I18n` and `Theme` was **not done**:
+  - `I18n::new` only compares a string;
+  - `Theme::resolve` copies about 50 colors, and `ColorMode::detect` already caches the environment;
+  - besides, it lives in `ui/mod.rs`, which is outside the scope of this work.
 
-  Si `perf` en un kiosk real lo muestra caliente, se puede cachear en `App` con
-  `RefCell<(clave, Theme)>`.
+  If `perf` on a real kiosk shows it as hot, it can be cached in `App` with
+  `RefCell<(key, Theme)>`.
 
-### K12 y K13
-- Señales (unix): SIGTERM, SIGINT y SIGHUP → `AppEvent::Shutdown`, y se sale por el camino
-  normal: `brightness_mgr.restore_on_exit()` (sale del atenuado), restaurar la terminal y
-  `Drop` del inhibidor (`setterm` con plazo). En Windows solo se maneja Ctrl+C.
-- `ui.allow_quit` (por defecto `true`): con `false`, `q`/`Esc` no salen del dashboard y el pie
-  no ofrece `q`.
+### K12 and K13
+- Signals (unix): SIGTERM, SIGINT and SIGHUP → `AppEvent::Shutdown`, and it exits through the
+  normal path: `brightness_mgr.restore_on_exit()` (leaves dimming), restore the terminal and
+  `Drop` of the inhibitor (`setterm` with a deadline). On Windows only Ctrl+C is handled.
+- `ui.allow_quit` (default `true`): with `false`, `q`/`Esc` do not leave the dashboard and the footer
+  does not offer `q`.
 
-## Tests nuevos
-- `runtime::tests`, con `tokio::time::pause`:
-  - `slow_node_does_not_freeze_keys`: un nodo falso tarda 60 s; las teclas s, x, q se procesan
-    con menos de 1 s de reloj virtual.
+## New tests
+- `runtime::tests`, with `tokio::time::pause`:
+  - `slow_node_does_not_freeze_keys`: a fake node takes 60 s; the keys s, x, q are processed
+    in under 1 s of virtual clock.
   - `collectors_skip_ticks_while_result_is_unapplied`
-  - `config_reload_rebuilds_collectors_with_new_intervals`: `c` → `R` con el archivo nuevo en
-    disco → generación 2 con intervalos 9 s y 3 s y el tema aplicado.
+  - `config_reload_rebuilds_collectors_with_new_intervals`: `c` → `R` with the new file on
+    disk → generation 2 with intervals of 9 s and 3 s and the theme applied.
   - `stale_generation_results_are_dropped`
   - `intervals_follow_config_with_minimums`
 - `events::tests`:
@@ -171,64 +171,64 @@ runtime), los colectores de sistema, discos, red, clima y calendario, `config.rs
   - `ticks_are_coalesced_while_the_loop_is_busy`
   - `backoff_grows_and_is_capped`
 - `app::runtime_tests`:
-  - `invalid_config_on_disk_is_never_overwritten`: incluye la alerta, R con el archivo roto y
-    luego corregido.
+  - `invalid_config_on_disk_is_never_overwritten`: includes the alert, R with the broken file and
+    then fixed.
   - `save_writes_to_the_config_path_and_applies_everything`
   - `allow_quit_false_keeps_the_kiosk_running`
   - `current_tab_without_allocating_matches_tabs`
   - `input_error_shows_and_clears`
-- `config::tests`: guardado atómico (sin temporales, 0600 en unix), archivo inexistente frente
-  a YAML inválido (no se toca), y campos nuevos con default.
-- `disk_collector::tests`: parseo de `/proc/mounts` con escapes, circuit breaker (no reconsulta
-  un montaje colgado) y orden de salida.
-- `system_collector::tests`: `pick_top`, y top ≤ 4 ordenado.
-- `proc_util::tests`: programa inexistente, y `sleep 5` muerto al vencer el plazo (unix).
+- `config::tests`: atomic saving (no temporary files, 0600 on unix), nonexistent file versus
+  invalid YAML (not touched), and new fields with defaults.
+- `disk_collector::tests`: parsing of `/proc/mounts` with escapes, circuit breaker (does not requery
+  a hung mount) and output order.
+- `system_collector::tests`: `pick_top`, and top ≤ 4 sorted.
+- `proc_util::tests`: nonexistent program, and `sleep 5` killed when the deadline expires (unix).
 
-`Cargo.toml`: `tokio` con `test-util` **solo en `[dev-dependencies]`**, para el reloj pausado.
-No cambia el binario ni `[profile]`.
+`Cargo.toml`: `tokio` with `test-util` **only in `[dev-dependencies]`**, for the paused clock.
+It does not change the binary or `[profile]`.
 
-## Cómo probar a mano
-1. Un nodo inexistente en `remote_nodes.servers` (por ejemplo `10.255.255.1:9095`) y
-   `timeout_ms: 5000`: las teclas responden al instante. Antes la pantalla se congelaba unos
-   5 s cada 5 s.
-2. NFS colgado: en un montaje de red, `iptables -A OUTPUT -d <nas> -j DROP` y luego `df`. La
-   tarjeta muestra "Timeout" y después "Colgado (sin respuesta)", y la cantidad de hilos
-   (`ls /proc/<pid>/task | wc -l`) no crece. **Pendiente de verificar en hardware real.**
-3. Romper `config.yaml` (por ejemplo, dejar un corchete abierto) y arrancar el kiosk: aparece
-   la alerta crítica, y guardar en Config muestra "✗ … no se guarda". Corregir el archivo y
-   pulsar `R`: se aplica. `sentinux --agent` con el mismo archivo sale con código 2.
-4. En Config, cambiar el tema o el idioma y pulsar `s`: se aplica al instante y se guarda en la
-   ruta de `--config`. Editar `system.update_interval_sec` a mano y pulsar `R`.
-5. `systemctl stop sentinux` estando en el salvapantallas: el brillo vuelve al valor activo y la
-   consola recupera el blanking. **Pendiente de verificar en un kiosk real.**
-6. `Ctrl+R` en Config: el proceso se reemplaza (el PID no cambia con exec) y redibuja.
-   **Pendiente: solo se verificó la compilación en Linux, no la ejecución interactiva.**
+## How to test by hand
+1. A nonexistent node in `remote_nodes.servers` (for example `10.255.255.1:9095`) and
+   `timeout_ms: 5000`: the keys respond instantly. Before, the screen froze for about
+   5 s every 5 s.
+2. Hung NFS: on a network mount, `iptables -A OUTPUT -d <nas> -j DROP` and then `df`. The
+   card shows "Timeout" and then "Colgado (sin respuesta)", and the number of threads
+   (`ls /proc/<pid>/task | wc -l`) does not grow. **Still to be verified on real hardware.**
+3. Break `config.yaml` (for example, leave a bracket open) and start the kiosk: the critical
+   alert appears, and saving in Config shows "✗ … no se guarda" ("not saved"). Fix the file and
+   press `R`: it is applied. `sentinux --agent` with the same file exits with code 2.
+4. In Config, change the theme or the language and press `s`: it is applied instantly and saved to the
+   `--config` path. Edit `system.update_interval_sec` by hand and press `R`.
+5. `systemctl stop sentinux` while on the screensaver: the brightness returns to the active value and the
+   console recovers blanking. **Still to be verified on a real kiosk.**
+6. `Ctrl+R` in Config: the process is replaced (the PID does not change with exec) and redraws.
+   **Pending: only the compilation on Linux was verified, not interactive execution.**
 
-## Verificación hecha
-- `cargo test` y `cargo clippy --all-targets -- -D warnings` pasan sin avisos, tanto en Windows como en Linux.
-- Pendiente: no se ejecutó la TUI de forma interactiva en kmscon.
+## Verification done
+- `cargo test` and `cargo clippy --all-targets -- -D warnings` pass with no warnings, on both Windows and Linux.
+- Pending: the TUI was not run interactively on kmscon.
 
-## Pendiente / descubierto de paso
-- **Comentarios de config.yaml**: guardar desde Config los pierde (serde). Si molesta, se puede
-  usar un editor YAML que preserve los comentarios, o guardar solo los campos tocados.
-- **setterm**: se ejecuta con stdout en `null` (antes también, con `.output()`). Las opciones
-  `--blank` y `--powersave` de setterm escriben secuencias de escape en stdout, así que
-  probablemente nunca tuvieron efecto: lo que funciona son los `print!("\x1b[9;0]…")`. Conviene
-  verificarlo en un kiosk real y quitar setterm si sobra.
-- **Hilo NFS bloqueado**: cuando vence el plazo, el hilo de `spawn_blocking` sigue vivo hasta que
-  el kernel devuelve el control. El breaker garantiza que haya como mucho uno por montaje, pero
-  no lo puede matar. Montar con `soft,timeo=` lo resolvería del lado del sistema.
-- **Detección de punto de montaje**: si no hay `/proc`, se asume que la ruta es un montaje. Un
-  bind mount se detecta como montaje (correcto).
-- **La red ahora tiene su intervalo propio**: si alguien tenía `network.update_interval_sec`
-  distinto de 1, ahora se respeta.
-- **Pestaña Asistente**: sin datos del feed hasta la primera respuesta, porque el feed ya no se
-  espera antes del primer frame. Es igual que cualquier otro colector, pero el salvapantallas no
-  muestra la página del Asistente hasta que llega.
-- **`App.notices`** no se muestra todavía en ninguna vista: queda pendiente (por
-  ejemplo, una lista de "avisos" en la ayuda o en Config).
-- **El estado "Recargado"** se muestra en Config con la lámpara "GUARDADO" (la vista decide por
-  el prefijo ✓/✗). El rediseño de config_view puede distinguirlo.
-- **Protección de la vista Config** (K13, segunda mitad): sigue editable sin PIN; queda como pendiente.
-- **`request_redraw`** usa un `Mutex<Option<Sender>>` global: si en un mismo proceso se crean
-  varios `EventHandler` (tests en paralelo), se queda con el último. No afecta al binario.
+## Pending / discovered along the way
+- **config.yaml comments**: saving from Config loses them (serde). If it is a nuisance, a YAML editor
+  that preserves comments can be used, or only the touched fields can be saved.
+- **setterm**: it runs with stdout on `null` (before it did too, with `.output()`). setterm's `--blank`
+  and `--powersave` options write escape sequences to stdout, so they
+  probably never had any effect: what works are the `print!("\x1b[9;0]…")` calls. It is worth
+  verifying on a real kiosk and removing setterm if it is redundant.
+- **Blocked NFS thread**: when the deadline expires, the `spawn_blocking` thread stays alive until
+  the kernel returns control. The breaker guarantees there is at most one per mount, but
+  cannot kill it. Mounting with `soft,timeo=` would solve it on the system side.
+- **Mount point detection**: if there is no `/proc`, the path is assumed to be a mount. A
+  bind mount is detected as a mount (correct).
+- **The network now has its own interval**: if anyone had `network.update_interval_sec`
+  set to something other than 1, it is now respected.
+- **Assistant tab**: no feed data until the first response, because the feed is no longer
+  awaited before the first frame. It is the same as any other collector, but the screensaver does not
+  show the Assistant page until it arrives.
+- **`App.notices`** is not shown yet in any view: pending (for
+  example, a list of "notices" in the help or in Config).
+- **The "Reloaded" state** is shown in Config with the "GUARDADO" ("SAVED") lamp (the view decides by
+  the ✓/✗ prefix). The config_view redesign can distinguish it.
+- **Config view protection** (K13, second half): it is still editable without a PIN; it remains pending.
+- **`request_redraw`** uses a global `Mutex<Option<Sender>>`: if several `EventHandler`s are created in
+  the same process (parallel tests), it keeps the last one. It does not affect the binary.

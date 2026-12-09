@@ -1,6 +1,6 @@
-//! Pestaña "Asistente" con el sistema DENNŌ: secciones `HudFrame` con código,
-//! salud con `StatusLamp`, notificaciones con palabra de severidad y tareas como
-//! `TaskRow`. Lo que redacta el asistente (resumen) es una señal (`signal`).
+//! "Assistant" tab in the DENNŌ style: `HudFrame` sections with codes, health
+//! as `StatusLamp`s, notifications with a severity word and tasks as
+//! `TaskRow`s. Text written by the assistant (the briefing) is a `signal`.
 
 use crate::app::App;
 use crate::models::{
@@ -10,7 +10,8 @@ use crate::models::{
 use crate::ui::components::ask_modal::wrap_cells;
 use crate::ui::components::render_header;
 use crate::ui::widgets::hud::{
-    cell_width, kbd, truncate_cells, HazardBanner, HazardTone, HudFrame, LampState, StatusLamp,
+    cell_width, kbd, spans_width, truncate_cells, HazardBanner, HazardTone, HudFrame, LampState,
+    StatusLamp,
 };
 use crate::ui::{is_compact, Ctx};
 use chrono::{DateTime, Local, NaiveDate};
@@ -22,7 +23,7 @@ use ratatui::Frame;
 use std::cell::Cell;
 use std::time::Instant;
 
-/// Pestaña "Asistente": cabecera más el panel del feed (con selección).
+/// "Assistant" tab: header plus the feed panel (with selection).
 pub fn render_assistant_view(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let area = area.intersection(f.area());
     if area.width == 0 || area.height == 0 {
@@ -36,14 +37,14 @@ pub fn render_assistant_view(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     render_assistant_panel(f, chunks[1], app, ctx, true);
 }
 
-/// Dibuja el marco y devuelve su interior (vacío si no entra).
+/// Draws the frame and returns its interior (empty if it does not fit).
 fn frame(f: &mut Frame, area: Rect, ctx: &Ctx, hud: HudFrame) -> Rect {
     hud.render_frame(f, area, ctx)
 }
 
-/// Panel del asistente: resumen arriba, línea de salud y columnas de
-/// notificaciones, agenda/tareas y clima. Con `interactive` (pestaña) se dibuja
-/// el cursor de selección; en el salvapantallas es solo lectura.
+/// Assistant panel: briefing on top, a health line and columns for
+/// notifications, agenda/tasks and weather. With `interactive` (tab) the
+/// selection cursor is drawn; on the screensaver it is read-only.
 pub fn render_assistant_panel(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx, interactive: bool) {
     let area = area.intersection(f.area());
     if area.width == 0 || area.height == 0 {
@@ -62,7 +63,7 @@ pub fn render_assistant_panel(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx, i
     let briefing_label = ctx.i18n.title_briefing();
 
     let Some(feed) = state.feed.as_ref() else {
-        // Sin feed: lámpara FALLO con la palabra y el motivo
+        // No feed: FAULT lamp with its word and the reason
         let inner = frame(
             f,
             area,
@@ -101,7 +102,7 @@ pub fn render_assistant_panel(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx, i
         ])
         .split(area);
 
-    // 1. Resumen del día: lo redacta el asistente → signal. Quién y cuándo, en ink_dim
+    // 1. Daily briefing: written by the assistant -> signal. Who and when, in ink_dim
     let inner = frame(
         f,
         rows[0],
@@ -140,10 +141,10 @@ pub fn render_assistant_panel(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx, i
     }
     f.render_widget(Paragraph::new(brief_lines).wrap(Wrap { trim: true }), inner);
 
-    // 2. Salud de los servicios y antigüedad del feed
+    // 2. Service health and feed age
     render_health_line(f, rows[1], feed, age, stale, ctx);
 
-    // 3. Columnas
+    // 3. Columns
     let col_constraints = if compact {
         vec![Constraint::Percentage(50), Constraint::Percentage(50)]
     } else {
@@ -164,7 +165,7 @@ pub fn render_assistant_panel(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx, i
     } else {
         None
     };
-    // Tarea esperando la segunda pulsación (solo en la pestaña)
+    // Task waiting for the second key press (tab only)
     let confirm_key = app
         .assist
         .confirm
@@ -194,7 +195,7 @@ pub fn render_assistant_panel(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx, i
         }
     }
 
-    // 4. Confirmación pendiente: franja de precaución al pie de las columnas
+    // 4. Pending confirmation: caution banner at the bottom of the columns
     if let Some(key) = confirm_key {
         let title = items
             .iter()
@@ -206,7 +207,7 @@ pub fn render_assistant_panel(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx, i
     }
 }
 
-/// Franja `CAUTION` con las teclas para confirmar o cancelar.
+/// `CAUTION` banner with the keys to confirm or cancel.
 fn render_confirm_banner(f: &mut Frame, area: Rect, task: &str, ctx: &Ctx) {
     let muted = Style::default().fg(ctx.theme.ink_muted);
     let banner =
@@ -232,13 +233,13 @@ fn render_confirm_banner(f: &mut Frame, area: Rect, task: &str, ctx: &Ctx) {
     banner.render_frame(f, rect, ctx);
 }
 
-/// Lo que las listas seleccionables necesitan saber.
+/// What the selectable lists need to know.
 struct ListCtx<'a> {
     feed: &'a AssistantFeed,
     items: &'a [ActionItem],
     selected: Option<usize>,
     interactive: bool,
-    /// Clave de la tarea pendiente de confirmar
+    /// Key of the task awaiting confirmation
     confirm_key: Option<&'a str>,
 }
 
@@ -258,8 +259,8 @@ fn lamp_for(level: HealthLevel) -> LampState {
     }
 }
 
-/// Una línea: cada servicio con su lámpara (los problemas primero y con su
-/// detalle) y, a la derecha, la lámpara del feed con su antigüedad.
+/// One line: each service with its lamp (problems first, with their detail)
+/// and, on the right, the feed lamp with its age.
 fn render_health_line(
     f: &mut Frame,
     area: Rect,
@@ -272,7 +273,7 @@ fn render_health_line(
         return;
     }
     let t = ctx.theme;
-    // Derecha: feed viejo → PRECAUCIÓN con la palabra; si no, EN LÍNEA
+    // Right: stale feed -> CAUTION with its word; otherwise ONLINE
     let mut right: Vec<Span> = Vec::new();
     if let Some(a) = age {
         let lamp = if stale {
@@ -322,8 +323,8 @@ fn render_health_line(
         part.push(Span::raw("  "));
         let w: usize = part.iter().map(|s| cell_width(&s.content)).sum();
         if used + w > left_w {
-            // Lo que no entra se corta con «…» (el primero siempre se ve)
-            // Una celda libre antes de la lámpara del feed
+            // What does not fit is cut with `…` (the first one is always shown),
+            // leaving one free cell before the feed lamp
             let room = left_w.saturating_sub(used + 1);
             if room > 1 {
                 let flat: String = part.iter().map(|s| s.content.as_ref()).collect();
@@ -347,7 +348,7 @@ fn render_health_line(
     }
 }
 
-/// Palabra y color de la severidad (nunca solo color).
+/// Severity word and colour (never colour alone).
 fn severity(ctx: &Ctx, sev: &str) -> (&'static str, Color) {
     let critical = is_critical(sev);
     let warning = matches!(
@@ -370,7 +371,7 @@ fn short_time(s: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Marca de la fila resaltada (`▸ `) o su hueco; vacío si no es interactivo.
+/// Marker of the highlighted row (`▸ `) or its blank; none if not interactive.
 fn cursor_span(ctx: &Ctx, list: &ListCtx, selected: bool) -> Option<Span<'static>> {
     if !list.interactive {
         return None;
@@ -385,17 +386,13 @@ fn cursor_span(ctx: &Ctx, list: &ListCtx, selected: bool) -> Option<Span<'static
     })
 }
 
-/// Fondo de la fila resaltada.
+/// Background of the highlighted row.
 fn highlight(ctx: &Ctx) -> Style {
     Style::default().bg(ctx.theme.selection)
 }
 
-fn spans_width(spans: &[Span]) -> usize {
-    spans.iter().map(|s| cell_width(&s.content)).sum()
-}
-
-/// Recorta `lines` a la ventana visible: recuerda el desplazamiento y lo mueve
-/// solo lo necesario para que quede a la vista el rango `sel` (primera y última línea).
+/// Clips `lines` to the visible window: remembers the scroll offset and moves it
+/// only as needed to keep the `sel` range (first and last line) in view.
 fn visible_window<'a>(
     lines: Vec<Line<'a>>,
     sel: Option<(usize, usize)>,
@@ -420,7 +417,7 @@ fn visible_window<'a>(
     )
 }
 
-/// Flechas en el rótulo cuando la lista continúa fuera de la vista.
+/// Arrows in the label when the list continues out of view.
 fn scroll_marks(above: bool, below: bool, ascii: bool) -> &'static str {
     match (above, below, ascii) {
         (true, true, false) => " ↑↓",
@@ -449,7 +446,7 @@ fn render_notifications(
         .filter(|(_, i)| i.kind == ItemKind::Notification)
         .collect();
 
-    // El interior del marco: 2 de borde
+    // Frame interior: minus 2 for the border
     let inner_w = area.width.saturating_sub(2) as usize;
     let inner_h = area.height.saturating_sub(2) as usize;
     let mut lines: Vec<Line> = Vec::new();
@@ -532,7 +529,7 @@ fn render_notifications(
     f.render_widget(Paragraph::new(window), inner);
 }
 
-/// Eventos de hoy y mañana (y los que no tienen fecha legible, al final).
+/// Today's and tomorrow's events (those without a parseable date go last).
 fn agenda_window(
     items: &[FeedAgendaItem],
     now: DateTime<Local>,
@@ -547,7 +544,7 @@ fn agenda_window(
             None => true,
         })
         .collect();
-    out.sort_by_key(|(t, _)| t.map(|t| t.timestamp()).unwrap_or(i64::MAX));
+    out.sort_by_key(|(t, _)| t.map_or(i64::MAX, |t| t.timestamp()));
     out
 }
 
@@ -562,7 +559,7 @@ fn render_agenda(f: &mut Frame, area: Rect, feed: &AssistantFeed, now: DateTime<
         )));
     }
     let today = now.date_naive();
-    // Solo el primer evento que todavía no empezó lleva la cuenta regresiva
+    // Only the first event that has not started yet gets a countdown
     let mut countdown_given = false;
     for (time, item) in items {
         let when = match time {
@@ -607,7 +604,7 @@ fn render_agenda(f: &mut Frame, area: Rect, feed: &AssistantFeed, now: DateTime<
     f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
 }
 
-/// Vencimiento de una tarea: palabra fija y color, o la fecha tal como vino.
+/// Task due label: a fixed word and colour, or the date as received.
 fn due_label(ctx: &Ctx, raw: Option<&str>, today: NaiveDate) -> Option<(String, Style, bool)> {
     let raw = raw.filter(|d| !d.trim().is_empty())?;
     let t = ctx.theme;
@@ -666,7 +663,7 @@ fn render_tasks(
         let due = due_label(ctx, task.due.as_deref(), today);
         let overdue = due.as_ref().is_some_and(|d| d.2);
 
-        // TaskRow: ▸ [ ] título ··· VENCIMIENTO
+        // TaskRow: ▸ [ ] title ··· DUE
         let mut spans = Vec::new();
         spans.extend(cursor_span(ctx, list, is_sel));
         let (check, check_style) = if task.done || pending {
@@ -685,8 +682,8 @@ fn render_tasks(
             check_style.add_modifier(Modifier::BOLD),
         ));
         let room = inner_w.saturating_sub(spans_width(&spans));
-        let due_w = due.as_ref().map(|d| cell_width(&d.0) + 1).unwrap_or(0);
-        // El vencimiento se ve siempre que deje al menos 6 celdas al título
+        let due_w = due.as_ref().map_or(0, |d| cell_width(&d.0) + 1);
+        // The due label is shown as long as it leaves at least 6 cells for the title
         let (title_room, show_due) = if due_w > 0 && room >= due_w + 6 {
             (room - due_w, true)
         } else {
@@ -745,7 +742,7 @@ fn render_feed_weather(f: &mut Frame, area: Rect, feed: &AssistantFeed, app: &Ap
             }
             if let (Some(min), Some(max)) = (w.min_c, w.max_c) {
                 lines.push(Line::from(Span::styled(
-                    format!("{:.0}° / {:.0}°", min, max),
+                    format!("{min:.0}° / {max:.0}°"),
                     Style::default().fg(t.data),
                 )));
             }
@@ -770,7 +767,7 @@ fn render_feed_weather(f: &mut Frame, area: Rect, feed: &AssistantFeed, app: &Ap
                 )));
             }
         }
-        // Sin clima en el feed: usar el clima que Sentinux consulta localmente
+        // No weather in the feed: use the weather Sentinux fetches itself
         None => {
             location = app.weather.city_name.clone();
             lines.push(Line::from(Span::styled(
@@ -819,16 +816,16 @@ mod tests {
             ..Default::default()
         };
         let items = vec![
-            mk("2026-10-26T09:00:00-03:00", "mañana"),
-            mk("2026-10-30T09:00:00-03:00", "lejos"),
-            mk("2026-10-25T22:00:00-03:00", "hoy"),
-            mk("sin fecha", "texto"),
+            mk("2026-10-26T09:00:00-03:00", "tomorrow"),
+            mk("2026-10-30T09:00:00-03:00", "later"),
+            mk("2026-10-25T22:00:00-03:00", "today"),
+            mk("no date", "text"),
         ];
         let titles: Vec<_> = agenda_window(&items, now)
             .iter()
             .map(|(_, i)| i.title.as_str())
             .collect();
-        assert_eq!(titles, vec!["hoy", "mañana", "texto"]);
+        assert_eq!(titles, vec!["today", "tomorrow", "text"]);
     }
 
     #[test]
@@ -839,19 +836,19 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let mem = Cell::new(0);
-        // 10 líneas, ventana de 4: seleccionar la línea 6 la deja al fondo
+        // 10 lines, window of 4: selecting line 6 puts it at the bottom
         let (w, above, below) = visible_window(mk(10), Some((6, 6)), 4, &mem);
         assert_eq!((w.len(), above, below), (7, true, true));
         assert_eq!(mem.get(), 3);
-        // subir una fila no mueve la ventana mientras siga visible
+        // moving up one row does not scroll while it stays visible
         let (_, _, _) = visible_window(mk(10), Some((5, 5)), 4, &mem);
         assert_eq!(mem.get(), 3);
-        // salir por arriba sí la mueve
+        // leaving through the top does scroll
         let (_, above, _) = visible_window(mk(10), Some((1, 1)), 4, &mem);
         assert_eq!((mem.get(), above), (1, true));
     }
 
-    /// App con un feed completo: salud, críticas, tareas con cada vencimiento.
+    /// App with a full feed: health, critical items, tasks with every due kind.
     fn feed_app() -> App {
         let mut app = app();
         let now = Local::now();
@@ -864,7 +861,7 @@ mod tests {
         app.assistant.feed = Some(AssistantFeed {
             version: 2,
             generated_at: now.to_rfc3339(),
-            briefing: Some("Todo bien salvo el disco de nodo3.".into()),
+            briefing: Some("All good except the nodo3 disk.".into()),
             briefing_source: Some("llm".into()),
             briefing_generated_at: Some(now.to_rfc3339()),
             health: Some(FeedHealth {
@@ -877,20 +874,20 @@ mod tests {
                     FeedHealthItem {
                         name: "Backup".into(),
                         status: "error".into(),
-                        detail: "falló anoche".into(),
+                        detail: "failed last night".into(),
                     },
                 ],
             }),
             agenda: vec![FeedAgendaItem {
                 time: "HH:MM".into(),
                 start: Some((now + chrono::Duration::minutes(80)).to_rfc3339()),
-                title: "Dentista".into(),
+                title: "Dentist".into(),
                 ..Default::default()
             }],
             notifications: vec![
                 FeedNotification {
                     id: Some("n-aaaaaaaaaaaa".into()),
-                    title: "Aviso de disco".into(),
+                    title: "Disk warning".into(),
                     body: "nodo3 85%".into(),
                     severity: "warning".into(),
                     source: "server".into(),
@@ -898,8 +895,8 @@ mod tests {
                 },
                 FeedNotification {
                     id: Some("n-bbbbbbbbbbbb".into()),
-                    title: "Servicio caído".into(),
-                    body: "jellyfin no responde desde hace 10 minutos".into(),
+                    title: "Service down".into(),
+                    body: "jellyfin not responding for 10 minutes".into(),
                     severity: "critical".into(),
                     ..Default::default()
                 },
@@ -907,25 +904,25 @@ mod tests {
             tasks: vec![
                 FeedTask {
                     id: Some("t-111111111111".into()),
-                    title: "Pagar luz".into(),
+                    title: "Pay power bill".into(),
                     due: Some(day(-2)),
                     ..Default::default()
                 },
                 FeedTask {
                     id: Some("t-222222222222".into()),
-                    title: "Renovar dominio".into(),
+                    title: "Renew domain".into(),
                     due: Some(day(0)),
                     ..Default::default()
                 },
                 FeedTask {
                     id: Some("t-333333333333".into()),
-                    title: "Llamar al técnico".into(),
+                    title: "Call the technician".into(),
                     due: Some(day(1)),
                     ..Default::default()
                 },
                 FeedTask {
                     id: Some("t-444444444444".into()),
-                    title: "Revisar backups".into(),
+                    title: "Check backups".into(),
                     due: Some("2031-03-04".into()),
                     ..Default::default()
                 },
@@ -960,15 +957,18 @@ mod tests {
         for code in ["AST.01", "AST.02", "CAL", "TSK", "WX"] {
             assert!(screen.contains(code), "{code}:\n{screen}");
         }
-        assert!(screen.contains("FALLO Backup: falló anoche"), "{screen}");
-        assert!(screen.contains("CRÍTICO Servicio caído"));
-        assert!(screen.contains("AVISO Aviso de disco"));
-        assert!(screen.contains("[IA "), "fuente del resumen");
+        assert!(
+            screen.contains("FALLO Backup: failed last night"),
+            "{screen}"
+        );
+        assert!(screen.contains("CRÍTICO Service down"));
+        assert!(screen.contains("AVISO Disk warning"));
+        assert!(screen.contains("[IA "), "briefing source");
         assert!(screen.contains("ATRASADA"));
         assert!(screen.contains("VENCE HOY"));
         assert!(screen.contains("MAÑANA"));
         assert!(screen.contains("2031-03-04"));
-        assert!(screen.contains("▸ [ ] Renovar dominio"), "{screen}");
+        assert!(screen.contains("▸ [ ] Renew domain"), "{screen}");
         let compact = text(&draw_view(&app, 80, 24, false));
         assert!(compact.contains("Salud") && compact.contains("generado hace"));
     }
@@ -987,13 +987,13 @@ mod tests {
                 })
                 .unwrap()
         };
-        let (x, y) = find("Pagar luz");
+        let (x, y) = find("Pay power bill");
         assert_eq!(buf[(x, y)].bg, fx.theme.selection);
         let (x, y) = find("ATRASADA");
         assert_eq!(buf[(x, y)].fg, fx.theme.alert);
         let (x, y) = find("VENCE HOY");
         assert_eq!(buf[(x, y)].fg, fx.theme.caution);
-        let (x, y) = find("Todo bien");
+        let (x, y) = find("All good");
         assert_eq!(buf[(x, y)].fg, fx.theme.signal);
     }
 
@@ -1021,10 +1021,10 @@ mod tests {
         assert!(screen.contains("PRECAUCIÓN FEED VIEJO"), "{screen}");
 
         app.assistant.feed = None;
-        app.assistant.error = Some("Sin conexión".into());
+        app.assistant.error = Some("Connection refused".into());
         let screen = text(&draw_view(&app, 120, 40, false));
         assert!(screen.contains("FALLO Todavía no hay feed"), "{screen}");
-        assert!(screen.contains("Sin conexión"));
+        assert!(screen.contains("Connection refused"));
     }
 
     #[test]
@@ -1035,11 +1035,11 @@ mod tests {
         app.assist.confirm = Some((key, Instant::now() + Duration::from_secs(3)));
         let screen = text(&draw_view(&app, 120, 40, false));
         assert!(screen.contains("CAUTION"), "{screen}");
-        assert!(screen.contains("¿MARCAR COMO HECHA? Renovar dominio"));
+        assert!(screen.contains("¿MARCAR COMO HECHA? Renew domain"));
         assert!(screen.contains(" ENTER  CONFIRMAR"));
         assert!(screen.contains(" ESC  CANCELAR"));
-        assert!(screen.contains("[x] Renovar dominio"));
-        // Vencida: no hay franja
+        assert!(screen.contains("[x] Renew domain"));
+        // Expired: no banner
         app.assist.confirm = Some((
             app.selected_item().unwrap().key,
             Instant::now().checked_sub(Duration::from_secs(1)).unwrap(),
@@ -1052,7 +1052,7 @@ mod tests {
         let mut app = feed_app();
         select_key(&mut app, "t-222222222222");
         let screen = text(&draw_view(&app, 120, 40, true));
-        assert!(screen.contains("> [ ] Renovar dominio"), "{screen}");
+        assert!(screen.contains("> [ ] Renew domain"), "{screen}");
     }
 
     #[test]

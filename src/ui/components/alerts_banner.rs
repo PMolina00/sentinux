@@ -10,9 +10,9 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::BorderType;
 use ratatui::Frame;
 
-/// Alertas del servidor como franja de peligro: WARNING si hay alguna crítica,
-/// CAUTION si solo hay avisos. La primera va en la chapa; las siguientes (hasta
-/// tres en total) en filas propias si el área tiene lugar.
+/// Server alerts as a hazard banner: WARNING if any is critical, CAUTION if
+/// there are only warnings. The first one goes on the plate; the next ones (up
+/// to three in total) on their own rows if the area has room.
 pub fn render_alerts_banner(
     f: &mut Frame,
     area: Rect,
@@ -22,7 +22,7 @@ pub fn render_alerts_banner(
     i18n: &I18n,
     border_type: BorderType,
 ) {
-    // Sin `App` acá: el modo ASCII se deduce del juego de iconos
+    // No `App` here: ASCII mode is inferred from the icon set
     let ctx = Ctx {
         theme,
         icons,
@@ -129,13 +129,13 @@ mod tests {
     #[test]
     fn caution_for_warnings_warning_for_criticals() {
         let fx = Fixture::new(false);
-        let warn = [alert(AlertSeverity::Warning, "CPU alta")];
+        let warn = [alert(AlertSeverity::Warning, "High CPU")];
         for (w, h) in SIZES {
             let buf = banner(&warn, w, h, 3, false);
             assert!(row(&buf, 0).starts_with("╱╱╱"));
             let r = row(&buf, 1);
             assert!(
-                r.starts_with(" CAUTION  ALERTAS (1) · AVISO CPU alta - 92%")
+                r.starts_with(" CAUTION  ALERTAS (1) · AVISO High CPU - 92%")
                     || (w < 50 && r.starts_with(" CAUTION  ALERTAS (1)")),
                 "{r}"
             );
@@ -143,22 +143,22 @@ mod tests {
             assert_eq!(buf[(1, 1)].fg, fx.theme.on_caution);
         }
         let mixed = [
-            alert(AlertSeverity::Warning, "CPU alta"),
-            alert(AlertSeverity::Critical, "Disco lleno"),
+            alert(AlertSeverity::Warning, "High CPU"),
+            alert(AlertSeverity::Critical, "Disk full"),
             alert(AlertSeverity::Info, "Info"),
-            alert(AlertSeverity::Warning, "Cuarta"),
+            alert(AlertSeverity::Warning, "Fourth"),
         ];
         let buf = banner(&mixed, 120, 40, 5, false);
-        assert!(row(&buf, 1).starts_with(" WARNING  ALERTAS (4) · AVISO CPU alta"));
-        assert!(row(&buf, 2).contains("CRÍTICA Disco lleno - 92%"));
+        assert!(row(&buf, 1).starts_with(" WARNING  ALERTAS (4) · AVISO High CPU"));
+        assert!(row(&buf, 2).contains("CRÍTICA Disk full - 92%"));
         assert!(row(&buf, 3).contains("INFO Info"));
-        assert!(!text(&buf).contains("Cuarta"), "máximo tres");
+        assert!(!text(&buf).contains("Fourth"), "at most three");
         assert_eq!(buf[(1, 1)].bg, fx.theme.alert);
     }
 
     #[test]
     fn ascii_and_small_areas_do_not_panic() {
-        let alerts = [alert(AlertSeverity::Critical, "Disco lleno")];
+        let alerts = [alert(AlertSeverity::Critical, "Disk full")];
         let ascii = Fixture::new(true);
         assert!(ascii.icons.online.is_ascii());
         assert!(!Fixture::new(false).icons.online.is_ascii());

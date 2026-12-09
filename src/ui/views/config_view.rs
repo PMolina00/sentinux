@@ -1,16 +1,17 @@
-//! Editor de configuración (`c` en el dashboard): chapa `SYS.CFG`, una fila
-//! por campo de [`config_form::FIELDS`] y los botones al final.
+//! Settings editor (`c` on the dashboard): `SYS.CFG` plate, one row per field
+//! of [`config_form::FIELDS`] and the buttons at the end.
 //!
-//! Estado visible: cabecera con `N CAMBIOS SIN GUARDAR`, `*` y valor anterior
-//! en cada campo cambiado, etiqueta de cómo se aplica (VIVO / AL GUARDAR /
-//! CTRL+R), marca de validación por campo y una línea de estado con lámpara
-//! (GUARDANDO → APLICADO, ERROR, CONFIRMAR). `L` abre el registro de avisos.
-//! La vista se dibuja con el tema/iconos/idioma del borrador (vista previa).
+//! Visible state: header with the unsaved-changes count, `*` and previous value
+//! on each changed field, a tag for how the change applies (live / on save /
+//! CTRL+R), a validation mark per field and a status line with a lamp
+//! (saving → applied, error, confirm). `L` opens the notices log.
+//! The view is drawn with the draft's theme/icons/language (live preview).
 
 use crate::app::{App, ConfigState};
 use crate::ui::config_form::{self, Button, Kind, Value, FIELDS};
 use crate::ui::widgets::hud::{
-    cell_width, kbd, truncate_cells, FrameVariant, HudFrame, LampState, Scanner, StatusLamp,
+    cell_width, kbd, spans_width, truncate_cells, FrameVariant, HudFrame, LampState, Scanner,
+    StatusLamp,
 };
 use crate::ui::Ctx;
 use ratatui::buffer::Buffer;
@@ -19,25 +20,21 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::Frame;
 
-/// Ancho máximo del formulario.
+/// Maximum form width.
 const MAX_WIDTH: u16 = 110;
-/// Ancho interior a partir del cual se muestra la columna "cómo se aplica".
+/// Inner width from which the "how it applies" column is shown.
 const TAG_MIN_WIDTH: usize = 76;
-/// … y el valor anterior de los campos cambiados (`era: sec9`).
+/// … and the previous value of changed fields (`was sec9`).
 const WAS_MIN_WIDTH: usize = 92;
-/// Celdas reservadas a la derecha para el valor (la etiqueta de cómo se
-/// aplica queda a la izquierda de esta zona).
+/// Cells reserved on the right for the value (the "how it applies" tag sits
+/// to the left of this zone).
 const VALUE_COL: usize = 30;
 
 pub fn render_config_view(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     render_config_ctx(f.buffer_mut(), area, app, ctx);
 }
 
-fn spans_width(spans: &[Span]) -> usize {
-    spans.iter().map(|s| cell_width(&s.content)).sum()
-}
-
-/// `‹ sec9 ›` en signal (ASCII `< sec9 >`).
+/// `‹ sec9 ›` in signal (ASCII `< sec9 >`).
 fn list_spans(v: &str, ctx: &Ctx) -> Vec<Span<'static>> {
     let (l, r) = if ctx.ascii {
         ("<", ">")
@@ -52,8 +49,8 @@ fn list_spans(v: &str, ctx: &Ctx) -> Vec<Span<'static>> {
     )]
 }
 
-/// Interruptor de dos celdas `[ OFF │ ON ]`: la posición actual invertida
-/// (`on_signal` sobre `signal`), la otra en `ink_dim`.
+/// Two-position switch `[ OFF │ ON ]`: the current position inverted
+/// (`on_signal` on `signal`), the other in `ink_dim`.
 pub(crate) fn switch_spans(on: bool, ctx: &Ctx) -> Vec<Span<'static>> {
     let t = ctx.theme;
     let lit = Style::default()
@@ -71,8 +68,8 @@ pub(crate) fn switch_spans(on: bool, ctx: &Ctx) -> Vec<Span<'static>> {
     ]
 }
 
-/// Seis celdas `██` con signal, data, caution, alert, nominal e ink del tema
-/// (resuelto desde el registro: incluye los temas de usuario).
+/// Six `██` swatches with the theme's signal, data, caution, alert, nominal and
+/// ink (resolved through the registry, so user themes are included).
 fn swatch_spans(name: &str, app: &App, ctx: &Ctx) -> Vec<Span<'static>> {
     let th = app.theme_registry().resolve(
         name,
@@ -186,7 +183,7 @@ fn render_form(buf: &mut Buffer, inner: Rect, app: &App, ctx: &Ctx) {
     let issues = config_form::validate(&app.config_draft, &reg, ctx.i18n);
     let changed = config_form::changed(&app.config_draft, &app.config);
 
-    // Cabecera (contador de cambios) y línea de estado: una fila cada una si hay alto
+    // Header (change count) and status line: one row each if tall enough
     let header_rows = u16::from(inner.height >= 6);
     let status_rows = u16::from(inner.height >= 3);
     if header_rows == 1 {
@@ -199,8 +196,8 @@ fn render_form(buf: &mut Buffer, inner: Rect, app: &App, ctx: &Ctx) {
     };
     let avail = list.height as usize;
     if avail > 0 {
-        // Con lugar, una fila en blanco entre opciones; si no, se desplaza para
-        // que la seleccionada siempre se vea
+        // With room, a blank row between options; otherwise scroll so the
+        // selected one is always visible
         let step = if avail >= rows_total * 2 { 2 } else { 1 };
         let visible = (avail / step).clamp(1, rows_total);
         let first = sel.saturating_sub(visible - 1).min(rows_total - visible);
@@ -307,7 +304,7 @@ fn render_row(
                     let mut s = swatch_spans(v, app, ctx);
                     s.push(Span::raw(" "));
                     s.extend(list_spans(v, ctx));
-                    // Sin ancho para la muestra de colores, queda solo el nombre
+                    // Too narrow for the swatch: show only the name
                     if spans_width(&s) + 12 > w.saturating_sub(3) {
                         s = list_spans(v, ctx);
                     }
@@ -353,8 +350,8 @@ fn render_row(
     };
 
     let vw = spans_width(&value_spans);
-    // Columna de "cómo se aplica" en una posición fija (alineada entre filas)
-    // a la izquierda de la zona de valores; si el valor es más ancho, pegada a él
+    // "How it applies" column at a fixed position (aligned across rows) left of
+    // the value zone; if the value is wider, right next to it
     let tag_w = 11usize;
     let tag = tag.filter(|_| w >= TAG_MIN_WIDTH);
     let tag_x = tag.map(|_| {
@@ -399,8 +396,8 @@ fn render_row(
     }
 }
 
-/// Línea de estado: resultado de la última acción, confirmación pendiente,
-/// problema del campo elegido o cómo se aplica.
+/// Status line: result of the last action, pending confirmation, problem
+/// with the selected field, or how it applies.
 fn render_status(
     buf: &mut Buffer,
     inner: Rect,
@@ -429,7 +426,7 @@ fn render_status(
             Some(i) if i.blocking => (LampState::Alert, i18n.cfg_lamp_error(), i.msg.clone()),
             Some(i) => (LampState::Caution, i18n.cfg_lamp_warning(), i.msg.clone()),
             None => {
-                // Sin nada que informar: cómo se aplica el campo elegido
+                // Nothing to report: show how the selected field applies
                 let y = inner.bottom() - 1;
                 if let Some(f) = FIELDS.get(sel) {
                     let hint = format!(
@@ -474,7 +471,7 @@ fn render_status(
     );
 }
 
-/// Registro de avisos de ejecución (más nuevo arriba).
+/// Runtime notices log (newest first).
 fn render_notices(buf: &mut Buffer, inner: Rect, app: &App, ctx: &Ctx) {
     let t = ctx.theme;
     let w = inner.width as usize;
@@ -506,7 +503,7 @@ fn render_notices(buf: &mut Buffer, inner: Rect, app: &App, ctx: &Ctx) {
     }
 }
 
-/// Pantalla breve de RECARGANDO… mientras el bucle reejecuta el binario.
+/// Brief reloading screen while the loop re-executes the binary.
 pub fn render_reloading(buf: &mut Buffer, area: Rect, ctx: &Ctx) {
     let area = area.intersection(buf.area);
     if area.width < 10 || area.height < 5 {
@@ -592,7 +589,7 @@ mod tests {
     fn line_of<'a>(s: &'a str, needle: &str) -> &'a str {
         s.lines()
             .find(|l| l.contains(needle))
-            .unwrap_or_else(|| panic!("falta {needle}\n{s}"))
+            .unwrap_or_else(|| panic!("missing {needle}\n{s}"))
     }
 
     fn key(app: &mut App, code: KeyCode) {
@@ -608,7 +605,7 @@ mod tests {
                 s.contains("CONFIGURACIÓN") && s.contains("SYS.CFG"),
                 "{w}x{h}\n{s}"
             );
-            assert!(s.contains('╱'), "chaflán de la chapa\n{s}");
+            assert!(s.contains('╱'), "plate chamfer\n{s}");
             assert!(line_of(&s, "SIN CAMBIOS").contains("SIN CAMBIOS"));
             if h >= 40 {
                 assert!(line_of(&s, "TEMA VISUAL").contains("‹ sec9 ›"), "{s}");
@@ -632,7 +629,7 @@ mod tests {
                     "{s}"
                 );
             }
-            assert!(s.contains("ESC") && s.contains("VOLVER"), "pie\n{s}");
+            assert!(s.contains("ESC") && s.contains("VOLVER"), "footer\n{s}");
         }
     }
 
@@ -650,7 +647,7 @@ mod tests {
             .unwrap() as u16;
         let r = row(&buf, y);
         assert!(r.contains('▸'), "{r}");
-        // El borde derecho, un espacio y el valor
+        // Right border, a space and the value
         let trimmed: String = r.trim_end().chars().rev().skip(2).collect();
         assert!(trimmed.starts_with('›'), "{r}");
         let mx = r.chars().position(|c| c == '▸').unwrap() as u16;
@@ -684,7 +681,7 @@ mod tests {
         assert_eq!(
             buf[(x + 2, y)].bg,
             fx.theme.signal,
-            "OFF es la posición actual"
+            "OFF is the current position"
         );
     }
 
@@ -702,7 +699,7 @@ mod tests {
             let th = Theme::get(name, false);
             let expect = [th.signal, th.data, th.caution, th.alert, th.nominal, th.ink];
             for (i, c) in expect.iter().enumerate() {
-                assert_eq!(buf[(x + 2 * i as u16, y)].fg, *c, "{name} muestra {i}");
+                assert_eq!(buf[(x + 2 * i as u16, y)].fg, *c, "{name} swatch {i}");
             }
         }
     }
@@ -721,7 +718,7 @@ mod tests {
         );
         assert!(line_of(&s, "EJECUTAR SCRIPTS").contains("* "));
         assert!(!line_of(&s, "IDIOMA").contains("* "));
-        // A 80 columnas no entra "era", pero sí la marca
+        // At 80 columns the previous value does not fit, but the mark does
         let s = text(&draw(&app, false, 80, 40));
         assert!(
             line_of(&s, "TEMA").contains("* ") && !s.contains("era sec9"),
@@ -757,10 +754,10 @@ mod tests {
         app.config_draft.theme = "nord".into();
         key(&mut app, KeyCode::Char('s'));
         assert_eq!(app.config_state, ConfigState::Saving);
-        assert_eq!(app.config.theme, "sec9", "todavía no se guardó");
+        assert_eq!(app.config.theme, "sec9", "not saved yet");
         let s = text(&draw(&app, false, 120, 40));
         assert!(s.contains("● GUARDANDO"), "{s}");
-        // Tick: se guarda y aplica; el bucle relanza colectores -> APLICADO
+        // Tick: saves and applies; the loop restarts collectors -> applied
         app.check_idle_timeout();
         assert_eq!(app.config.theme, "nord");
         assert_eq!(app.config_state, ConfigState::Applying);
@@ -777,21 +774,21 @@ mod tests {
         let mut app = config_app();
         app.config_draft.theme = "nord".into();
         key(&mut app, KeyCode::Esc);
-        assert_eq!(app.view_mode, ViewMode::Config, "no sale");
+        assert_eq!(app.view_mode, ViewMode::Config, "does not leave");
         assert!(matches!(app.config_state, ConfigState::ConfirmDiscard(_)));
         let s = text(&draw(&app, false, 120, 40));
         assert!(
             s.contains("● CONFIRMAR") && s.contains("1 cambio(s) sin guardar"),
             "{s}"
         );
-        // Otra tecla cancela la confirmación
+        // Any other key cancels the confirmation
         key(&mut app, KeyCode::Down);
         assert_eq!(app.config_state, ConfigState::Idle);
         key(&mut app, KeyCode::Esc);
         key(&mut app, KeyCode::Esc);
         assert_eq!(app.view_mode, ViewMode::Dashboard);
-        assert_eq!(app.config_draft.theme, "sec9", "descartado");
-        // Sin cambios sale directo
+        assert_eq!(app.config_draft.theme, "sec9", "discarded");
+        // Without changes it leaves directly
         let mut app = config_app();
         key(&mut app, KeyCode::Esc);
         assert_eq!(app.view_mode, ViewMode::Dashboard);
@@ -807,7 +804,7 @@ mod tests {
             assert!(!app.take_reexec_request());
             app.handle_key_event(ctrl_r);
             assert_eq!(app.config_state, ConfigState::Reexecuting);
-            // Teclas bloqueadas mientras tanto
+            // Keys are blocked meanwhile
             key(&mut app, KeyCode::Esc);
             assert_eq!(app.view_mode, ViewMode::Config);
             app.check_idle_timeout();
@@ -831,17 +828,17 @@ mod tests {
     #[test]
     fn notices_panel_lists_newest_first() {
         let mut app = config_app();
-        app.log_notice("primero".into());
-        app.log_notice("segundo".into());
+        app.log_notice("first".into());
+        app.log_notice("second".into());
         let s = text(&draw(&app, false, 120, 40));
         assert!(s.contains("L REGISTRO (2)"), "{s}");
         app.handle_key_event(KeyEvent::new(KeyCode::Char('L'), KeyModifiers::SHIFT));
         assert!(app.show_notices);
         let s = text(&draw(&app, false, 120, 40));
         assert!(s.contains("REGISTRO DE AVISOS"), "{s}");
-        let a = s.find("segundo").unwrap();
-        let b = s.find("primero").unwrap();
-        assert!(a < b, "más nuevo arriba\n{s}");
+        let a = s.find("second").unwrap();
+        let b = s.find("first").unwrap();
+        assert!(a < b, "newest first\n{s}");
         key(&mut app, KeyCode::Esc);
         assert!(!app.show_notices && app.view_mode == ViewMode::Config);
     }
@@ -920,9 +917,9 @@ mod tests {
         }
     }
 
-    /// Volcado manual: `cargo test dump_config -- --ignored --nocapture`
+    /// Manual dump: `cargo test dump_config -- --ignored --nocapture`
     #[test]
-    #[ignore]
+    #[ignore = "manual visual dump; run with --ignored --nocapture"]
     fn dump_config() {
         let mut app = config_app();
         app.config_selected_idx = 1;

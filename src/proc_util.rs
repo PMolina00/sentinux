@@ -1,11 +1,11 @@
-//! Subprocesos auxiliares (setterm, brightnessctl) con plazo máximo: nunca se
-//! espera indefinidamente a un programa externo desde el hilo del bucle.
+//! Helper subprocesses (setterm, brightnessctl) with a deadline: the loop thread
+//! never waits indefinitely on an external program.
 
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-/// Ejecuta `program args` sin entrada ni salida y espera como mucho `limit`.
-/// Si se pasa del plazo lo mata. Devuelve el estado de salida si terminó a tiempo.
+/// Runs `program args` with no stdin/stdout/stderr and waits at most `limit`,
+/// killing it past the deadline. Returns the exit status if it finished in time.
 pub fn run_with_timeout(program: &str, args: &[&str], limit: Duration) -> Option<ExitStatus> {
     let mut child = Command::new(program)
         .args(args)
@@ -28,8 +28,8 @@ pub fn run_with_timeout(program: &str, args: &[&str], limit: Duration) -> Option
     }
 }
 
-/// Igual que [`run_with_timeout`] pero sin bloquear a quien llama: corre en un
-/// hilo de `spawn_blocking` si hay runtime de tokio, o en un hilo propio si no.
+/// Like [`run_with_timeout`] but without blocking the caller: runs on a
+/// `spawn_blocking` thread if a tokio runtime exists, otherwise on its own thread.
 pub fn spawn_with_timeout(program: &'static str, args: Vec<String>, limit: Duration) {
     let job = move || {
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -54,7 +54,7 @@ mod tests {
     #[test]
     fn missing_program_returns_none_quickly() {
         let t = Instant::now();
-        assert!(run_with_timeout("sentinux-no-existe-xyz", &[], Duration::from_secs(5)).is_none());
+        assert!(run_with_timeout("sentinux-missing-xyz", &[], Duration::from_secs(5)).is_none());
         assert!(t.elapsed() < Duration::from_secs(2));
     }
 

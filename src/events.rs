@@ -1,12 +1,12 @@
-//! Bus de eventos del kiosk: teclado, tick de redibujado, resultados de los
-//! colectores (que corren en tareas de fondo, ver `runtime`) y señales.
+//! Kiosk event bus: keyboard, redraw tick, collector results (collectors run as
+//! background tasks, see `runtime`) and signals.
 //!
-//! Todos los productores están acotados, aunque el canal no tenga límite:
-//! - el tick y el "despertar" (`request_redraw`) se coalescen con una bandera
-//!   "pendiente" que el bucle limpia al recibirlos (nunca hay más de uno en cola);
-//! - cada colector tiene su bandera "resultado sin aplicar" (`runtime`), así que
-//!   como mucho hay un resultado por colector esperando;
-//! - el teclado lo produce una persona.
+//! Every producer is bounded even though the channel is not:
+//! - the tick and the wake-up (`request_redraw`) are coalesced with a "pending"
+//!   flag that the loop clears on receipt (never more than one queued);
+//! - each collector has its own "unapplied result" flag (`runtime`), so at most
+//!   one result per collector is waiting;
+//! - the keyboard is driven by a human.
 
 use crate::models::{
     AssistantState, CalendarData, DiskMetrics, NetworkMetrics, RemoteNodeMetrics, SystemMetrics,
@@ -22,10 +22,10 @@ use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 use tokio::time::{interval, MissedTickBehavior};
 
-/// Período del tick de redibujado / inactividad.
+/// Redraw / idle tick period.
 pub const TICK: Duration = Duration::from_millis(250);
 
-/// Colectores que corren en segundo plano.
+/// Collectors that run in the background.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CollectorKind {
     System,
@@ -56,17 +56,17 @@ impl CollectorKind {
     }
 }
 
-/// Resultado de un colector, listo para aplicar al estado.
+/// A collector result, ready to apply to the state.
 #[derive(Debug)]
 pub enum DataUpdate {
     System(Box<SystemMetrics>),
     Network(Box<NetworkMetrics>),
     Disks(Vec<DiskMetrics>),
-    /// Datos y, si no se pudo actualizar, el aviso (va al registro de avisos)
+    /// Data and, if the refresh failed, the warning (goes to the warning log)
     Weather(Box<WeatherData>, Option<String>),
     Calendar(Box<CalendarData>),
     RemoteNodes(Vec<RemoteNodeMetrics>),
-    /// Addons: datos, vistas registradas y avisos nuevos
+    /// Addons: data, registered views and new warnings
     Addons(Box<crate::addons::AddonsSnapshot>),
     Assistant(Box<AssistantState>),
 }
@@ -89,31 +89,31 @@ impl DataUpdate {
 #[derive(Debug)]
 pub enum AppEvent {
     Key(KeyEvent),
-    /// Texto pegado de una vez (bracketed paste): no llega como teclas sueltas
+    /// Text pasted at once (bracketed paste), not delivered as individual keys
     Paste(String),
     Tick,
     Resize(u16, u16),
-    /// Resultado de un colector. `generation` identifica el juego de colectores
-    /// que lo produjo: tras una recarga de configuración se descartan los viejos.
+    /// A collector result. `generation` identifies the collector set that produced
+    /// it: after a config reload, results from the old set are discarded.
     Data {
         generation: u64,
         update: DataUpdate,
     },
-    /// El lector de teclado falló y se está reintentando
+    /// The keyboard reader failed and is retrying
     InputError(String),
-    /// El lector de teclado volvió a leer eventos tras un fallo
+    /// The keyboard reader is reading events again after a failure
     InputRecovered,
-    /// SIGTERM / SIGINT / SIGHUP: salir restaurando consola y brillo
+    /// SIGTERM / SIGINT / SIGHUP: exit, restoring console and brightness
     Shutdown(&'static str),
 }
 
-/// Canal para que las tareas en segundo plano (respuestas de acciones y preguntas
-/// del asistente) pidan un redibujado sin tocar el bucle principal.
+/// Channel that lets background tasks (action responses, assistant questions)
+/// request a redraw without touching the main loop.
 static WAKE_TX: Mutex<Option<mpsc::UnboundedSender<AppEvent>>> = Mutex::new(None);
-/// Hay un "despertar" en cola sin procesar (se coalescen)
+/// A wake-up is queued but not processed yet (wake-ups are coalesced)
 static WAKE_PENDING: AtomicBool = AtomicBool::new(false);
 
-/// Tecla sintética que ninguna terminal genera (Null con todos los modificadores).
+/// Synthetic key no terminal generates (Null with every modifier).
 pub fn wake_key() -> KeyEvent {
     KeyEvent::new(
         KeyCode::Null,
@@ -128,36 +128,38 @@ pub fn is_wake_key(key: &KeyEvent) -> bool {
             .contains(KeyModifiers::ALT | KeyModifiers::CONTROL)
 }
 
-/// Pide al bucle principal que procese resultados pendientes y redibuje.
-/// No hace nada si el bus de eventos todavía no existe (tests). Si ya hay un
-/// despertar en cola no se encola otro.
+/// Asks the main loop to process pending results and redraw.
+/// Does nothing if the event bus does not exist yet (tests). If a wake-up is
+/// already queued, no other is queued.
 pub fn request_redraw() {
     if WAKE_PENDING.swap(true, Ordering::AcqRel) {
         return;
     }
-    let guard = WAKE_TX.lock().unwrap_or_else(|e| e.into_inner());
+    let guard = WAKE_TX
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     match guard.as_ref() {
         Some(tx) if tx.send(AppEvent::Key(wake_key())).is_ok() => {}
         _ => WAKE_PENDING.store(false, Ordering::Release),
     }
 }
 
-// ------------------------------------------------------------------ teclado
+// ------------------------------------------------------------------ keyboard
 
-/// Control del lector de teclado.
+/// Keyboard reader control.
 ///
-/// `pause()` suelta la terminal: el lector deja de leer y **destruye** su
-/// `EventStream` (crossterm deja de consumir stdin). `resume()` crea uno nuevo y
-/// vuelve a leer. Pensado para "ceder la pantalla" a un addon de vista: el núcleo
-/// pausa el lector, sale de la pantalla alternativa / modo raw, deja que el
-/// programa externo use la TTY y al volver reanuda y redibuja. El cambio se
-/// aplica de forma asíncrona (en cuanto la tarea del lector se despierta, en
-/// microsegundos); quien necesite la garantía de que ya no lee puede esperar con
+/// `pause()` releases the terminal: the reader stops reading and **drops** its
+/// `EventStream` (crossterm stops consuming stdin). `resume()` creates a new one
+/// and reads again. Meant for handing the screen to a view addon: the core
+/// pauses the reader, leaves the alternate screen / raw mode, lets the external
+/// program use the TTY, and on return resumes and redraws. The change applies
+/// asynchronously (as soon as the reader task wakes up, within microseconds);
+/// callers that need a guarantee that it no longer reads can await
 /// [`InputHandle::wait_paused`].
 #[derive(Clone)]
 pub struct InputHandle {
     paused: Arc<watch::Sender<bool>>,
-    /// El lector confirma aquí que soltó (true) o retomó (false) la terminal
+    /// The reader confirms here that it released (true) or retook (false) the terminal
     idle: watch::Receiver<bool>,
 }
 
@@ -174,22 +176,22 @@ impl InputHandle {
         *self.paused.borrow()
     }
 
-    /// Espera a que el lector haya soltado el `EventStream` tras `pause()`.
+    /// Waits until the reader has dropped its `EventStream` after `pause()`.
     pub async fn wait_paused(&self) {
         let mut idle = self.idle.clone();
         let _ = idle.wait_for(|v| *v).await;
     }
 }
 
-/// Espera antes del reintento `n` (1, 2, ...): 100 ms, 200 ms, ... hasta 5 s.
+/// Delay before retry `n` (1, 2, ...): 100 ms, 200 ms, ... up to 5 s.
 pub fn input_backoff(attempt: u32) -> Duration {
     let ms = 100u64.saturating_mul(1u64 << attempt.saturating_sub(1).min(16));
     Duration::from_millis(ms.min(5_000))
 }
 
 fn map_terminal_event(event: CrosstermEvent) -> Option<AppEvent> {
-    // Solo pulsaciones: en terminales con protocolo extendido una tecla
-    // también genera eventos de liberación y no debe actuar dos veces.
+    // Presses only: with the extended keyboard protocol a key also produces
+    // release events, and it must not act twice.
     match event {
         CrosstermEvent::Key(key) if key.kind != KeyEventKind::Release => Some(AppEvent::Key(key)),
         CrosstermEvent::Paste(text) => Some(AppEvent::Paste(text)),
@@ -198,9 +200,9 @@ fn map_terminal_event(event: CrosstermEvent) -> Option<AppEvent> {
     }
 }
 
-/// Lector de teclado que sobrevive a errores: si el flujo devuelve un error o
-/// se termina, avisa (`InputError`), espera con backoff y crea uno nuevo con
-/// `make_stream`. Atiende pausa/reanudación (ver [`InputHandle`]).
+/// Keyboard reader that survives errors: if the stream yields an error or
+/// ends, it reports it (`InputError`), backs off and creates a new one with
+/// `make_stream`. Honours pause/resume (see [`InputHandle`]).
 pub async fn keyboard_reader<S, F>(
     tx: mpsc::UnboundedSender<AppEvent>,
     mut paused: watch::Receiver<bool>,
@@ -212,7 +214,7 @@ pub async fn keyboard_reader<S, F>(
 {
     let mut failures: u32 = 0;
     loop {
-        // En pausa: sin flujo abierto hasta que se reanude
+        // While paused, keep no stream open until resumed
         if *paused.borrow_and_update() {
             idle.send_replace(true);
             if paused.wait_for(|p| !*p).await.is_err() {
@@ -247,7 +249,7 @@ pub async fn keyboard_reader<S, F>(
                         }
                     }
                     Some(Err(e)) => break Some(e.to_string()),
-                    None => break Some("el flujo de eventos de la terminal se cerró".to_string()),
+                    None => break Some("terminal event stream closed".to_string()),
                 }
             }
         };
@@ -255,7 +257,7 @@ pub async fn keyboard_reader<S, F>(
 
         if let Some(msg) = failure {
             failures = failures.saturating_add(1);
-            let text = format!("teclado: {msg} (reintento {failures})");
+            let text = format!("keyboard: {msg} (retry {failures})");
             if tx.send(AppEvent::InputError(text)).is_err() {
                 return;
             }
@@ -274,7 +276,7 @@ pub struct EventHandler {
     tick: Duration,
 }
 
-/// Período del tick según el perfil: 500 ms en `ui.low_power`, [`TICK`] si no.
+/// Tick period for the profile: 500 ms with `ui.low_power`, otherwise [`TICK`].
 pub fn tick_for(low_power: bool) -> Duration {
     if low_power {
         Duration::from_millis(500)
@@ -283,8 +285,8 @@ pub fn tick_for(low_power: bool) -> Duration {
     }
 }
 
-/// Retraso máximo del bucle de eventos en una ventana: cuánto tarda un tick en
-/// llegar por encima de su período. Ventana deslizante por bloques de `WINDOW`.
+/// Maximum event-loop lag over a window: how late a tick arrives beyond its
+/// period. The window rolls over in `WINDOW`-sized blocks.
 #[derive(Debug)]
 pub struct LagTracker {
     last: Option<std::time::Instant>,
@@ -311,7 +313,7 @@ impl LagTracker {
         }
     }
 
-    /// Registra un tick recibido en `now` con período esperado `period`.
+    /// Records a tick received at `now` with expected period `period`.
     pub fn observe(&mut self, now: std::time::Instant, period: Duration) {
         if let Some(prev) = self.last {
             let lag = now.saturating_duration_since(prev).saturating_sub(period);
@@ -326,21 +328,21 @@ impl LagTracker {
         }
     }
 
-    /// Máximo de la última ventana cerrada, o el de la ventana en curso si es mayor.
+    /// Maximum of the last closed window, or of the current one if larger.
     pub fn max_lag(&self) -> Duration {
         self.published.max(self.current_max)
     }
 }
 
 impl EventHandler {
-    /// Bus completo: lector de teclado de la terminal, tick y señales (unix).
-    /// Sin `Default` a propósito: lanza tareas y toma la terminal.
+    /// Full bus: terminal keyboard reader, tick and signals (unix).
+    /// No `Default` on purpose: it spawns tasks and takes over the terminal.
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         Self::with_tick(TICK)
     }
 
-    /// Como [`EventHandler::new`] con otro período de tick (perfil `low_power`).
+    /// Like [`EventHandler::new`] with a different tick period (`low_power` profile).
     pub fn with_tick(tick: Duration) -> Self {
         let mut handler = Self::without_input_tick(tick);
         let (pause_tx, pause_rx) = watch::channel(false);
@@ -359,7 +361,7 @@ impl EventHandler {
         handler
     }
 
-    /// Bus sin teclado ni señales (tests: los eventos se inyectan con `sender`).
+    /// Bus without keyboard or signals (tests inject events through `sender`).
     pub fn without_input() -> Self {
         Self::without_input_tick(TICK)
     }
@@ -367,7 +369,9 @@ impl EventHandler {
     fn without_input_tick(tick: Duration) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
         {
-            let mut wake = WAKE_TX.lock().unwrap_or_else(|e| e.into_inner());
+            let mut wake = WAKE_TX
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             *wake = Some(tx.clone());
             WAKE_PENDING.store(false, Ordering::Release);
         }
@@ -379,7 +383,7 @@ impl EventHandler {
             iv.set_missed_tick_behavior(MissedTickBehavior::Skip);
             loop {
                 iv.tick().await;
-                // Si el bucle todavía no procesó el tick anterior no se encola otro
+                // Do not queue a tick while the loop has not processed the previous one
                 if pending.swap(true, Ordering::AcqRel) {
                     continue;
                 }
@@ -397,7 +401,7 @@ impl EventHandler {
         }
     }
 
-    /// Período de tick de este bus.
+    /// Tick period of this bus.
     pub fn tick_period(&self) -> Duration {
         self.tick
     }
@@ -406,14 +410,14 @@ impl EventHandler {
         self.tx.clone()
     }
 
-    /// Control del lector de teclado (None en el bus de tests).
+    /// Keyboard reader control (None on the test bus).
     pub fn input(&self) -> Option<&InputHandle> {
         self.input.as_ref()
     }
 
     pub async fn next(&mut self) -> Option<AppEvent> {
         let ev = self.rx.recv().await?;
-        // Liberar las banderas de coalescencia en cuanto el evento sale de la cola
+        // Clear the coalescing flags as soon as the event leaves the queue
         match &ev {
             AppEvent::Tick => self.tick_pending.store(false, Ordering::Release),
             AppEvent::Key(k) if is_wake_key(k) => WAKE_PENDING.store(false, Ordering::Release),
@@ -423,8 +427,8 @@ impl EventHandler {
     }
 }
 
-/// SIGTERM (systemd stop), SIGINT y SIGHUP se convierten en `AppEvent::Shutdown`
-/// para que el bucle salga por el camino normal (restaurar terminal, brillo y consola).
+/// SIGTERM (systemd stop), SIGINT and SIGHUP become `AppEvent::Shutdown` so the
+/// loop exits through the normal path (restoring terminal, brightness and console).
 #[cfg(unix)]
 fn spawn_signal_listener(tx: mpsc::UnboundedSender<AppEvent>) {
     use tokio::signal::unix::{signal, SignalKind};
@@ -468,13 +472,13 @@ mod tests {
         let mut l = LagTracker::new();
         l.observe(t0, p);
         l.observe(t0 + Duration::from_millis(250), p);
-        l.observe(t0 + Duration::from_millis(1000), p); // 500 ms de retraso
+        l.observe(t0 + Duration::from_millis(1000), p); // 500 ms late
         assert_eq!(l.max_lag(), Duration::from_millis(500));
-        l.observe(t0 + Duration::from_secs(11), p); // cierra ventana
+        l.observe(t0 + Duration::from_secs(11), p); // closes the window
         assert!(l.max_lag() >= Duration::from_millis(500));
         l.observe(t0 + Duration::from_secs(22), p);
         l.observe(t0 + Duration::from_millis(22_250), p);
-        assert!(l.max_lag() >= Duration::from_secs(10)); // ventana previa publicada
+        assert!(l.max_lag() >= Duration::from_secs(10)); // previous window published
     }
 
     #[test]
@@ -512,18 +516,18 @@ mod tests {
         tokio::spawn(keyboard_reader(tx, pause_rx, idle_tx, move || {
             let n = c.fetch_add(1, Ordering::SeqCst);
             let items = if n == 0 {
-                // Primer flujo: un error de E/S (el viejo lector moría aquí)
+                // First stream: an I/O error
                 vec![Err(std::io::Error::other("EIO"))]
             } else {
                 vec![key('a')]
             };
-            // Después de los ítems el flujo queda abierto sin eventos
+            // After the items the stream stays open with no events
             futures::stream::iter(items).chain(futures::stream::pending())
         }));
         assert!(matches!(rx.recv().await, Some(AppEvent::InputError(m)) if m.contains("EIO")));
         assert!(matches!(rx.recv().await, Some(AppEvent::InputRecovered)));
         assert!(matches!(rx.recv().await, Some(AppEvent::Key(k)) if k.code == KeyCode::Char('a')));
-        assert_eq!(calls.load(Ordering::SeqCst), 2, "se recreó el flujo");
+        assert_eq!(calls.load(Ordering::SeqCst), 2, "stream was recreated");
     }
 
     #[tokio::test(start_paused = true)]
@@ -547,7 +551,7 @@ mod tests {
         assert!(handle.is_paused());
         handle.wait_paused().await;
         tokio::time::sleep(Duration::from_secs(10)).await;
-        assert!(rx.try_recv().is_err(), "en pausa no llega nada");
+        assert!(rx.try_recv().is_err(), "nothing arrives while paused");
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         handle.resume();
         assert!(matches!(rx.recv().await, Some(AppEvent::Key(k)) if k.code == KeyCode::Char('y')));
@@ -557,7 +561,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn ticks_are_coalesced_while_the_loop_is_busy() {
         let mut ev = EventHandler::without_input();
-        // El bucle "se cuelga" 5 s: se encola un solo tick, no 20
+        // The loop "hangs" for 5 s: a single tick is queued, not 20
         tokio::time::sleep(Duration::from_secs(5)).await;
         let mut ticks = 0;
         while let Ok(e) = ev.rx.try_recv() {

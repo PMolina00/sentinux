@@ -6,14 +6,14 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph};
 use ratatui::Frame;
 
-/// Panel de ayuda centrado sobre la vista actual (tecla `?`): chapa `AYUDA`
-/// con filas `[TECLA]  descripción`.
+/// Help panel centred over the current view (`?` key): a `HELP` plate with
+/// `[KEY]  description` rows.
 pub fn render_help_overlay(f: &mut Frame, area: Rect, ctx: &Ctx) {
     render_help_overlay_with(f, area, ctx, &[]);
 }
 
-/// Como [`render_help_overlay`], con filas extra al final (teclas de los
-/// addons de vista: `(tecla, nombre)`), bajo un encabezado `ADDONS`.
+/// Like [`render_help_overlay`], with extra rows at the end (view addon keys:
+/// `(key, name)`) under an `ADDONS` heading.
 pub fn render_help_overlay_with(f: &mut Frame, area: Rect, ctx: &Ctx, extra: &[(String, String)]) {
     let area = area.intersection(f.area());
     if area.width == 0 || area.height == 0 {
@@ -26,7 +26,7 @@ pub fn render_help_overlay_with(f: &mut Frame, area: Rect, ctx: &Ctx, extra: &[(
         rows.push(("Addons", ""));
         rows.extend(extra.iter().map(|(k, d)| (k.as_str(), d.as_str())));
     }
-    // Ancho de la columna de teclas: chip " TECLA " de las filas con descripción
+    // Key column width: the " KEY " chip of the rows that have a description
     let key_width = rows
         .iter()
         .filter(|(k, d)| !k.is_empty() && !d.is_empty())
@@ -37,14 +37,14 @@ pub fn render_help_overlay_with(f: &mut Frame, area: Rect, ctx: &Ctx, extra: &[(
     let lines: Vec<Line> = rows
         .iter()
         .map(|(key, desc)| match (key.is_empty(), desc.is_empty()) {
-            // Fila en blanco
+            // Blank row
             (true, true) => Line::default(),
-            // Encabezado de sección
+            // Section heading
             (false, true) => Line::from(Span::styled(
                 format!(" {}", key.to_uppercase()),
                 t.label_style(),
             )),
-            // Nota sin tecla
+            // Note without a key
             (true, false) => Line::from(Span::styled(
                 format!(" {desc}"),
                 Style::default().fg(t.ink_muted),
@@ -62,8 +62,13 @@ pub fn render_help_overlay_with(f: &mut Frame, area: Rect, ctx: &Ctx, extra: &[(
         })
         .collect();
 
-    // Borde (2) + margen derecho (1)
-    let content_width = lines.iter().map(|l| l.width()).max().unwrap_or(20) as u16 + 3;
+    // Border (2) + right margin (1)
+    let content_width = lines
+        .iter()
+        .map(ratatui::prelude::Line::width)
+        .max()
+        .unwrap_or(20) as u16
+        + 3;
     let title_width = cell_width(ctx.i18n.hud_help_label()) as u16 + 16;
     let width = content_width.max(title_width).min(area.width);
     let height = (lines.len() as u16 + 2).min(area.height);
@@ -87,7 +92,7 @@ pub fn render_help_overlay_with(f: &mut Frame, area: Rect, ctx: &Ctx, extra: &[(
     if inner.width == 0 || inner.height == 0 {
         return;
     }
-    // Las filas que no entran a lo ancho se cortan con `…` en vez de desbordar
+    // Rows too wide for the panel are cut with `…` instead of overflowing
     let max = inner.width as usize;
     let lines: Vec<Line> = lines
         .into_iter()
@@ -121,11 +126,11 @@ mod tests {
             let screen = text(&buf);
             assert!(screen.contains(" AYUDA "), "{screen}");
             assert!(screen.contains("SYS.HLP"), "{screen}");
-            assert!(screen.contains("╱"), "chaflán de chapa");
+            assert!(screen.contains("╱"), "plate chamfer");
             assert!(screen.contains(" Q / ESC "), "{screen}");
             assert!(screen.contains("Preguntar al asistente"));
             assert!(screen.contains("ASISTENTE"));
-            // Fondo panel2 dentro del panel
+            // panel2 background inside the panel
             let y = (0..h).find(|y| row(&buf, *y).contains("Q / ESC")).unwrap();
             let x = row(&buf, y).chars().position(|c| c == 'Q').unwrap() as u16;
             assert_eq!(buf[(x, y)].bg, fx.theme.signal, "chip kbd");

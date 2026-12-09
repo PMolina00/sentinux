@@ -1,6 +1,6 @@
-# Addon de vista trivial (prueba de "ceder la pantalla"): muestra información
-# del entorno que le da el núcleo y espera una tecla para volver al dashboard.
-# Activarlo en un host:  touch /etc/sentinux/addons.enabled.d/demo-vista.yaml
+# Trivial view addon (demo of "handing over the screen"): shows the environment
+# the core gives it and waits for a key to return to the dashboard.
+# Enable on a host:  touch /etc/sentinux/addons.enabled.d/demo-vista.yaml
 id: demo-vista
 name: Demo vista
 version: 1.0.0

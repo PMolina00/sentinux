@@ -1,5 +1,5 @@
-//! Garantías visibles del sistema de addons (TestBackend) y contrato de
-//! `/api/status` con el campo `addons`.
+//! Visible guarantees of the addon system (TestBackend) and the `/api/status`
+//! contract with the `addons` field.
 
 use crate::addons::discover::tests::{cfg_in, tmp};
 use crate::app::{App, Tab};
@@ -34,13 +34,13 @@ fn text(b: &Buffer) -> String {
     out
 }
 
-/// Dibuja las dos apps y compara; reintenta si justo cambió el segundo del reloj.
+/// Draws both apps and compares them; retries in case the clock second just ticked.
 fn assert_same_screen(a: &App, b: &App) {
     for size in SIZES {
         let same = (0..3).any(|_| draw(a, size) == draw(b, size));
         assert!(
             same,
-            "la pantalla cambió en {size:?}:\n{}",
+            "the screen changed at {size:?}:\n{}",
             text(&draw(a, size))
         );
     }
@@ -55,8 +55,8 @@ fn base_config() -> AppConfig {
     c
 }
 
-/// Sin carpetas, manifiestos ni custom_addons el dashboard es idéntico al de un
-/// kiosk con los addons apagados (la tarjeta no se reserva).
+/// With no directories, manifests or custom_addons the dashboard is identical to
+/// a kiosk with addons disabled (no card space is reserved).
 #[tokio::test]
 async fn without_addons_the_dashboard_is_identical() {
     let root = tmp("ui-sin-addons");
@@ -69,7 +69,7 @@ async fn without_addons_the_dashboard_is_identical() {
     let snap = AddonCollector::new(with.addons.clone())
         .tick()
         .await
-        .expect("primera instantánea");
+        .expect("first snapshot");
     a.apply_update(DataUpdate::Addons(Box::new(snap)));
     let b = App::new(without);
     assert!(a.addons_data.is_empty() && a.addon_views.is_empty());
@@ -132,17 +132,17 @@ fn remote_node_view_shows_the_node_addons() {
         s.contains("ADDONS Y SERVICIOS") && s.contains("BLOQUEADAS 12%"),
         "{s}"
     );
-    // Sin addons remotos la vista del nodo no cambia (no hay tarjeta)
+    // Without remote addons the node view is unchanged (no card)
     app.remote_nodes[0].addons.clear();
     assert!(!text(&draw(&app, (120, 40))).contains("ADDONS Y SERVICIOS"));
-    // Alertas de addons remotos con id estable por nodo
+    // Remote addon alerts get a stable per-node id
     app.remote_nodes[0].addons = vec![sample_addon()];
     app.remote_nodes[0].addons[0]
         .payload
         .as_mut()
         .unwrap()
         .alerts = vec![crate::models::AddonAlert {
-        title: "DNS caído".into(),
+        title: "DNS down".into(),
         message: "m".into(),
         severity: "critical".into(),
         key: Some("down".into()),
@@ -157,7 +157,7 @@ fn remote_node_view_shows_the_node_addons() {
 
 #[test]
 fn status_payload_with_and_without_addons() {
-    // Sin addons, el JSON no gana el campo (idéntico al de antes)
+    // Without addons the JSON has no `addons` field
     let mut p = AgentStatusPayload {
         system: SystemMetrics::default(),
         disks: Vec::new(),
@@ -168,7 +168,7 @@ fn status_payload_with_and_without_addons() {
     };
     let json = serde_json::to_string(&p).unwrap();
     assert!(!json.contains("\"addons\""));
-    // Con addons: ida y vuelta, y el kiosk sanea lo que llega
+    // With addons: round trip, and the kiosk sanitizes what arrives
     let mut a = sample_addon();
     a.payload.as_mut().unwrap().title = "Ad\x1b[2JGuard".into();
     p.addons = vec![a];
@@ -181,13 +181,13 @@ fn status_payload_with_and_without_addons() {
     assert_eq!(
         back.protocol,
         crate::models::remote_node::PROTOCOL_VERSION,
-        "no sube"
+        "protocol version is not bumped"
     );
-    // JSON viejo (sin `addons`)
+    // Old JSON (without `addons`)
     let old: AgentStatusPayload =
         serde_json::from_str(include_str!("../models/fixtures/status_f421217.json")).unwrap();
     assert!(old.addons.is_empty());
-    // Un agente con demasiados addons se recorta
+    // An agent with too many addons gets truncated
     p.addons = vec![sample_addon(); 40];
     let many: AgentStatusPayload =
         serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();

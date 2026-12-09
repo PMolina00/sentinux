@@ -13,27 +13,27 @@ use ratatui::widgets::{Block, BorderType};
 use ratatui::Frame;
 use theme::{ColorMode, DimLevel, Theme};
 
-/// Lo que todas las vistas necesitan para dibujar: tema, iconos, idioma y bordes.
+/// Everything a view needs to draw: theme, icons, language and borders.
 pub struct Ctx<'a> {
     pub theme: &'a Theme,
     pub icons: &'a Icons,
     pub i18n: &'a I18n,
     pub border: BorderType,
-    /// Mostrar ecos japoneses (`ui.jp_echo`)
+    /// Show Japanese echoes (`ui.jp_echo`)
     pub jp: bool,
-    /// Índice de animación: avanza 1 cada 250 ms (el tick de redibujado)
+    /// Animation index: advances by 1 every 250 ms (the redraw tick)
     pub frame: u64,
-    /// Solo caracteres ASCII (`icon_style: ascii`)
+    /// ASCII characters only (`icon_style: ascii`)
     pub ascii: bool,
-    /// Pintar fondos de tema (`ui.paint_background` y el tema tiene fondo propio)
+    /// Paint theme backgrounds (`ui.paint_background` and the theme has its own background)
     pub paint_bg: bool,
     pub color_mode: ColorMode,
-    /// Perfil `ui.display: vga_ruidoso`: decoración mínima y más contraste
+    /// `ui.display: vga_ruidoso` profile: minimal decoration and more contrast
     pub vga: bool,
 }
 
 impl<'a> Ctx<'a> {
-    /// Arma el contexto completo leyendo las opciones `ui.*` de la configuración.
+    /// Builds the full context from the `ui.*` config options.
     pub fn from_app(
         theme: &'a Theme,
         icons: &'a Icons,
@@ -56,12 +56,12 @@ impl<'a> Ctx<'a> {
     }
 }
 
-/// Índice de animación de 250 ms derivado del reloj (no hay contador de ticks en App).
+/// 250 ms animation index derived from the clock (App has no tick counter).
 pub fn anim_frame() -> u64 {
     (chrono::Local::now().timestamp_millis().max(0) / 250) as u64
 }
 
-/// Estilo de iconos efectivo: `use_nerd_fonts` tiene prioridad sobre `ui.icon_style`.
+/// Effective icon style: `use_nerd_fonts` takes precedence over `ui.icon_style`.
 pub fn effective_icon_style(app: &App) -> &str {
     if app.config.use_nerd_fonts {
         "nerd_fonts"
@@ -70,16 +70,16 @@ pub fn effective_icon_style(app: &App) -> &str {
     }
 }
 
-/// Ancho a partir del cual el dashboard usa tres columnas
+/// Width from which the dashboard uses three columns
 pub const WIDE_MIN_WIDTH: u16 = 180;
 
-/// Pantallas chicas (80x24 y similares): se muestran menos tarjetas
+/// Small screens (80x24 and similar) show fewer cards
 pub fn is_compact(area: Rect) -> bool {
     area.width < 100 || area.height < 28
 }
 
-/// Parte `s` en filas de hasta `width` caracteres, cortando por palabras
-/// (una palabra más larga que la fila se corta). Respeta los saltos de línea.
+/// Splits `s` into rows of at most `width` characters at word boundaries
+/// (a word longer than a row is cut). Keeps line breaks.
 pub fn wrap_text(s: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
     let mut out = Vec::new();
@@ -88,7 +88,6 @@ pub fn wrap_text(s: &str, width: usize) -> Vec<String> {
         let mut row_len = 0;
         for word in paragraph.split_whitespace() {
             let mut word: Vec<char> = word.chars().collect();
-            // Palabra más larga que la fila: se corta en pedazos
             while word.len() > width {
                 if row_len > 0 {
                     out.push(std::mem::take(&mut row));
@@ -113,8 +112,8 @@ pub fn wrap_text(s: &str, width: usize) -> Vec<String> {
     out
 }
 
-/// Corte duro cada `width` caracteres (para el texto que se está escribiendo,
-/// donde los espacios finales importan). Siempre devuelve al menos una fila.
+/// Hard cut every `width` characters (for text being typed, where trailing
+/// spaces matter). Always returns at least one row.
 pub fn hard_wrap(s: &str, width: usize) -> Vec<String> {
     let chars: Vec<char> = s.chars().collect();
     if chars.is_empty() {
@@ -132,8 +131,8 @@ pub fn render(f: &mut Frame, app: &App) {
     } else {
         DimLevel::None
     };
-    // En Config se dibuja con el borrador: tema, iconos, bordes e idioma se
-    // ven al instante (vista previa) y Esc los revierte
+    // Config draws with the draft so theme, icons, borders and language preview
+    // instantly; Esc reverts them
     let cfg = if app.view_mode == ViewMode::Config {
         &app.config_draft
     } else {
@@ -141,11 +140,9 @@ pub fn render(f: &mut Frame, app: &App) {
     };
     let color_mode = ColorMode::detect(&cfg.ui.color_mode);
     let night = cfg.ui.night_active(chrono::Local::now().time());
-    // El registro resuelve cada combinación una sola vez (caché)
     let registry = app.theme_registry();
     let vga = cfg.ui.is_vga();
     let theme = registry.resolve(&cfg.theme, dim, night, color_mode);
-    // VGA ruidoso: sube el contraste del texto tenue y de las marcas finas
     let theme = if vga { vga_theme(theme) } else { theme };
     let full_area = f.area();
     let paint_bg = cfg.ui.paint_background && theme.paints_background();
@@ -157,7 +154,7 @@ pub fn render(f: &mut Frame, app: &App) {
         );
     }
 
-    // Una crítica sin confirmar ocupa el borde superior de cualquier vista
+    // An unacknowledged critical alert takes the top edge of any view
     let banner_h = components::critical_banner_height(app, full_area.height);
     let (banner_area, area) = if banner_h > 0 && banner_h + 4 <= full_area.height {
         let parts = Layout::default()
@@ -196,7 +193,7 @@ pub fn render(f: &mut Frame, app: &App) {
 
     match app.view_mode {
         ViewMode::Dashboard => {
-            // Última línea reservada para la barra de teclas
+            // Last line reserved for the key bar
             let rows = Layout::default()
                 .direction(Direction::Vertical)
                 .constraints([Constraint::Min(1), Constraint::Length(1)])
@@ -224,7 +221,7 @@ pub fn render(f: &mut Frame, app: &App) {
             if app.show_notices {
                 components::render_history_overlay(f, area, app, &ctx);
             }
-            // F1 abre la ayuda también sobre el cuadro de preguntas
+            // F1 opens help on top of the ask modal too
             if app.show_help {
                 let views = components::footer::addon_view_keys(app);
                 components::help_overlay::render_help_overlay_with(f, area, &ctx, &views);
@@ -241,7 +238,7 @@ pub fn render(f: &mut Frame, app: &App) {
         }
     }
 
-    // El banner va con los colores de siempre, también sobre el salvapantallas atenuado
+    // The banner keeps normal colors, even over the dimmed screensaver
     if let Some(banner) = banner_area {
         let live = registry.resolve(&cfg.theme, DimLevel::None, night, color_mode);
         let live_ctx = Ctx {
@@ -252,20 +249,20 @@ pub fn render(f: &mut Frame, app: &App) {
         components::render_critical_banner(f, banner, app, &live_ctx);
     }
 
-    // Ctrl+R confirmado: pantalla breve de RECARGANDO… hasta que el bucle sale
+    // Ctrl+R confirmed: brief reloading screen until the loop exits
     if app.config_state == crate::app::ConfigState::Reexecuting {
         views::config_view::render_reloading(f.buffer_mut(), full_area, &ctx);
     }
 
-    // Efecto CRT: filas impares un paso más oscuras (solo con color de 24 bits)
+    // CRT effect: odd rows one step darker (24-bit color only)
     if app.config.ui.scanlines && color_mode == ColorMode::TrueColor {
         apply_scanlines(f.buffer_mut(), full_area);
     }
 }
 
-/// Perfil `vga_ruidoso`: el texto tenue sube un escalón (`ink_dim` -> `ink_muted`,
-/// `ink_muted` -> `ink`) y las marcas finas toman el antiguo `ink_dim`, para que
-/// no queden pares de color cercanos que el ruido de la VGA mezcle.
+/// `vga_ruidoso` profile: dim text goes up one step (`ink_dim` -> `ink_muted`,
+/// `ink_muted` -> `ink`) and fine marks take the old `ink_dim`, so no close color
+/// pairs remain for VGA noise to blur together.
 pub fn vga_theme(mut t: Theme) -> Theme {
     t.tick = t.ink_dim;
     t.ink_dim = t.ink_muted;
@@ -274,8 +271,8 @@ pub fn vga_theme(mut t: Theme) -> Theme {
     t
 }
 
-/// Oscurece 12% hacia negro el fondo de las filas impares de `area`.
-/// Las celdas con el fondo del terminal (`Reset`) no se tocan.
+/// Darkens the background of odd rows of `area` by 12% towards black.
+/// Cells with the terminal background (`Reset`) are left alone.
 pub fn apply_scanlines(buf: &mut ratatui::buffer::Buffer, area: Rect) {
     let area = area.intersection(buf.area);
     for y in area.top()..area.bottom() {

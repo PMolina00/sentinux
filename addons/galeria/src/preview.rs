@@ -1,11 +1,11 @@
-//! Vista previa con chafa (opcional) y duracion con ffprobe (opcional).
+//! Preview with chafa (optional) and duration with ffprobe (optional).
 
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-/// Ejecuta `chafa --format=symbols --size=WxH <ruta>` y devuelve su salida ANSI.
+/// Runs `chafa --format=symbols --size=WxH <path>` and returns its ANSI output.
 pub fn chafa(path: &Path, w: u16, h: u16) -> Result<String, String> {
     let out = Command::new("chafa")
         .arg("--format=symbols")
@@ -18,12 +18,12 @@ pub fn chafa(path: &Path, w: u16, h: u16) -> Result<String, String> {
         .output()
         .map_err(|e| format!("chafa: {e}"))?;
     if !out.status.success() {
-        return Err("chafa no pudo procesar el archivo".into());
+        return Err("chafa could not process the file".into());
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// Duracion en segundos con ffprobe, si existe.
+/// Duration via ffprobe, if available, formatted as `m:ss` or `h:mm:ss`.
 pub fn ffprobe_duration(path: &Path) -> Option<String> {
     let out = Command::new("ffprobe")
         .args([
@@ -50,7 +50,7 @@ pub fn ffprobe_duration(path: &Path) -> Option<String> {
     })
 }
 
-/// Lo que importa de la pista de video para decidir si se vera bien.
+/// What matters about the video track to decide whether it will play smoothly.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VideoInfo {
     pub codec: String,
@@ -58,7 +58,7 @@ pub struct VideoInfo {
     pub height: u32,
 }
 
-/// Codec y tamano de la primera pista de video con ffprobe, si existe.
+/// Codec and size of the first video track via ffprobe, if available.
 pub fn ffprobe_video(path: &Path) -> Option<VideoInfo> {
     let out = Command::new("ffprobe")
         .args([
@@ -80,7 +80,7 @@ pub fn ffprobe_video(path: &Path) -> Option<VideoInfo> {
     parse_video_info(&String::from_utf8_lossy(&out.stdout))
 }
 
-/// Parsea la salida `clave=valor` de ffprobe (en cualquier orden).
+/// Parses ffprobe's `key=value` output (in any order).
 pub fn parse_video_info(text: &str) -> Option<VideoInfo> {
     let (mut codec, mut width, mut height) = (None, None, None);
     for line in text.lines() {
@@ -98,8 +98,8 @@ pub fn parse_video_info(text: &str) -> Option<VideoInfo> {
     })
 }
 
-/// Aviso "puede verse a tirones" segun la config; `None` si todo bien o si los avisos
-/// estan apagados (`sw_decode_max_height` sin definir).
+/// "May stutter" warning according to the config; `None` if all is fine or warnings are
+/// off (`sw_decode_max_height` unset).
 pub fn playback_warning(cfg: &crate::config::Config, v: &VideoInfo) -> Option<String> {
     let max = cfg.sw_decode_max_height?;
     let heavy_codec = cfg.warn_codecs.contains(&v.codec);
@@ -112,7 +112,7 @@ pub fn playback_warning(cfg: &crate::config::Config, v: &VideoInfo) -> Option<St
         format!("codec {}", v.codec)
     };
     Some(format!(
-        "{} {}x{} ({why}): puede verse a tirones en este equipo",
+        "{} {}x{} ({why}): may stutter on this machine",
         v.codec.to_uppercase(),
         v.width,
         v.height
@@ -178,7 +178,7 @@ fn apply_sgr(style: &mut Style, params: &[u32]) {
     }
 }
 
-/// Convierte salida ANSI (solo SGR; el resto de CSI se descarta) en lineas de ratatui.
+/// Converts ANSI output (SGR only; other CSI sequences are dropped) into ratatui lines.
 pub fn ansi_to_lines(s: &str) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     let mut spans: Vec<Span<'static>> = Vec::new();
@@ -241,10 +241,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parsea_sgr_basico() {
-        let l = ansi_to_lines("\x1b[31mhola\x1b[0m x\n\x1b[38;2;1;2;3;48;5;9mab\x1b[0m\n");
+    fn parses_basic_sgr() {
+        let l = ansi_to_lines("\x1b[31mhello\x1b[0m x\n\x1b[38;2;1;2;3;48;5;9mab\x1b[0m\n");
         assert_eq!(l.len(), 2);
-        assert_eq!(l[0].spans[0].content, "hola");
+        assert_eq!(l[0].spans[0].content, "hello");
         assert_eq!(l[0].spans[0].style.fg, Some(Color::Red));
         assert_eq!(l[0].spans[1].content, " x");
         assert_eq!(l[1].spans[0].style.fg, Some(Color::Rgb(1, 2, 3)));
@@ -252,7 +252,7 @@ mod tests {
     }
 
     #[test]
-    fn descarta_otras_secuencias() {
+    fn drops_other_sequences() {
         let l = ansi_to_lines("\x1b[?25lab\x1b[2Kc\r\n");
         assert_eq!(l.len(), 1);
         let t: String = l[0].spans.iter().map(|s| s.content.as_ref()).collect();
@@ -268,7 +268,7 @@ mod tests {
     }
 
     #[test]
-    fn ffprobe_clave_valor_en_cualquier_orden() {
+    fn ffprobe_key_value_any_order() {
         let v = parse_video_info("codec_name=hevc\nwidth=1920\nheight=1080\n").unwrap();
         assert_eq!(
             v,
@@ -286,26 +286,26 @@ mod tests {
     }
 
     #[test]
-    fn aviso_apagado_por_defecto() {
+    fn warning_off_by_default() {
         let c = crate::config::Config::default();
         assert_eq!(playback_warning(&c, &vi("hevc", 2160)), None);
     }
 
     #[test]
-    fn aviso_por_altura_o_por_codec() {
+    fn warning_by_height_or_codec() {
         let mut c = crate::config::Config::default();
         c.sw_decode_max_height = Some(720);
         assert_eq!(playback_warning(&c, &vi("h264", 720)), None);
         assert_eq!(playback_warning(&c, &vi("h264", 480)), None);
         let w = playback_warning(&c, &vi("h264", 1080)).unwrap();
         assert!(w.contains("H264") && w.contains("1080p > 720p"), "{w}");
-        assert!(w.ends_with("puede verse a tirones en este equipo"));
-        // codec pesado aunque quepa en la altura
+        assert!(w.ends_with("may stutter on this machine"));
+        // heavy codec even within the height limit
         let w = playback_warning(&c, &vi("hevc", 480)).unwrap();
         assert!(w.contains("codec hevc"), "{w}");
         assert!(playback_warning(&c, &vi("vp9", 360)).is_some());
         assert!(playback_warning(&c, &vi("av1", 360)).is_some());
-        // lista de codecs vacia: solo cuenta la altura
+        // empty codec list: only height matters
         c.warn_codecs.clear();
         assert_eq!(playback_warning(&c, &vi("hevc", 480)), None);
         assert!(playback_warning(&c, &vi("hevc", 1080)).is_some());

@@ -18,15 +18,15 @@ use ratatui::widgets::{Paragraph, Wrap};
 use ratatui::Frame;
 use std::time::Duration;
 
-/// Celdas visuales del nombre de proceso (con `…` si se corta)
+/// Visible cells of a process name (with `…` when cut)
 const PROC_NAME_CELLS: usize = 22;
-/// Ancho de la columna de nombre (nombre + separación)
+/// Name column width (name + spacing)
 const PROC_NAME_COL: usize = 24;
-/// Procesos que se listan como máximo
+/// Maximum number of processes listed
 const PROC_MAX: usize = 12;
 
-/// Pestaña de un nodo remoto: cabecera, barra de estado del nodo y el mismo
-/// lenguaje de tarjetas que el dashboard local.
+/// Remote node tab: header, node status bar and the same card layout as the
+/// local dashboard.
 pub fn render_remote_node_view(
     f: &mut Frame,
     area: Rect,
@@ -41,9 +41,9 @@ pub fn render_remote_node_view(
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(2), // Header con pestañas
-            Constraint::Length(2), // Estado del nodo + regla
-            Constraint::Min(1),    // Contenido detallado
+            Constraint::Length(2), // Header with tabs
+            Constraint::Length(2), // Node status + ruler
+            Constraint::Min(1),    // Detailed content
         ])
         .split(area);
 
@@ -64,8 +64,8 @@ pub fn render_remote_node_view(
     }
 }
 
-/// `● EN LÍNEA NODO3 SERVER  REMOTO  HOST …  PING 0003 ms  UPTIME …  visto hace …`
-/// y debajo una regla `┄┄┊`.
+/// `● ONLINE NODE3 SERVER  REMOTE  HOST …  PING 0003 ms  UPTIME …  seen … ago`
+/// with a `┄┄┊` ruler below.
 fn render_status_bar(
     f: &mut Frame,
     area: Rect,
@@ -124,7 +124,7 @@ fn render_status_bar(
     }
 }
 
-/// Nodo caído (o en línea sin datos todavía): lámpara FALLO y el motivo en `alert`.
+/// Node down (or online without data yet): FAULT lamp and the reason in `alert`.
 fn render_offline(f: &mut Frame, area: Rect, node: &RemoteNodeMetrics, code: &str, ctx: &Ctx) {
     let t = ctx.theme;
     let i18n = ctx.i18n;
@@ -139,7 +139,7 @@ fn render_offline(f: &mut Frame, area: Rect, node: &RemoteNodeMetrics, code: &st
 
     let mut lines = Vec::new();
     if node.is_online {
-        // En línea pero todavía sin métricas
+        // Online but no metrics yet
         let mut l = node_lamp(true).spans(ctx);
         l.push(gap());
         l.push(Span::styled(i18n.label_no_data(), t.stale_style()));
@@ -199,7 +199,7 @@ fn render_online(
         .spacing(column_gap(area.width))
         .split(area);
 
-    // Izquierda: SYS.01 (foco de trabajo) y STO del nodo
+    // Left: SYS.01 (work focus) and the node's STO
     let left = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Percentage(55), Constraint::Percentage(45)])
@@ -208,7 +208,7 @@ fn render_online(
     mark_active(f, left[0], ctx.i18n.hud_label_system(), ctx);
     render_storage_card_ctx(f, left[1], &node.disks, ctx);
 
-    // Derecha: procesos y contenedores (y los addons del nodo, si exporta alguno)
+    // Right: processes and containers (plus the node's addons, if it exports any)
     if node.addons.is_empty() {
         let right = Layout::default()
             .direction(Direction::Vertical)
@@ -231,12 +231,12 @@ fn render_online(
     }
 }
 
-/// Nombre de proceso cortado a 22 celdas visuales (con `…`) y rellenado a la columna.
+/// Process name cut to 22 visible cells (with `…`) and padded to the column.
 pub(crate) fn proc_name_cell(name: &str) -> String {
     pad_cells(&truncate_cells(name, PROC_NAME_CELLS), PROC_NAME_COL)
 }
 
-/// Top de procesos en un `HudFrame` `PRC`, sobre el pozo `panel2`.
+/// Top processes in a `PRC` `HudFrame`, on the `panel2` well.
 fn render_processes(f: &mut Frame, area: Rect, sys: &SystemMetrics, ctx: &Ctx) {
     let t = ctx.theme;
     let inner = HudFrame::new(ctx.i18n.hud_label_processes())
@@ -273,7 +273,7 @@ fn render_processes(f: &mut Frame, area: Rect, sys: &SystemMetrics, ctx: &Ctx) {
                     .fg(tone.color(ctx))
                     .add_modifier(Modifier::BOLD),
             ),
-            Span::styled(format!(" {:>9.1}", mem_mb), muted),
+            Span::styled(format!(" {mem_mb:>9.1}"), muted),
         ]));
     }
     if sys.top_processes.is_empty() {
@@ -285,7 +285,7 @@ fn render_processes(f: &mut Frame, area: Rect, sys: &SystemMetrics, ctx: &Ctx) {
     f.render_widget(Paragraph::new(lines), inner);
 }
 
-/// Contenedores del nodo con lámpara ACTIVO / PRECAUCIÓN en un `HudFrame` `DCK`.
+/// Node containers with an ACTIVE / CAUTION lamp in a `DCK` `HudFrame`.
 fn render_containers(f: &mut Frame, area: Rect, sys: &SystemMetrics, ctx: &Ctx) {
     let t = ctx.theme;
     let inner = HudFrame::new(ctx.i18n.hud_label_containers())
@@ -352,14 +352,14 @@ mod tests {
             ..Default::default()
         };
         app.remote_nodes[0].addons = vec![
-            addon("lento", 300, Some(10)),
-            addon("tarde", 20, Some(10)),
-            addon("viejo", 300, None),
+            addon("slow", 300, Some(10)),
+            addon("late", 20, Some(10)),
+            addon("old", 300, None),
         ];
         let s = screen(&view(&app, 0, 120, 40));
         assert!(s.contains("OBSOLETO 5 min"), "{s}");
         assert!(s.contains("RETRASADO 20 s"), "{s}");
-        // Sin intervalo (agente viejo): sin marca por tiempo
+        // No interval (old agent): no age marker
         assert_eq!(s.matches("OBSOLETO").count(), 1, "{s}");
     }
 
@@ -388,7 +388,7 @@ mod tests {
     fn process_names_are_cut_by_cells_with_ellipsis() {
         let cell = proc_name_cell(CJK);
         assert_eq!(cell_width(&cell), PROC_NAME_COL);
-        // 10 ideogramas (20 celdas) + `…`: el 11.º no entra en las 21 restantes
+        // 10 ideographs (20 cells) + `…`: the 11th does not fit in the remaining 21
         assert!(cell_width(cell.trim_end()) <= PROC_NAME_CELLS);
         assert!(cell.starts_with("数据库服务进程名称很"));
         assert!(cell.trim_end().ends_with('…'));
@@ -396,7 +396,7 @@ mod tests {
         assert_eq!(long.trim_end(), "nginx-worker-process-…");
         assert_eq!(proc_name_cell("sshd").len(), PROC_NAME_COL);
 
-        // En pantalla, la columna % CPU queda alineada con CJK y ASCII
+        // On screen, the % CPU column stays aligned for CJK and ASCII
         let app = app();
         let buf = view(&app, 0, 120, 40);
         let fx = Fx::new();
@@ -404,14 +404,14 @@ mod tests {
         for y in 0..40 {
             let r = row_text(&buf, y);
             if r.contains("sshd") || r.contains("数据") || r.contains("nginx-worker") {
-                // Último `%` de la fila: el de la tabla de procesos (columna derecha)
+                // Last `%` in the row: the process table one (right column)
                 let x = (0..120)
                     .rev()
                     .find(|&x| buf[(x, y)].symbol() == "%")
                     .unwrap();
                 if x > 60 {
                     cols.push(x);
-                    assert_eq!(buf[(x - 10, y)].bg, fx.theme.panel2, "pozo panel2");
+                    assert_eq!(buf[(x - 10, y)].bg, fx.theme.panel2, "panel2 well");
                 }
             }
         }
@@ -428,7 +428,7 @@ mod tests {
         assert!(s.contains("FALLO") && s.contains("NODO4 CLOUD") && s.contains("NOD.03"));
         assert!(s.contains("HTTP 401") && s.contains("FUERA DE LÍNEA"));
         assert!(s.contains("visto hace 5 min") && s.contains("http://10.0.0.4:9095"));
-        let (x, y) = find_cells(&buf, "Token", 2).unwrap();
+        let (x, y) = find_cells(&buf, "token", 2).unwrap();
         assert_eq!(buf[(x, y)].fg, fx.theme.alert);
     }
 

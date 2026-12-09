@@ -10,7 +10,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{BorderType, Paragraph};
 use ratatui::Frame;
 
-/// Eventos que se muestran como mínimo (si hay alto, se muestran más)
+/// Minimum number of events shown (more if there is height for them).
 const MIN_EVENTS: usize = 4;
 
 pub fn render_calendar_card(
@@ -26,7 +26,7 @@ pub fn render_calendar_card(
     render_calendar_card_ctx(f, area, calendar, &ctx);
 }
 
-/// Tono de la prioridad: alta en alerta, media en precaución.
+/// Priority tone: high is alert, medium is caution.
 fn priority_tone(priority: &str) -> Option<Tone> {
     match priority.to_lowercase().as_str() {
         "alta" | "high" | "urgente" => Some(Tone::Alert),
@@ -35,7 +35,7 @@ fn priority_tone(priority: &str) -> Option<Tone> {
     }
 }
 
-/// Una fila de evento. `today` es `AAAA-MM-DD`.
+/// One event row. `today` is `YYYY-MM-DD`.
 fn event_line(event: &CalendarEventItem, today: &str, ctx: &Ctx) -> Line<'static> {
     let t = ctx.theme;
     let dim = Style::default().fg(t.ink_dim);
@@ -67,10 +67,10 @@ fn event_line(event: &CalendarEventItem, today: &str, ctx: &Ctx) -> Line<'static
     if !event.tag.is_empty() {
         spans.push(Span::styled(
             format!(" ({})", event.tag),
-            Style::default().fg(tone.map(|x| x.color(ctx)).unwrap_or(t.ink_muted)),
+            Style::default().fg(tone.map_or(t.ink_muted, |x| x.color(ctx))),
         ));
     }
-    // La prioridad lleva palabra, no solo color
+    // Priority is spelled out, not only colour-coded
     if let Some(tone) = tone {
         spans.push(Span::styled(
             format!(" {}", event.priority.to_uppercase()),
@@ -82,7 +82,7 @@ fn event_line(event: &CalendarEventItem, today: &str, ctx: &Ctx) -> Line<'static
     Line::from(spans)
 }
 
-/// Próximos eventos de `events.yaml` en un `HudFrame` `CAL`; los de hoy en `signal`.
+/// Upcoming events from `events.yaml` in a `CAL` `HudFrame`; today's are in `signal`.
 pub fn render_calendar_card_ctx(f: &mut Frame, area: Rect, calendar: &CalendarData, ctx: &Ctx) {
     let t = ctx.theme;
     let i18n = ctx.i18n;
@@ -123,7 +123,7 @@ mod tests {
         CalendarEventItem {
             title: title.into(),
             date,
-            tag: "trabajo".into(),
+            tag: "work".into(),
             priority: priority.into(),
         }
     }
@@ -132,7 +132,7 @@ mod tests {
         let today = chrono::Local::now().format("%Y-%m-%d").to_string();
         CalendarData {
             upcoming_events: vec![
-                ev("Dentista", format!("{today} 10:30"), "alta"),
+                ev("Dentist", format!("{today} 10:30"), "alta"),
                 ev(
                     "数据库服务进程名称很长 🦀",
                     "2099-01-02 09:00".into(),
@@ -152,10 +152,10 @@ mod tests {
         let buf = render_buf(60, 6, |f| render_calendar_card_ctx(f, f.area(), &cal, &ctx));
         let s = screen(&buf);
         assert!(s.contains("AGENDA") && s.contains("CAL") && s.contains("予定"));
-        assert!(s.contains("HOY 10:30  Dentista (trabajo) ALTA"));
+        assert!(s.contains("HOY 10:30  Dentist (work) ALTA"));
         assert!(s.contains("2099-01-02 09:00") && s.contains("Backup"));
         let y = (0..6)
-            .find(|&y| row_text(&buf, y).contains("Dentista"))
+            .find(|&y| row_text(&buf, y).contains("Dentist"))
             .unwrap();
         let x = (0..60).find(|&x| buf[(x, y)].symbol() == "D").unwrap();
         assert_eq!(buf[(x, y)].fg, fx.theme.signal);

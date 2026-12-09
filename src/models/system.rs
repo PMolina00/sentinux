@@ -42,7 +42,7 @@ pub struct SystemMetrics {
     pub docker_active: bool,
     pub docker_containers: Vec<DockerContainerInfo>,
 
-    // Top Procesos Activos
+    // Top processes
     pub top_processes: Vec<ProcessInfo>,
 }
 
@@ -70,11 +70,11 @@ impl SystemMetrics {
         let hours = (self.uptime_seconds % 86400) / 3600;
         let minutes = (self.uptime_seconds % 3600) / 60;
         if days > 0 {
-            format!("{}d {}h {}m", days, hours, minutes)
+            format!("{days}d {hours}h {minutes}m")
         } else if hours > 0 {
-            format!("{}h {}m", hours, minutes)
+            format!("{hours}h {minutes}m")
         } else {
-            format!("{}m", minutes)
+            format!("{minutes}m")
         }
     }
 }

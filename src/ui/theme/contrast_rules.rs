@@ -1,11 +1,11 @@
-//! Reglas de contraste mínimo (WCAG) por par de slots, ver
-//! `docs/dev/ui-temas-propuesta.md` §2.2. Se usan en los tests de los temas
-//! incluidos y como avisos al cargar un tema de usuario.
+//! Minimum (WCAG) contrast rules per slot pair, see
+//! `docs/dev/ui-temas-propuesta.md` §2.2. Used by the built-in theme tests
+//! and as warnings when loading a user theme.
 
 use super::{contrast_ratio, Theme};
 use ratatui::style::Color;
 
-/// (primer plano, fondo, mínimo)
+/// (foreground, background, minimum)
 type Rule = (&'static str, &'static str, f64);
 
 pub const RULES: &[Rule] = &[
@@ -56,8 +56,8 @@ fn slot(t: &Theme, name: &str) -> Color {
     }
 }
 
-/// Pares que no cumplen, como `"fg/bg = 3.66 < 4.5"`. Los pares con un color
-/// que no es `Rgb` (fondo del terminal) no se pueden medir y se omiten.
+/// Failing pairs, as `"fg/bg = 3.66 < 4.5"`. Pairs with a non-`Rgb` color
+/// (terminal background) cannot be measured and are skipped.
 pub fn check(t: &Theme) -> Vec<String> {
     RULES
         .iter()

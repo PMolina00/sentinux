@@ -1,4 +1,4 @@
-//! Render con Ratatui. Solo colores ANSI de 16 (funcionan en cualquier terminal/kmscon).
+//! Ratatui rendering. Only the 16 ANSI colors (they work on any terminal/kmscon).
 
 use crate::app::{App, Screen, Sort};
 use crate::fsx::{human_size, Kind};
@@ -19,12 +19,11 @@ fn sel_style() -> Style {
     Style::default().fg(Color::Black).bg(ACCENT)
 }
 
-/// Fecha UTC `YYYY-MM-DD` (algoritmo civil de Howard Hinnant, sin dependencias).
+/// UTC date `YYYY-MM-DD` (Howard Hinnant's civil-from-days algorithm, no dependencies).
 pub fn fmt_date(t: SystemTime) -> String {
     let secs = t
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_secs() as i64);
     let z = secs.div_euclid(86_400) + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
@@ -38,12 +37,12 @@ pub fn fmt_date(t: SystemTime) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-/// Ancho en celdas de terminal.
+/// Width in terminal cells.
 fn wid(s: &str) -> usize {
     UnicodeWidthStr::width(s)
 }
 
-/// Recorta a `w` celdas (no caracteres) anadiendo `~` si se corta.
+/// Truncates to `w` cells (not chars), appending `~` when cut.
 fn clip(s: &str, w: usize) -> String {
     if wid(s) <= w {
         return s.to_string();
@@ -64,7 +63,7 @@ fn clip(s: &str, w: usize) -> String {
     o
 }
 
-/// Glifo, etiqueta y color por tipo (el tipo no depende solo del color).
+/// Glyph, label and color per kind (kind is not conveyed by color alone).
 fn kind_tag(k: Kind) -> (&'static str, &'static str, Color) {
     if k == Kind::Image {
         ("\u{25A3}", "IMG", Color::Green)
@@ -98,8 +97,8 @@ fn split_gallery(r: Rect) -> (Rect, Option<Rect>) {
     }
 }
 
-/// Zona interior donde se dibuja la vista previa (para pedir a chafa el tamano exacto).
-/// Usa exactamente el mismo layout que `draw`.
+/// Inner area where the preview is drawn (to ask chafa for the exact size).
+/// Uses exactly the same layout as `draw`.
 pub fn preview_area(full: Rect) -> Option<Rect> {
     let body = body_rows(full)[1];
     let (_, right) = split_gallery(body);
@@ -124,8 +123,8 @@ pub fn draw(f: &mut Frame, app: &App) {
 
 fn draw_header(f: &mut Frame, r: Rect, app: &App) {
     let title = match app.screen {
-        Screen::Browser => "GALERIA / explorar",
-        Screen::Gallery => "GALERIA",
+        Screen::Browser => "GALLERY / browse",
+        Screen::Gallery => "GALLERY",
     };
     let used = title.chars().count() + 3;
     let path = clip(
@@ -191,7 +190,7 @@ fn draw_browser(f: &mut Frame, r: Rect, app: &App) {
     }
     if app.dirs.is_empty() && app.files.is_empty() {
         items.push(ListItem::new(Span::styled(
-            "  (carpeta vac\u{ed}a) \u{2014} Bksp sube, Tab cambia de ra\u{ed}z",
+            "  (empty folder) \u{2014} Bksp goes up, Tab switches root",
             Style::default().fg(DIM),
         )));
     }
@@ -203,7 +202,7 @@ fn draw_browser(f: &mut Frame, r: Rect, app: &App) {
             v += 1;
         }
     }
-    let title = format!("{} carpetas  -  aqui: {i} img, {v} vid", app.dirs.len());
+    let title = format!("{} folders  -  here: {i} img, {v} vid", app.dirs.len());
     let list = List::new(items)
         .block(block(&title))
         .highlight_style(sel_style());
@@ -242,14 +241,14 @@ fn draw_file_list(f: &mut Frame, r: Rect, app: &App) {
         })
         .collect();
     let sort = if app.sort == Sort::Name {
-        "nombre"
+        "name"
     } else {
-        "fecha"
+        "date"
     };
-    let title = format!("{} archivos  -  orden: {sort}", app.files.len());
+    let title = format!("{} files  -  sort: {sort}", app.files.len());
     let list = if items.is_empty() {
         List::new(vec![ListItem::new(Span::styled(
-            "  (sin medios en esta carpeta)",
+            "  (no media in this folder)",
             Style::default().fg(DIM),
         ))])
     } else {
@@ -266,13 +265,13 @@ fn draw_file_list(f: &mut Frame, r: Rect, app: &App) {
 }
 
 fn draw_detail(f: &mut Frame, r: Rect, app: &App) {
-    let blk = block("vista previa");
+    let blk = block("preview");
     let inner = blk.inner(r);
     f.render_widget(blk, r);
     let Some(m) = app.selected_file() else {
         return;
     };
-    // vista previa de chafa si coincide con el archivo y tamano actuales
+    // chafa preview if it matches the current file and size
     if let Some(p) = &app.preview {
         if p.key == (m.path.clone(), inner.width, inner.height) {
             f.render_widget(Paragraph::new(p.lines.clone()), inner);
@@ -280,7 +279,7 @@ fn draw_detail(f: &mut Frame, r: Rect, app: &App) {
         }
     }
     let kind = if m.kind == Kind::Image {
-        "imagen"
+        "image"
     } else {
         "video"
     };
@@ -290,22 +289,22 @@ fn draw_detail(f: &mut Frame, r: Rect, app: &App) {
             Style::default().add_modifier(Modifier::BOLD),
         )),
         Line::raw(""),
-        Line::from(format!("Tipo      {kind}")),
-        Line::from(format!("Tamano    {}", human_size(m.size))),
-        Line::from(format!("Fecha     {}", fmt_date(m.mtime))),
+        Line::from(format!("Type      {kind}")),
+        Line::from(format!("Size      {}", human_size(m.size))),
+        Line::from(format!("Date      {}", fmt_date(m.mtime))),
     ];
     if let Some(Some(d)) = app.durations.get(&m.path) {
-        lines.push(Line::from(format!("Duracion  {d}")));
+        lines.push(Line::from(format!("Duration  {d}")));
     }
     lines.push(Line::raw(""));
     let hint = if m.kind == Kind::Video {
-        "Los videos no tienen vista previa."
+        "Videos have no preview."
     } else if !app.have_chafa {
-        "Instala chafa para ver vista previa (apt install chafa)."
+        "Install chafa for previews (apt install chafa)."
     } else if !app.cfg.preview {
-        "Vista previa desactivada (preview: false)."
+        "Preview disabled (preview: false)."
     } else {
-        "Generando vista previa..."
+        "Generating preview..."
     };
     lines.push(Line::from(Span::styled(hint, Style::default().fg(DIM))));
     f.render_widget(Paragraph::new(lines), inner);
@@ -325,10 +324,7 @@ fn draw_status(f: &mut Frame, r: Rect, app: &App) {
         ))
     } else if app.screen == Screen::Gallery {
         Paragraph::new(Span::styled(
-            clip(
-                " mpv: q salir  espacio pausa  </> +-5s  f pantalla completa",
-                w,
-            ),
+            clip(" mpv: q quit  space pause  </> +-5s  f fullscreen", w),
             Style::default().fg(DIM),
         ))
     } else {
@@ -337,28 +333,28 @@ fn draw_status(f: &mut Frame, r: Rect, app: &App) {
     f.render_widget(p, r);
 }
 
-/// Teclas del pie con prioridad: 0 = nunca se descarta, mayor = se descarta antes.
+/// Footer keys with priority: 0 = never dropped, higher = dropped first.
 fn footer_keys(screen: Screen) -> &'static [(&'static str, &'static str, u8)] {
     match screen {
         Screen::Browser => &[
-            ("Enter", "entrar/reproducir", 1),
-            ("o", "solo medios", 1),
-            ("?", "ayuda", 0),
-            ("q", "salir", 0),
-            ("Bksp", "subir", 1),
-            ("Tab", "ra\u{ed}z", 2),
-            (".", "ocultos", 2),
+            ("Enter", "enter/play", 1),
+            ("o", "media only", 1),
+            ("?", "help", 0),
+            ("q", "quit", 0),
+            ("Bksp", "up", 1),
+            ("Tab", "root", 2),
+            (".", "hidden", 2),
         ],
         Screen::Gallery => &[
-            ("Enter", "reproducir", 1),
-            ("p", "presentaci\u{f3}n", 1),
-            ("?", "ayuda", 0),
-            ("Esc", "carpetas", 1),
-            ("q", "salir", 0),
-            ("l", "bucle", 2),
-            ("r", "aleatorio", 2),
-            ("s", "orden", 2),
-            (".", "ocultos", 2),
+            ("Enter", "play", 1),
+            ("p", "slideshow", 1),
+            ("?", "help", 0),
+            ("Esc", "folders", 1),
+            ("q", "quit", 0),
+            ("l", "loop", 2),
+            ("r", "shuffle", 2),
+            ("s", "sort", 2),
+            (".", "hidden", 2),
         ],
     }
 }
@@ -382,7 +378,7 @@ fn draw_footer(f: &mut Frame, r: Rect, app: &App) {
             .map(|((k, d, _), _)| footer_len(k, d, compact))
             .sum()
     };
-    // descartar primero las menos importantes (y, a igual prioridad, las ultimas)
+    // drop the least important first (and, at equal priority, the last ones)
     while total(&keep, false) > width {
         let victim = all
             .iter()
@@ -395,7 +391,7 @@ fn draw_footer(f: &mut Frame, r: Rect, app: &App) {
             None => break,
         }
     }
-    // si ni las esenciales caben con descripcion, mostrar solo las teclas
+    // if not even the essential ones fit with descriptions, show only the keys
     let compact = total(&keep, false) > width;
     let mut spans = Vec::new();
     for ((k, d, _), kept) in all.iter().zip(&keep) {
@@ -415,28 +411,28 @@ fn draw_footer(f: &mut Frame, r: Rect, app: &App) {
 
 fn help_lines() -> Vec<(&'static str, &'static str)> {
     vec![
-        ("", "NAVEGADOR"),
-        ("Enter/Der/l", "entrar a carpeta o reproducir archivo"),
-        ("Bksp/Izq/h", "subir de carpeta"),
-        ("o / Espacio", "abrir galeria (solo medios)"),
-        ("Tab", "cambiar de raiz"),
-        ("", "GALERIA"),
-        ("Enter", "reproducir seleccionado"),
-        ("p", "presentacion"),
-        ("l / r", "bucle / aleatorio"),
-        ("s", "orden nombre/fecha"),
-        ("Esc/b/Bksp", "volver a carpetas"),
-        ("", "AMBAS"),
-        ("Arriba/Abajo j k", "mover; PgUp/PgDn/Home/End"),
-        (".", "mostrar/ocultar ocultos"),
-        ("? / F1 / q", "ayuda / salir"),
-        ("", "MPV (reproduciendo)"),
-        ("q", "salir y volver"),
-        ("espacio", "pausa"),
-        ("Izq/Der", "buscar -/+5 s"),
-        ("m", "mute (silenciar)"),
-        ("9 / 0", "bajar / subir volumen"),
-        ("f", "pantalla completa"),
+        ("", "BROWSER"),
+        ("Enter/Right/l", "enter folder or play file"),
+        ("Bksp/Left/h", "go up one folder"),
+        ("o / Space", "open gallery (media only)"),
+        ("Tab", "switch root"),
+        ("", "GALLERY"),
+        ("Enter", "play selected"),
+        ("p", "slideshow"),
+        ("l / r", "loop / shuffle"),
+        ("s", "sort by name/date"),
+        ("Esc/b/Bksp", "back to folders"),
+        ("", "BOTH"),
+        ("Up/Down j k", "move; PgUp/PgDn/Home/End"),
+        (".", "show/hide hidden files"),
+        ("? / F1 / q", "help / quit"),
+        ("", "MPV (playing)"),
+        ("q", "quit and return"),
+        ("space", "pause"),
+        ("Left/Right", "seek -/+5 s"),
+        ("m", "mute"),
+        ("9 / 0", "volume down / up"),
+        ("f", "fullscreen"),
     ]
 }
 
@@ -473,7 +469,7 @@ fn draw_help(f: &mut Frame, area: Rect) {
         .collect();
     f.render_widget(Clear, r);
     f.render_widget(
-        Paragraph::new(lines).block(block("ayuda - cualquier tecla cierra")),
+        Paragraph::new(lines).block(block("help - any key closes")),
         r,
     );
 }
@@ -499,39 +495,36 @@ mod tests {
     }
 
     #[test]
-    fn galeria_80x24_y_170x48() {
+    fn gallery_80x24_and_170x48() {
         let app = App::for_test(Screen::Gallery);
         let s = render(&app, 80, 24);
-        assert!(s.contains("GALERIA"));
-        assert!(s.contains("foto_00.jpg"));
+        assert!(s.contains("GALLERY"));
+        assert!(s.contains("photo_00.jpg"));
         assert!(s.contains("Enter"));
-        assert!(s.contains("mpv: q salir"));
+        assert!(s.contains("mpv: q quit"));
         let s = render(&app, 170, 48);
-        assert!(s.contains("vista previa"));
-        assert!(s.contains("Tipo"));
-        assert!(s.contains("foto_00.jpg"));
+        assert!(s.contains("preview"));
+        assert!(s.contains("Type"));
+        assert!(s.contains("photo_00.jpg"));
     }
 
     #[test]
-    fn navegador_80x24_y_170x48() {
+    fn browser_80x24_and_170x48() {
         let mut app = App::for_test(Screen::Browser);
-        app.cwd = "/srv/pantalla/sub".into();
+        app.cwd = "/srv/media/sub".into();
         for (w, h) in [(80, 24), (170, 48)] {
             let s = render(&app, w, h);
-            assert!(s.contains("explorar"));
-            assert!(s.contains("carpeta_3"));
+            assert!(s.contains("browse"));
+            assert!(s.contains("folder_3"));
             assert!(s.contains("9 img  3 vid"));
             assert!(s.contains(".."));
-            assert!(
-                s.contains("foto_00.jpg"),
-                "el navegador debe listar archivos"
-            );
+            assert!(s.contains("photo_00.jpg"), "the browser must list files");
             assert!(s.contains("VID"));
         }
     }
 
     #[test]
-    fn pie_conserva_ayuda_y_salir() {
+    fn footer_keeps_help_and_quit() {
         for scr in [Screen::Browser, Screen::Gallery] {
             let app = App::for_test(scr);
             for w in [80u16, 60, 40, 24] {
@@ -542,24 +535,24 @@ mod tests {
             }
         }
         let s = render(&App::for_test(Screen::Browser), 80, 24);
-        assert!(s.contains("solo medios"));
-        assert!(!s.contains("abrir galeria"));
+        assert!(s.contains("media only"));
+        assert!(!s.contains("open gallery"));
     }
 
     #[test]
-    fn ayuda_overlay() {
+    fn help_overlay() {
         let mut app = App::for_test(Screen::Gallery);
         app.help = true;
         let s = render(&app, 80, 24);
         assert!(s.contains("mute"));
-        assert!(s.contains("pantalla completa"));
-        assert!(s.contains("NAVEGADOR") && s.contains("MPV"));
+        assert!(s.contains("fullscreen"));
+        assert!(s.contains("BROWSER") && s.contains("MPV"));
         app.screen = Screen::Browser;
         assert!(render(&app, 80, 24).contains("mute"));
     }
 
     #[test]
-    fn glifos_por_tipo_y_ancho_de_celda() {
+    fn glyphs_per_kind_and_cell_width() {
         let mut app = App::for_test(Screen::Browser);
         let s = render(&app, 80, 24);
         assert!(s.contains('\u{25A3}') && s.contains('\u{25B6}'));
@@ -573,28 +566,28 @@ mod tests {
     }
 
     #[test]
-    fn carpeta_vacia_guiada() {
+    fn empty_folder_shows_guidance() {
         let mut app = App::for_test(Screen::Browser);
         app.dirs.clear();
         app.files.clear();
         let s = render(&app, 80, 24);
-        assert!(s.contains("carpeta vac\u{ed}a"));
-        assert!(s.contains("Bksp sube, Tab cambia de ra\u{ed}z"));
+        assert!(s.contains("empty folder"));
+        assert!(s.contains("Bksp goes up, Tab switches root"));
     }
 
     #[test]
-    fn barra_de_error_y_tamanos_minimos() {
+    fn error_bar_and_tiny_sizes() {
         let mut app = App::for_test(Screen::Gallery);
-        app.error = Some("no se encontro 'mpv': instalar con  apt install mpv".into());
+        app.error = Some("'mpv' not found: install it with  apt install mpv".into());
         let s = render(&app, 80, 24);
         assert!(s.contains("apt install mpv"));
-        // terminales diminutas no deben entrar en panico
+        // tiny terminals must not panic
         let _ = render(&app, 20, 5);
         let _ = render(&app, 1, 1);
     }
 
     #[test]
-    fn fechas() {
+    fn dates() {
         assert_eq!(fmt_date(UNIX_EPOCH), "1970-01-01");
         assert_eq!(
             fmt_date(UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000)),
@@ -603,7 +596,7 @@ mod tests {
     }
 
     #[test]
-    fn area_de_vista_previa() {
+    fn preview_area_size() {
         assert!(preview_area(Rect::new(0, 0, 80, 24)).is_none());
         let a = preview_area(Rect::new(0, 0, 170, 48)).unwrap();
         assert!(a.width > 60 && a.height > 30);

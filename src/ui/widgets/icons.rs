@@ -54,8 +54,8 @@ impl Icons {
                 brightness: "\u{f185} ", // 
                 alert_crit: "\u{f06d} ", // 
                 alert_warn: "\u{f071} ", // 
-                online: "\u{f111} ",     // círculo lleno
-                offline: "\u{f10c} ",    // círculo vacío
+                online: "\u{f111} ",     // filled circle
+                offline: "\u{f10c} ",    // empty circle
                 key: "\u{f11c} ",        // 
                 bullet: "\u{f111} ",     // 
             },
@@ -69,7 +69,7 @@ impl Icons {
                 fog: "≡ ",
                 temp: "T: ",
                 humidity: "Hum: ",
-                wind: "Viento: ",
+                wind: "Wind: ",
                 calendar: "📅 ",
                 server: "🖥 ",
                 cpu: "⚡ ",
@@ -88,29 +88,29 @@ impl Icons {
                 offline: "○ ",
             },
             _ => Self {
-                // ascii puro
+                // plain ASCII
                 clock: "",
-                sun: "[Sol] ",
-                cloud: "[Nub] ",
-                rain: "[Lluvia] ",
-                snow: "[Nieve] ",
-                storm: "[Rayo] ",
-                fog: "[Niebla] ",
+                sun: "[Sun] ",
+                cloud: "[Cloud] ",
+                rain: "[Rain] ",
+                snow: "[Snow] ",
+                storm: "[Storm] ",
+                fog: "[Fog] ",
                 temp: "Temp: ",
                 humidity: "Hum: ",
-                wind: "Viento: ",
-                calendar: "[Agenda] ",
+                wind: "Wind: ",
+                calendar: "[Cal] ",
                 server: "[HOST] ",
                 cpu: "CPU: ",
                 ram: "RAM: ",
-                disk: "DISCO: ",
-                net: "RED: ",
+                disk: "DISK: ",
+                net: "NET: ",
                 net_up: "TX: ",
                 net_down: "RX: ",
                 docker: "Docker: ",
-                brightness: "Brillo: ",
-                alert_crit: "[CRITICO] ",
-                alert_warn: "[AVISO] ",
+                brightness: "Bright: ",
+                alert_crit: "[CRIT] ",
+                alert_warn: "[WARN] ",
                 key: ">> ",
                 bullet: "- ",
                 online: "[ON] ",

@@ -1,9 +1,9 @@
 # gestionado-por: sentinux-deploy
-# Configuración de la galería en nodo2 (la gestiona deploy/hosts/nodo2/etc/sentinux/galeria.yaml).
-# Para editarla a mano en el host, quita la primera línea (marca) y el deploy dejará de tocarla.
-roots: ["/mnt/almacen", "/srv/pantalla", "/mnt"]
-default_dir: "/mnt/almacen"
+# Gallery configuration on nodo2 (managed from deploy/hosts/nodo2/etc/sentinux/galeria.yaml).
+# To edit it by hand on the host, remove the first line (marker) and deploy will stop touching it.
+roots: ["/mnt/storage", "/srv/media", "/mnt"]
+default_dir: "/mnt/storage"
 vo: sdl
 mpv_extra: ["--ao=alsa", "--mute=yes", "--hwdec=no", "--framedrop=decoder+vo", "--vd-lavc-fast", "--vd-lavc-skiploopfilter=all"]
-# Ejemplo para un equipo antiguo sin decodificacion por hardware: HEVC 1080p no va en tiempo real.
+# Example for an old machine without hardware decoding: 1080p HEVC does not play in real time.
 sw_decode_max_height: 720

@@ -1,18 +1,18 @@
-//! Bucle principal del kiosk y supervisor de colectores.
+//! Main kiosk loop and collector supervisor.
 //!
-//! Ningún colector corre dentro del bucle: cada uno es una tarea tokio con su
-//! propio timer (`MissedTickBehavior::Skip`) que manda el resultado por el bus
-//! de eventos (`AppEvent::Data`). El bucle solo aplica resultados y dibuja, así
-//! que un nodo caído, un NFS colgado o un addon lento nunca congelan las teclas.
+//! No collector runs inside the loop: each one is a tokio task with its own timer
+//! (`MissedTickBehavior::Skip`) that sends its result over the event bus
+//! (`AppEvent::Data`). The loop only applies results and draws, so a down node, a hung
+//! NFS mount or a slow addon never freezes the keyboard.
 //!
-//! Guarda "ya en curso": cada colector tiene una bandera "resultado sin aplicar".
-//! El colector la levanta al enviar y el bucle la baja al aplicar; mientras esté
-//! levantada el colector se salta sus ticks. Así nunca hay más de un resultado
-//! por colector en cola, aunque el bucle se atrase.
+//! "Already in flight" guard: each collector has an "unapplied result" flag. The
+//! collector raises it when sending and the loop clears it when applying; while it is
+//! raised the collector skips its ticks. So there is never more than one queued result
+//! per collector, even if the loop falls behind.
 //!
-//! Recarga de configuración: `Supervisor::restart` aborta el juego de colectores
-//! y lanza otro con la configuración nueva y una `generation` nueva; los
-//! resultados que todavía vinieran del juego anterior se descartan.
+//! Config reload: `Supervisor::restart` aborts the current set of collectors and starts
+//! a new one with the new config and a new `generation`; results still arriving from
+//! the previous set are discarded.
 
 use crate::app::App;
 use crate::collectors::{
@@ -33,13 +33,13 @@ use tokio::sync::Mutex as AsyncMutex;
 use tokio::task::JoinHandle;
 use tokio::time::{interval, MissedTickBehavior};
 
-/// Lo que necesita una tarea colectora para entregar resultados.
+/// What a collector task needs to deliver results.
 #[derive(Clone)]
 pub struct CollectorCtx {
     tx: UnboundedSender<AppEvent>,
     pub generation: u64,
-    /// Una bandera "resultado sin aplicar" por colector (propia de esta generación:
-    /// una tarea vieja que todavía no se canceló no puede bloquear a la nueva)
+    /// One "unapplied result" flag per collector, owned by this generation (an old
+    /// task that has not been cancelled yet cannot block the new one)
     pending: Arc<[AtomicBool; CollectorKind::COUNT]>,
 }
 
@@ -52,12 +52,12 @@ impl CollectorCtx {
         }
     }
 
-    /// El último resultado de `kind` todavía no se aplicó.
+    /// The last result of `kind` has not been applied yet.
     pub fn busy(&self, kind: CollectorKind) -> bool {
         self.pending[kind.index()].load(Ordering::Acquire)
     }
 
-    /// Entrega un resultado. Devuelve false si el bucle ya terminó.
+    /// Delivers a result. Returns false if the loop has already ended.
     pub fn emit(&self, update: DataUpdate) -> bool {
         self.pending[update.kind().index()].store(true, Ordering::Release);
         self.tx
@@ -68,13 +68,13 @@ impl CollectorCtx {
             .is_ok()
     }
 
-    /// El bucle aplicó el resultado de `kind`: el colector puede volver a medir.
+    /// The loop applied the result of `kind`: the collector may measure again.
     pub fn applied(&self, kind: CollectorKind) {
         self.pending[kind.index()].store(false, Ordering::Release);
     }
 }
 
-/// Estado previo que algunos colectores usan para conservar lo último válido.
+/// Previous state some collectors use to keep their last valid result.
 #[derive(Clone, Default)]
 pub struct Seed {
     pub remote_nodes: Vec<RemoteNodeMetrics>,
@@ -92,11 +92,11 @@ impl Seed {
     }
 }
 
-/// Lanza las tareas colectoras para una configuración. En producción es
-/// [`spawn_collectors`]; los tests inyectan colectores falsos.
+/// Spawns the collector tasks for a config. In production this is
+/// [`spawn_collectors`]; tests inject fake collectors.
 pub type Spawner = dyn Fn(&AppConfig, &CollectorCtx, Seed) -> Vec<JoinHandle<()>>;
 
-/// Intervalos efectivos (con los mínimos de siempre).
+/// Effective intervals (with their minimums applied).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Intervals {
     pub system: Duration,
@@ -112,12 +112,10 @@ pub struct Intervals {
 impl Intervals {
     pub fn from_config(c: &AppConfig) -> Self {
         let s = |v: u64, min: u64| Duration::from_secs(v.max(min));
-        // Perfil de bajo consumo: suelos de 2 s para sistema y red
+        // Low-power profile: 2 s floor for system and network
         let lp = |min: u64| if c.ui.low_power { min.max(2) } else { min };
         Self {
             system: s(c.system.update_interval_sec, lp(1)),
-            // Antes la red se medía en el tick de sistema; ahora respeta su propio
-            // `network.update_interval_sec` (por defecto también 1 s)
             network: s(c.network.update_interval_sec, lp(1)),
             disks: s(c.storage.update_interval_sec, 5),
             weather: s(c.weather.update_interval_sec, 60),
@@ -129,8 +127,8 @@ impl Intervals {
     }
 }
 
-/// Configuración de sistema efectiva: aplica el perfil `ui.low_power`
-/// (sistema >= 2 s, procesos >= 5 s) sin tocar la configuración del usuario.
+/// Effective system config: applies the `ui.low_power` profile
+/// (system >= 2 s, processes >= 5 s) without touching the user's config.
 pub fn effective_system_config(c: &AppConfig) -> crate::config::SystemConfig {
     let mut s = c.system.clone();
     if c.ui.low_power {
@@ -140,8 +138,8 @@ pub fn effective_system_config(c: &AppConfig) -> crate::config::SystemConfig {
     s
 }
 
-/// Bucle de un colector: tick (el primero es inmediato: carga inicial async),
-/// se salta el tick si el resultado anterior sigue sin aplicar, mide y envía.
+/// Collector loop: tick (the first one is immediate, for the async initial load), skip
+/// the tick if the previous result is still unapplied, measure and send.
 pub async fn periodic<F, Fut>(ctx: CollectorCtx, kind: CollectorKind, period: Duration, mut f: F)
 where
     F: FnMut() -> Fut,
@@ -162,20 +160,19 @@ where
     }
 }
 
-/// Colectores reales.
+/// Real collectors.
 pub fn spawn_collectors(cfg: &AppConfig, ctx: &CollectorCtx, seed: Seed) -> Vec<JoinHandle<()>> {
     let iv = Intervals::from_config(cfg);
     let mut handles = Vec::new();
 
-    // Sistema (sysinfo + Docker): síncrono, va entero a spawn_blocking. `periodic`
-    // espera el JoinHandle, así que mientras una medición siga en el hilo
-    // bloqueante no se lanza otra de esta generación (el `busy` cubre el
-    // resultado sin aplicar). Limitación conocida: tras `restart` la tarea vieja
-    // se aborta pero un hilo bloqueante ya en marcha no se puede cancelar y
-    // convive hasta terminar (acotado: Docker tiene plazo de 3 s); el colector
-    // nuevo tiene su propio estado. El
-    // colector se crea dentro del hilo bloqueante (la primera lectura de
-    // procesos es lenta en CPUs modestas).
+    // System (sysinfo + Docker) is synchronous and runs entirely in spawn_blocking.
+    // `periodic` awaits the JoinHandle, so while a measurement is still on the blocking
+    // thread no other one of this generation starts (`busy` covers the unapplied
+    // result). Known limitation: after `restart` the old task is aborted, but a blocking
+    // thread already running cannot be cancelled and lives on until it finishes
+    // (bounded: Docker has a 3 s deadline); the new collector has its own state. The
+    // collector is created inside the blocking thread (the first process scan is slow
+    // on modest CPUs).
     {
         let sys_cfg = effective_system_config(cfg);
         let docker_cfg = cfg.docker.clone();
@@ -189,7 +186,9 @@ pub fn spawn_collectors(cfg: &AppConfig, ctx: &CollectorCtx, seed: Seed) -> Vec<
                 let (sys_cfg, docker_cfg) = (sys_cfg.clone(), docker_cfg.clone());
                 async move {
                     tokio::task::spawn_blocking(move || {
-                        let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+                        let mut guard = state
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
                         let collector =
                             guard.get_or_insert_with(|| SystemCollector::new(sys_cfg, docker_cfg));
                         DataUpdate::System(Box::new(collector.collect()))
@@ -201,7 +200,7 @@ pub fn spawn_collectors(cfg: &AppConfig, ctx: &CollectorCtx, seed: Seed) -> Vec<
         )));
     }
 
-    // Red (tráfico + latencia TCP con timeout propio)
+    // Network (traffic + TCP latency with its own timeout)
     {
         let state = Arc::new(AsyncMutex::new(NetCollector::new(cfg.network.clone())));
         handles.push(tokio::spawn(periodic(
@@ -218,7 +217,7 @@ pub fn spawn_collectors(cfg: &AppConfig, ctx: &CollectorCtx, seed: Seed) -> Vec<
         )));
     }
 
-    // Discos (cada montaje en su spawn_blocking, con circuit breaker)
+    // Disks (each mount in its own spawn_blocking, with a circuit breaker)
     {
         let disks = Arc::new(DiskCollector::new(cfg.storage.clone()));
         handles.push(tokio::spawn(periodic(
@@ -232,7 +231,6 @@ pub fn spawn_collectors(cfg: &AppConfig, ctx: &CollectorCtx, seed: Seed) -> Vec<
         )));
     }
 
-    // Clima
     {
         let weather = Arc::new(WeatherCollector::new(
             cfg.weather.clone(),
@@ -252,7 +250,7 @@ pub fn spawn_collectors(cfg: &AppConfig, ctx: &CollectorCtx, seed: Seed) -> Vec<
         )));
     }
 
-    // Calendario (archivo local; igual se lee fuera del hilo del runtime)
+    // Calendar (local file, still read off the runtime thread)
     {
         let calendar = Arc::new(CalendarCollector::new(cfg.calendar.clone()));
         handles.push(tokio::spawn(periodic(
@@ -272,7 +270,7 @@ pub fn spawn_collectors(cfg: &AppConfig, ctx: &CollectorCtx, seed: Seed) -> Vec<
         )));
     }
 
-    // Nodos remotos: conserva su último resultado para la próxima consulta
+    // Remote nodes: keep the last result for the next poll
     {
         let remote = Arc::new(RemoteNodeCollector::new(cfg.remote_nodes.clone()));
         let last = Arc::new(AsyncMutex::new(seed.remote_nodes));
@@ -292,9 +290,8 @@ pub fn spawn_collectors(cfg: &AppConfig, ctx: &CollectorCtx, seed: Seed) -> Vec<
         )));
     }
 
-    // Addons: planificador propio (intervalo y timeout por addon, redescubre
-    // cada `addons.update_interval_sec`); se consulta cada segundo y solo
-    // emite cuando algo cambió
+    // Addons: own scheduler (per-addon interval and timeout, rediscovery every
+    // `addons.update_interval_sec`); polled every second and only emits on changes
     if cfg.addons.enabled {
         let addons = Arc::new(AddonCollector::new(cfg.addons.clone()).with_seed(&seed.addons));
         handles.push(tokio::spawn(periodic(
@@ -308,7 +305,7 @@ pub fn spawn_collectors(cfg: &AppConfig, ctx: &CollectorCtx, seed: Seed) -> Vec<
         )));
     }
 
-    // Feed del asistente (el cliente HTTP es del FeedCollector)
+    // Assistant feed (the HTTP client belongs to FeedCollector)
     let feed = FeedCollector::new(&cfg.assistant, &cfg.remote_nodes);
     if feed.is_configured() {
         let feed = Arc::new(feed);
@@ -332,7 +329,7 @@ pub fn spawn_collectors(cfg: &AppConfig, ctx: &CollectorCtx, seed: Seed) -> Vec<
     handles
 }
 
-/// Dueño del juego de colectores vigente.
+/// Owner of the current set of collectors.
 pub struct Supervisor {
     ctx: CollectorCtx,
     handles: Vec<JoinHandle<()>>,
@@ -349,14 +346,14 @@ impl Supervisor {
         self.ctx.generation
     }
 
-    /// Aborta los colectores actuales y lanza otros con la configuración de `app`.
+    /// Aborts the current collectors and starts new ones with `app`'s config.
     pub fn restart(&mut self, app: &App, spawner: &Spawner) {
         self.abort_all();
         self.ctx = CollectorCtx::new(self.ctx.tx.clone(), self.ctx.generation + 1);
         self.handles = spawner(&app.config, &self.ctx, Seed::from_app(app));
     }
 
-    /// true si el resultado es de la generación vigente (y lo marca aplicado).
+    /// True if the result belongs to the current generation (and marks it applied).
     fn accept(&self, generation: u64, kind: CollectorKind) -> bool {
         if generation != self.ctx.generation {
             return false;
@@ -378,19 +375,19 @@ impl Drop for Supervisor {
     }
 }
 
-/// Cómo terminó el bucle.
+/// How the loop ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoopExit {
-    /// Salida normal (q/Esc, señal o fin del bus)
+    /// Normal exit (q/Esc, signal or end of the event bus)
     Quit,
-    /// Reinicio del proceso pedido desde Config (Ctrl+R): quien llama restaura
-    /// la terminal y hace exec del propio binario
+    /// Process restart requested from Config (Ctrl+R): the caller restores the
+    /// terminal and re-execs its own binary
     Reexec,
 }
 
-/// Bucle principal: dibuja, espera un evento, lo aplica. Nunca espera a un colector.
+/// Main loop: draw, wait for an event, apply it. Never waits on a collector.
 ///
-/// `on_tick` corre en cada tick (el kiosk real manda el pulso del inhibidor de consola).
+/// `on_tick` runs on every tick (the real kiosk sends the console inhibitor heartbeat).
 pub async fn run_loop<B: Backend>(
     terminal: &mut Terminal<B>,
     app: &mut App,
@@ -409,7 +406,7 @@ pub async fn run_loop<B: Backend>(
     .await
 }
 
-/// Como [`run_loop`], con la forma de ceder la terminal a los addons de vista.
+/// Like [`run_loop`], with the way to hand the terminal over to view addons.
 pub async fn run_loop_with<B: Backend>(
     terminal: &mut Terminal<B>,
     app: &mut App,
@@ -422,8 +419,8 @@ pub async fn run_loop_with<B: Backend>(
     let tick_period = events.tick_period();
     let mut lag = crate::events::LagTracker::new();
     let mut sampler = crate::self_metrics::SelfSampler::new(Duration::from_secs(5));
-    // El tick de 250 ms solo redibuja si cambió el segundo mostrado (reloj); los
-    // demás eventos traen datos nuevos y siempre redibujan.
+    // The 250 ms tick only redraws when the displayed second (clock) changed; other
+    // events bring new data and always redraw.
     let mut needs_draw = true;
     let mut last_draw_second = 0;
     while app.running {
@@ -462,15 +459,15 @@ pub async fn run_loop_with<B: Backend>(
             AppEvent::InputError(msg) => app.report_input_error(msg),
             AppEvent::InputRecovered => app.clear_input_error(),
             AppEvent::Shutdown(signal) => {
-                app.log_notice(format!("{signal} recibido: saliendo"));
+                app.log_notice(format!("{signal} received: exiting"));
                 app.running = false;
             }
         }
 
         if let Some(spec) = app.take_view_request() {
-            // U11: cuadro "Abriendo <nombre>…" antes de ceder la terminal (mpv puede tardar).
+            // Draw the "Opening <name>…" box before handing over the terminal (mpv can be slow).
             terminal.draw(|f| crate::ui::render(f, app))?;
-            // Los colectores siguen en sus tareas; el bucle espera a la vista
+            // Collectors keep running in their tasks; the loop waits for the view
             let env = crate::addons::exec::ExecEnv::new(&app.config.addons);
             let result =
                 crate::addons::view::hand_over(terminal, handoff, events.input(), &env, &spec)
@@ -489,9 +486,9 @@ pub async fn run_loop_with<B: Backend>(
     Ok(LoopExit::Quit)
 }
 
-/// Durante una vista la terminal está en modo cocido: un Ctrl+C dentro del
-/// programa también llega al kiosk (mismo grupo de primer plano) como SIGINT.
-/// Ese SIGINT era para la vista, no para salir del kiosk: se descarta.
+/// During a view the terminal is in cooked mode: a Ctrl+C inside the program also
+/// reaches the kiosk (same foreground process group) as SIGINT. That SIGINT was meant
+/// for the view, not to quit the kiosk, so it is discarded.
 fn drop_terminal_sigint(events: &mut EventHandler) {
     let mut keep = Vec::new();
     while let Ok(ev) = events.rx.try_recv() {
@@ -536,7 +533,7 @@ mod tests {
         Terminal::new(TestBackend::new(120, 40)).unwrap()
     }
 
-    /// Nodo remoto que tarda 60 s en responder (red caída con timeout largo).
+    /// Remote node that takes 60 s to answer (network down with a long timeout).
     fn slow_node_spawner(cfg: &AppConfig, ctx: &CollectorCtx, _seed: Seed) -> Vec<JoinHandle<()>> {
         let id = cfg
             .remote_nodes
@@ -555,7 +552,7 @@ mod tests {
                     Some(DataUpdate::RemoteNodes(vec![
                         RemoteNodeMetrics::new_offline(
                             id,
-                            "lento".into(),
+                            "slow".into(),
                             "10.0.0.9:9095".into(),
                             true,
                         ),
@@ -571,18 +568,18 @@ mod tests {
         let mut events = EventHandler::without_input();
         let tx = events.sender();
         let start = tokio::time::Instant::now();
-        tx.send(key(KeyCode::Char('s'))).unwrap(); // al salvapantallas
-        tx.send(key(KeyCode::Char('x'))).unwrap(); // cualquier tecla despierta
-        tx.send(key(KeyCode::Char('q'))).unwrap(); // salir
-        tx.send(key(KeyCode::Char('q'))).unwrap(); // confirma la salida
+        tx.send(key(KeyCode::Char('s'))).unwrap(); // to the screensaver
+        tx.send(key(KeyCode::Char('x'))).unwrap(); // any key wakes it
+        tx.send(key(KeyCode::Char('q'))).unwrap(); // quit
+        tx.send(key(KeyCode::Char('q'))).unwrap(); // confirm quit
         let mut term = terminal();
         let exit = run_loop(&mut term, &mut app, &mut events, &slow_node_spawner, || {})
             .await
             .unwrap();
         assert_eq!(exit, LoopExit::Quit);
         assert!(!app.running);
-        // Con el reloj pausado, si el bucle hubiera esperado al nodo habría
-        // avanzado 60 s antes de procesar las teclas
+        // With the clock paused, had the loop waited for the node it would have
+        // advanced 60 s before processing the keys
         assert!(
             start.elapsed() < Duration::from_secs(1),
             "{:?}",
@@ -605,7 +602,7 @@ mod tests {
                 async { Some(DataUpdate::Disks(Vec::new())) }
             },
         ));
-        // 10 s sin que el bucle aplique nada: una sola medición en cola
+        // 10 s without the loop applying anything: a single queued measurement
         tokio::time::sleep(Duration::from_secs(10)).await;
         assert_eq!(*calls.lock().unwrap(), 1);
         assert!(matches!(
@@ -613,7 +610,7 @@ mod tests {
             Ok(AppEvent::Data { generation: 7, .. })
         ));
         assert!(rx.try_recv().is_err());
-        // Aplicado: en el siguiente tick vuelve a medir
+        // Applied: it measures again on the next tick
         ctx.applied(CollectorKind::Disks);
         tokio::time::sleep(Duration::from_millis(1500)).await;
         assert_eq!(*calls.lock().unwrap(), 2);
@@ -644,7 +641,7 @@ mod tests {
         let mut events = EventHandler::without_input();
         let tx = events.sender();
 
-        // Registra la configuración con que se lanzó cada juego de colectores
+        // Record the config each set of collectors was started with
         let seen: Arc<Mutex<Vec<(u64, Intervals, String)>>> = Default::default();
         let s = seen.clone();
         let spawner = move |cfg: &AppConfig, ctx: &CollectorCtx, _seed: Seed| {
@@ -656,7 +653,7 @@ mod tests {
             Vec::new()
         };
 
-        // Config: cambiar el tema en el borrador y guardar (s) => aplica sin reiniciar
+        // Open the Config view
         tx.send(key(KeyCode::Char('c'))).unwrap();
         let mut term = terminal();
         let driver = {
@@ -664,7 +661,7 @@ mod tests {
             let path = path.clone();
             async move {
                 tokio::task::yield_now().await;
-                // Recarga completa desde disco con otro intervalo
+                // Full reload from disk with a different interval
                 tokio::time::sleep(Duration::from_millis(10)).await;
                 std::fs::write(
                     &path,
@@ -673,9 +670,9 @@ mod tests {
                 .unwrap();
                 tx.send(key(KeyCode::Char('R'))).unwrap();
                 tokio::time::sleep(Duration::from_millis(10)).await;
-                tx.send(key(KeyCode::Esc)).unwrap(); // volver al dashboard
+                tx.send(key(KeyCode::Esc)).unwrap(); // back to the dashboard
                 tx.send(key(KeyCode::Char('q'))).unwrap();
-                tx.send(key(KeyCode::Char('q'))).unwrap(); // confirma la salida
+                tx.send(key(KeyCode::Char('q'))).unwrap(); // confirm quit
             }
         };
         let (res, _) = tokio::join!(
@@ -685,14 +682,14 @@ mod tests {
         res.unwrap();
 
         let seen = seen.lock().unwrap();
-        assert_eq!(seen.len(), 2, "arranque + recarga");
+        assert_eq!(seen.len(), 2, "startup + reload");
         assert_eq!(seen[0].0, 1);
         assert_eq!(seen[0].1.system, Duration::from_secs(1));
-        assert_eq!(seen[1].0, 2, "generación nueva");
+        assert_eq!(seen[1].0, 2, "new generation");
         assert_eq!(seen[1].1.system, Duration::from_secs(9));
         assert_eq!(seen[1].1.remote_nodes, Duration::from_secs(3));
         assert_eq!(seen[1].2, "mocha");
-        assert_eq!(app.config.theme, "mocha", "la config nueva quedó aplicada");
+        assert_eq!(app.config.theme, "mocha", "the new config was applied");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -702,7 +699,7 @@ mod tests {
         let mut events = EventHandler::without_input();
         let tx = events.sender();
         let disk = crate::models::DiskMetrics {
-            label: "viejo".into(),
+            label: "stale".into(),
             mount_point: "/".into(),
             total_bytes: 0,
             used_bytes: 0,
@@ -719,7 +716,7 @@ mod tests {
         })
         .unwrap();
         tx.send(key(KeyCode::Char('q'))).unwrap();
-        tx.send(key(KeyCode::Char('q'))).unwrap(); // confirma la salida
+        tx.send(key(KeyCode::Char('q'))).unwrap(); // confirm quit
         let mut term = terminal();
         let none = |_: &AppConfig, _: &CollectorCtx, _: Seed| Vec::new();
         run_loop(&mut term, &mut app, &mut events, &none, || {})
@@ -728,13 +725,13 @@ mod tests {
         assert!(app.disks.is_empty());
     }
 
-    // ------------------------------------------------ addons de vista
+    // ------------------------------------------------ view addons
 
     use crate::addons::view::TerminalHandoff;
     use crate::addons::{AddonSpec, Origin, ViewKey};
 
-    /// Cesión de terminal falsa: cuenta las llamadas y, si se pide, simula un
-    /// Ctrl+C dentro de la vista (SIGINT que también le llega al kiosk).
+    /// Fake terminal handoff: counts calls and, if asked, simulates a Ctrl+C inside
+    /// the view (a SIGINT that also reaches the kiosk).
     struct FakeHandoff {
         suspended: u32,
         resumed: u32,
@@ -762,7 +759,7 @@ mod tests {
             version: String::new(),
             api: 1,
             kind: crate::models::AddonKind::View,
-            argv: argv.iter().map(|s| s.to_string()).collect(),
+            argv: argv.iter().map(std::string::ToString::to_string).collect(),
             cwd: None,
             interval: Duration::from_secs(10),
             timeout: Duration::from_secs(2),
@@ -791,7 +788,7 @@ mod tests {
         let tx = events.sender();
         tx.send(key(KeyCode::Char('g'))).unwrap();
         tx.send(key(KeyCode::Char('q'))).unwrap();
-        tx.send(key(KeyCode::Char('q'))).unwrap(); // confirma la salida
+        tx.send(key(KeyCode::Char('q'))).unwrap(); // confirm quit
         let mut fake = FakeHandoff {
             suspended: 0,
             resumed: 0,
@@ -810,14 +807,14 @@ mod tests {
     #[tokio::test]
     async fn view_key_hands_over_the_terminal_and_redraws() {
         let (app, fake, screen) = press_view(exit_cmd(0), true).await;
-        // Tras volver se redibujó el dashboard completo (clear + draw)
+        // After returning, the full dashboard was redrawn (clear + draw)
         assert!(
             screen.contains("ADDONS") || screen.contains("SYS"),
             "{screen}"
         );
         assert_eq!((fake.suspended, fake.resumed), (1, 1));
-        assert!(app.assist.toast.is_none(), "sin error no hay toast");
-        // El SIGINT del Ctrl+C dentro de la vista no cerró el kiosk: salió por la q
+        assert!(app.assist.toast.is_none(), "no error, no toast");
+        // The SIGINT from Ctrl+C inside the view did not close the kiosk: it quit via q
         assert!(!app.notices.iter().any(|(_, n)| n.contains("SIGINT")));
     }
 
@@ -825,16 +822,19 @@ mod tests {
     async fn failing_or_missing_view_shows_a_toast_and_returns() {
         let (app, fake, _) = press_view(exit_cmd(3), false).await;
         assert_eq!((fake.suspended, fake.resumed), (1, 1));
-        let toast = app.assist.toast.as_ref().expect("toast de error");
+        let toast = app.assist.toast.as_ref().expect("error toast");
         assert!(
-            toast.is_error && toast.text.contains("código 3"),
+            toast.is_error && toast.text.contains("code 3"),
             "{}",
             toast.text
         );
 
         let (app, fake, _) = press_view(vec!["/no/existe/vista-sentinux".into()], false).await;
-        assert_eq!(fake.resumed, 1, "la terminal se restaura aunque no exista");
-        let toast = app.assist.toast.as_ref().expect("toast de error");
+        assert_eq!(
+            fake.resumed, 1,
+            "the terminal is restored even if the program is missing"
+        );
+        let toast = app.assist.toast.as_ref().expect("error toast");
         assert!(
             toast.is_error && toast.text.contains("Demo"),
             "{}",
@@ -850,7 +850,7 @@ mod tests {
         let tx = events.sender();
         tx.send(key(KeyCode::Char('g'))).unwrap();
         tx.send(key(KeyCode::Char('q'))).unwrap();
-        tx.send(key(KeyCode::Char('q'))).unwrap(); // confirma la salida
+        tx.send(key(KeyCode::Char('q'))).unwrap(); // confirm quit
         let mut term = terminal();
         let none = |_: &AppConfig, _: &CollectorCtx, _: Seed| Vec::new();
         run_loop(&mut term, &mut app, &mut events, &none, || {})
@@ -860,11 +860,11 @@ mod tests {
             .assist
             .toast
             .as_ref()
-            .is_some_and(|t| t.text.contains("ceder la terminal")));
+            .is_some_and(|t| t.text.contains("hand over the terminal")));
     }
 
-    /// Cualquier tecla fuera de `RESERVED_CHARS` no hace nada en el dashboard:
-    /// si app.rs gana una tecla nueva, este test obliga a reservarla.
+    /// Any key outside `RESERVED_CHARS` does nothing on the dashboard: if app.rs gains
+    /// a new key, this test forces it to be reserved.
     #[test]
     fn reserved_keys_cover_every_core_key() {
         let mut cfg = AppConfig::default();
@@ -898,7 +898,7 @@ mod tests {
                 assert_eq!(
                     before,
                     fp(&app),
-                    "la tecla '{c}' la usa el núcleo (pestaña {tab})"
+                    "key '{c}' is used by the core (tab {tab})"
                 );
             }
         }

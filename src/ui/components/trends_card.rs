@@ -9,8 +9,8 @@ use ratatui::text::Line;
 use ratatui::widgets::{Paragraph, Sparkline};
 use ratatui::Frame;
 
-/// Tarjeta `TLM` con sparklines de los últimos minutos: CPU y RAM en `signal`
-/// (lo local), bajada y subida en `data`.
+/// `TLM` card with sparklines of the last few minutes: CPU and RAM in `signal`
+/// (local), download and upload in `data`.
 pub fn render_trends_card(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let t = ctx.theme;
     let inner = HudFrame::new(ctx.i18n.title_trends())
@@ -28,12 +28,12 @@ pub fn render_trends_card(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let rx_now = app.network.rx_history.back().copied().unwrap_or(0);
     let tx_now = app.network.tx_history.back().copied().unwrap_or(0);
 
-    // Con 2 o más filas por serie se dibuja un área braille de toda la
-    // historia (remuestreada por máximo); con 1 fila, el Sparkline de
-    // siempre (8 niveles por celda frente a 4 del braille).
+    // With 2 or more rows per series, draw a braille area of the whole
+    // history (max-resampled); with 1 row, a plain Sparkline (8 levels per
+    // cell versus 4 for braille).
     let per_row = (inner.height / 4).clamp(1, 4);
     let area_mode = per_row >= 2;
-    // RX y TX comparten escala para que se puedan comparar a simple vista
+    // RX and TX share a scale so they can be compared at a glance
     let net_max = app
         .network
         .rx_history
@@ -96,7 +96,7 @@ pub fn render_trends_card(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
         ),
     ];
 
-    // Repartir el alto entre las 4 series (de 1 a 4 líneas cada una)
+    // Split the height among the 4 series (1 to 4 lines each)
     let shown = (inner.height / per_row).min(rows.len() as u16) as usize;
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -110,7 +110,7 @@ pub fn render_trends_card(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
             .constraints([Constraint::Length(LABEL_WIDTH), Constraint::Min(1)])
             .split(*chunk);
         let mut label_lines = vec![label];
-        // Escala compartida de RX/TX bajo la lectura
+        // Shared RX/TX scale under the readout
         if matches!(series, Series::Area(..)) && color == t.data && chunk.height >= 2 {
             label_lines.push(Line::styled(
                 ctx.i18n
@@ -145,8 +145,8 @@ pub fn render_trends_card(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     }
 }
 
-/// Serie de la tarjeta: Sparkline clásico (`datos`, `máx`) o área braille
-/// (`valores` de la más vieja a la más nueva, `máx` de la escala).
+/// A card series: classic Sparkline (`data`, `max`) or braille area
+/// (`values` from oldest to newest, scale `max`).
 enum Series {
     Spark(Vec<u64>, Option<u64>),
     Area(Vec<f32>, f32),
@@ -187,9 +187,9 @@ mod tests {
         assert!(s.contains("TENDENCIAS") && s.contains("TLM") && s.contains("傾向"));
         assert!(s.contains("CPU  42.0 %") && s.contains("RAM  61.0 %"));
         assert!(s.contains("RX") && s.contains("TX"));
-        // Con 12 filas hay regla
+        // With 12 rows there is a ruler
         assert!(s.contains('┊'));
-        // Sparkline de CPU en signal y de RX en data
+        // CPU sparkline in signal, RX in data
         let find = |label: &str| {
             (0..12)
                 .find(|&y| {
@@ -224,12 +224,12 @@ mod tests {
         let ctx = fx.ctx(false);
         let app = app();
         let is_braille = |c: char| ('\u{2801}'..='\u{28FF}').contains(&c);
-        // 12 filas: 2 por serie, área braille; RX/TX con escala común
+        // 12 rows: 2 per series, braille area; RX/TX share a scale
         let buf = render_buf(80, 12, |f| render_trends_card(f, f.area(), &app, &ctx));
         let s = screen(&buf);
         assert!(s.chars().any(is_braille), "{s}");
         assert_eq!(s.matches("máx 3.8 KB/s").count(), 2, "{s}");
-        // 6 filas: 1 por serie, vuelve el Sparkline de bloques
+        // 6 rows: 1 per series, back to the block Sparkline
         let buf = render_buf(80, 6, |f| render_trends_card(f, f.area(), &app, &ctx));
         let s = screen(&buf);
         assert!(!s.chars().any(is_braille), "{s}");

@@ -2,20 +2,19 @@ use crate::models::{AddonData, DiskMetrics, SystemMetrics};
 use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 
-/// Versión del protocolo agente <-> kiosk. Súbela solo cuando un cambio rompa la
-/// compatibilidad (campos nuevos opcionales NO la suben).
+/// Agent <-> kiosk protocol version. Bump it only for breaking changes (new
+/// optional fields do NOT bump it).
 pub const PROTOCOL_VERSION: u32 = 1;
 
-/// Versión del programa que anuncia el agente. Único punto donde se lee: si más
-/// adelante se añade el commit (build.rs / src/version.rs), se cambia solo aquí.
+/// Program version announced by the agent. This is the single place it is read.
 pub fn agent_version() -> String {
-    // `0.2.1+<sha12>`: identifica el build exacto (build.rs / version.rs)
+    // `0.2.1+<sha12>`: identifies the exact build (build.rs / version.rs).
     crate::version::version_string()
 }
 
-/// Payload devuelto por el agente HTTP en el servidor secundario.
-/// Todo campo lleva `default`: un agente viejo (sin `protocol`/`agent_version`)
-/// o más nuevo (campos extra, que serde ignora) sigue siendo legible.
+/// Payload returned by the HTTP agent on a monitored node.
+/// Every field has `default`: an older agent (without `protocol`/`agent_version`)
+/// or a newer one (extra fields, ignored by serde) is still readable.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentStatusPayload {
     #[serde(default)]
@@ -24,22 +23,22 @@ pub struct AgentStatusPayload {
     pub disks: Vec<DiskMetrics>,
     #[serde(default)]
     pub timestamp: i64,
-    /// Versión del protocolo (0 = agente anterior al versionado)
+    /// Protocol version (0 = agent predating versioning).
     #[serde(default)]
     pub protocol: u32,
-    /// Versión del agente (vacío = agente anterior al versionado)
+    /// Agent version (empty = agent predating versioning).
     #[serde(default)]
     pub agent_version: String,
-    /// Addons `kind: data` del host del agente (opcional, no sube `protocol`).
-    /// Vacío no se serializa: sin addons el JSON es idéntico al de antes.
+    /// `kind: data` addons of the agent's host (optional, does not bump `protocol`).
+    /// Not serialised when empty, so without addons the JSON is unchanged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub addons: Vec<AddonData>,
 }
 
-/// Addons remotos que se aceptan por nodo (el resto se descarta).
+/// Remote addons accepted per node (the rest are dropped).
 pub const MAX_REMOTE_ADDONS: usize = 16;
 
-/// Respuesta de `GET /api/version`.
+/// Response of `GET /api/version`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VersionInfo {
     #[serde(default)]
@@ -57,32 +56,32 @@ impl VersionInfo {
     }
 }
 
-/// Texto del aviso de desajuste con un agente, o `None` si coincide.
+/// Mismatch warning text for an agent, or `None` if it matches.
 pub fn version_mismatch(protocol: u32, their_version: &str) -> Option<String> {
     if protocol != PROTOCOL_VERSION {
         return Some(if protocol == 0 {
-            "agente sin versión de protocolo".to_string()
+            "agent without protocol version".to_string()
         } else {
-            format!("protocolo {protocol} (kiosk {PROTOCOL_VERSION})")
+            format!("protocol {protocol} (kiosk {PROTOCOL_VERSION})")
         });
     }
     let mine = agent_version();
     if !their_version.is_empty() && their_version != mine {
-        return Some(format!("agente v{their_version} (kiosk v{mine})"));
+        return Some(format!("agent v{their_version} (kiosk v{mine})"));
     }
     None
 }
 
-/// Quita caracteres de control (ESC, CR, BEL...) de un texto recibido por red,
-/// para que un agente remoto no pueda mover el cursor ni alterar la terminal.
+/// Removes control characters (ESC, CR, BEL...) from text received over the
+/// network, so a remote agent cannot move the cursor or alter the terminal.
 pub(crate) fn strip_control(s: &mut String) {
     if s.chars().any(is_unsafe_char) {
         s.retain(|c| !is_unsafe_char(c));
     }
 }
 
-/// Control o invisible/bidireccional que sirve para falsificar texto en pantalla
-/// (ZWSP..RLM, LRE..RLO, LS/PS, aislantes bidi, BOM y caracteres de etiqueta).
+/// Control or invisible/bidirectional character usable to spoof on-screen text
+/// (ZWSP..RLM, LRE..RLO, LS/PS, bidi isolates, BOM and tag characters).
 pub(crate) fn is_unsafe_char(c: char) -> bool {
     c.is_control()
         || matches!(c,
@@ -95,7 +94,7 @@ pub(crate) fn is_unsafe_char(c: char) -> bool {
 }
 
 impl AgentStatusPayload {
-    /// Limpia todos los textos del payload antes de mostrarlos en pantalla.
+    /// Cleans every text of the payload before it is shown on screen.
     pub fn sanitized(mut self) -> Self {
         let sys = &mut self.system;
         strip_control(&mut sys.hostname);
@@ -149,7 +148,7 @@ mod tests {
         assert_eq!(clean.system.docker_containers[0].name, "web");
     }
 
-    /// Estructura del kiosk/agente viejo (f421217): sin `protocol` ni `agent_version`.
+    /// Legacy kiosk/agent struct (f421217): no `protocol` nor `agent_version`.
     #[derive(Debug, Deserialize)]
     struct LegacyPayload {
         system: SystemMetrics,
@@ -157,7 +156,7 @@ mod tests {
         timestamp: i64,
     }
 
-    /// Respuesta congelada de un agente f421217 (sin versionado).
+    /// Frozen response of an f421217 agent (no versioning).
     const OLD_STATUS_JSON: &str = include_str!("fixtures/status_f421217.json");
 
     #[test]
@@ -168,7 +167,7 @@ mod tests {
         assert_eq!(p.system.hostname, "nodo3");
         assert_eq!(p.disks.len(), 1);
         assert_eq!(p.timestamp, 1793000000);
-        // Un agente sin versionado produce aviso de desajuste
+        // An unversioned agent produces a mismatch warning.
         assert!(version_mismatch(p.protocol, &p.agent_version).is_some());
     }
 
@@ -183,8 +182,8 @@ mod tests {
         assert_eq!(old.system.hostname, "nodo3");
         assert_eq!(old.disks.len(), 1);
         assert_eq!(old.timestamp, 1793000000);
-        // Campos desconocidos y faltantes en el modelo del sistema no rompen
-        let future = r#"{"system":{"hostname":"x","nuevo":1},"disks":[{"label":"d","extra":true}],"protocol":2,"cosa":[1]}"#;
+        // Unknown and missing fields in the system model do not break parsing.
+        let future = r#"{"system":{"hostname":"x","new":1},"disks":[{"label":"d","extra":true}],"protocol":2,"thing":[1]}"#;
         let p: AgentStatusPayload = serde_json::from_str(future).unwrap();
         assert_eq!(p.protocol, 2);
         assert_eq!(p.system.hostname, "x");
@@ -197,7 +196,7 @@ mod tests {
         assert_eq!(version_mismatch(PROTOCOL_VERSION, ""), None);
         assert!(version_mismatch(PROTOCOL_VERSION + 1, "9.9.9")
             .unwrap()
-            .contains("protocolo"));
+            .contains("protocol"));
         assert!(version_mismatch(PROTOCOL_VERSION, "0.0.1")
             .unwrap()
             .contains("0.0.1"));
@@ -223,12 +222,12 @@ mod tests {
             agent_version: String::new(),
             addons: Vec::new(),
         };
-        payload.system.hostname = "servidor-ñandú".to_string();
-        assert_eq!(payload.sanitized().system.hostname, "servidor-ñandú");
+        payload.system.hostname = "server-ñandú".to_string();
+        assert_eq!(payload.sanitized().system.hostname, "server-ñandú");
     }
 }
 
-/// Estado y métricas de un nodo remoto en el monitor principal
+/// State and metrics of a remote node on the main monitor.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RemoteNodeMetrics {
     pub id: String,
@@ -240,22 +239,22 @@ pub struct RemoteNodeMetrics {
     pub error_message: Option<String>,
     pub alert_on_disconnect: bool,
 
-    // Métricas del nodo remoto (cuando está online)
+    // Remote node metrics (when online).
     pub system: Option<SystemMetrics>,
     pub disks: Vec<DiskMetrics>,
 
-    // Versionado del agente remoto (0 / vacío = desconocido)
+    // Remote agent versioning (0 / empty = unknown).
     #[serde(default)]
     pub protocol: u32,
     #[serde(default)]
     pub agent_version: String,
-    /// Aviso de desajuste de protocolo o versión con el kiosk
+    /// Protocol or version mismatch warning against the kiosk.
     #[serde(default)]
     pub version_warning: Option<String>,
-    /// Segundos hasta el próximo reintento de un nodo caído (backoff)
+    /// Seconds until the next retry of a down node (backoff).
     #[serde(default)]
     pub retry_in_secs: Option<u64>,
-    /// Addons de datos que exporta el agente del nodo
+    /// Data addons exported by the node's agent.
     #[serde(default)]
     pub addons: Vec<AddonData>,
 }
@@ -274,7 +273,7 @@ impl RemoteNodeMetrics {
             is_online: false,
             latency_ms: None,
             last_seen: None,
-            error_message: Some("Esperando conexión...".to_string()),
+            error_message: Some("Waiting for connection...".to_string()),
             alert_on_disconnect,
             system: None,
             disks: Vec::new(),
@@ -286,12 +285,12 @@ impl RemoteNodeMetrics {
         }
     }
 
-    /// Aviso discreto para la UI: desajuste de versión y/o reintento pendiente.
+    /// Discreet UI note: version mismatch and/or pending retry.
     pub fn note(&self) -> Option<String> {
         let retry = self
             .retry_in_secs
             .filter(|_| !self.is_online)
-            .map(|s| format!("reintento en {s} s"));
+            .map(|s| format!("retry in {s} s"));
         match (self.version_warning.as_ref(), retry) {
             (Some(w), Some(r)) => Some(format!("{w} · {r}")),
             (Some(w), None) => Some(w.clone()),
@@ -299,7 +298,7 @@ impl RemoteNodeMetrics {
         }
     }
 
-    /// Hay métricas guardadas pero el nodo no respondió: se muestran como obsoletas.
+    /// There are stored metrics but the node did not answer: shown as stale.
     pub fn is_stale(&self) -> bool {
         !self.is_online && self.system.is_some()
     }
@@ -321,17 +320,11 @@ impl RemoteNodeMetrics {
     }
 
     pub fn cpu_percent(&self) -> f32 {
-        self.system
-            .as_ref()
-            .map(|s| s.cpu_global_usage)
-            .unwrap_or(0.0)
+        self.system.as_ref().map_or(0.0, |s| s.cpu_global_usage)
     }
 
     pub fn ram_percent(&self) -> f32 {
-        self.system
-            .as_ref()
-            .map(|s| s.ram_used_percent)
-            .unwrap_or(0.0)
+        self.system.as_ref().map_or(0.0, |s| s.ram_used_percent)
     }
 
     pub fn ram_used_formatted(&self) -> String {

@@ -8,35 +8,37 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tokio::time::timeout;
 
-/// Plazo de seguridad para montajes locales. `network_timeout_ms` es solo para
-/// los de red; un disco local no debería colgarse, pero si lo hace (disco
-/// muriendo) el colector no se queda esperando para siempre.
+/// Safety deadline for local mounts. `network_timeout_ms` only applies to
+/// network mounts; a local disk should not hang, but if it does (a dying disk)
+/// the collector does not wait forever.
 const LOCAL_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub const STATUS_OK: &str = "OK";
-pub const STATUS_HUNG: &str = "Colgado (sin respuesta)";
-pub const STATUS_TIMEOUT: &str = "Timeout / Red inaccesible";
+pub const STATUS_HUNG: &str = "Hung (not responding)";
+pub const STATUS_TIMEOUT: &str = "Timeout / Network unreachable";
 
-/// Lectura de un montaje: (total, disponible) en bytes, o None si no está montado.
+/// Mount reading: (total, available) in bytes, or None if not mounted.
 type Probe = Option<(u64, u64)>;
 
 pub struct DiskCollector {
     config: StorageConfig,
 }
 
-/// Bandera "consulta en curso" por ruta de montaje. Es global (no del colector)
-/// para que sobreviva a las recargas de configuración: si un `statvfs` sobre un
-/// NFS colgado sigue bloqueado, ningún colector nuevo lanza otro hilo encima.
+/// "Query in progress" flag per mount path. It is global (not per collector) so
+/// it survives config reloads: if a `statvfs` on a hung NFS mount is still
+/// blocked, no new collector spawns another thread on top of it.
 fn busy_flag(path: &str) -> Arc<AtomicBool> {
     static REGISTRY: OnceLock<Mutex<HashMap<String, Arc<AtomicBool>>>> = OnceLock::new();
     let reg = REGISTRY.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut map = reg.lock().unwrap_or_else(|e| e.into_inner());
+    let mut map = reg
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     map.entry(path.to_string())
         .or_insert_with(|| Arc::new(AtomicBool::new(false)))
         .clone()
 }
 
-/// Libera la bandera al terminar la lectura bloqueante (también si entra en pánico).
+/// Releases the flag when the blocking read ends (also on panic).
 struct BusyGuard(Arc<AtomicBool>);
 impl Drop for BusyGuard {
     fn drop(&mut self) {
@@ -49,7 +51,7 @@ impl DiskCollector {
         Self { config }
     }
 
-    /// Consulta todos los montajes en paralelo (cada uno en su `spawn_blocking`).
+    /// Queries all mounts in parallel (each in its own `spawn_blocking`).
     pub async fn collect(&self) -> Vec<DiskMetrics> {
         let net_timeout = Duration::from_millis(self.config.network_timeout_ms.max(50));
         join_all(
@@ -69,8 +71,8 @@ async fn collect_mount(mount: MountConfig, net_timeout: Duration) -> DiskMetrics
         LOCAL_TIMEOUT
     };
     let flag = busy_flag(&mount.path);
-    // Circuit breaker: la lectura anterior de este montaje sigue bloqueada en
-    // el kernel; no se lanza otro hilo (se acumularían sin límite).
+    // Circuit breaker: the previous read of this mount is still blocked in the
+    // kernel; do not spawn another thread (they would pile up without bound).
     if flag.swap(true, Ordering::SeqCst) {
         return unavailable(&mount, STATUS_HUNG);
     }
@@ -102,17 +104,17 @@ async fn collect_mount(mount: MountConfig, net_timeout: Duration) -> DiskMetrics
                 status_text: STATUS_OK.to_string(),
             }
         }
-        // El punto de montaje no existe o no está montado
+        // The mount point does not exist or is not mounted.
         Ok(Ok(None)) => unavailable(
             &mount,
             if mount.is_network {
-                "No montado / Inaccesible"
+                "Not mounted / Unreachable"
             } else {
-                "Desconectado"
+                "Disconnected"
             },
         ),
-        // Pánico en la lectura (la guarda ya liberó la bandera) o plazo vencido
-        // (la bandera queda tomada hasta que el hilo bloqueado vuelva)
+        // Panic during the read (the guard already released the flag) or deadline
+        // expired (the flag stays taken until the blocked thread returns).
         Ok(Err(_)) | Err(_) => unavailable(&mount, STATUS_TIMEOUT),
     }
 }
@@ -132,9 +134,8 @@ fn unavailable(mount: &MountConfig, status: &str) -> DiskMetrics {
     }
 }
 
-/// `statvfs` directo sobre la ruta configurada: no recorre todos los montajes
-/// del sistema (antes `Disks::new_with_refreshed_list` hacía statvfs de todos,
-/// incluidos los NFS colgados que no interesan).
+/// `statvfs` directly on the configured path, without walking every mount of the
+/// system (which would also hit unrelated hung NFS mounts).
 #[cfg(unix)]
 fn probe(path: &str) -> Probe {
     if !Path::new(path).exists() || !is_mount_point(path) {
@@ -144,10 +145,10 @@ fn probe(path: &str) -> Probe {
 }
 
 #[cfg(unix)]
-#[allow(clippy::unnecessary_cast)] // los tipos de statvfs cambian según la plataforma
+#[allow(clippy::unnecessary_cast)] // statvfs field types vary by platform
 fn statvfs(path: &str) -> Probe {
     let c_path = std::ffi::CString::new(path).ok()?;
-    // SAFETY: `st` es memoria propia inicializada a cero y `c_path` termina en NUL.
+    // SAFETY: `st` is owned zero-initialised memory and `c_path` is NUL-terminated.
     let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
     if unsafe { libc::statvfs(c_path.as_ptr(), &mut st) } != 0 {
         return None;
@@ -163,8 +164,8 @@ fn statvfs(path: &str) -> Probe {
     ))
 }
 
-/// La ruta es un punto de montaje según /proc/self/mounts (no toca el sistema
-/// de archivos montado). Sin /proc se asume que sí, como hacía antes con `/`.
+/// Whether the path is a mount point according to /proc/self/mounts (does not
+/// touch the mounted filesystem). Without /proc it is assumed to be one.
 #[cfg(unix)]
 fn is_mount_point(path: &str) -> bool {
     match std::fs::read_to_string("/proc/self/mounts") {
@@ -173,7 +174,7 @@ fn is_mount_point(path: &str) -> bool {
     }
 }
 
-/// `table` con el formato de /proc/mounts (los espacios van como `\040`).
+/// `table` uses the /proc/mounts format (spaces are encoded as `\040`).
 #[cfg_attr(not(unix), allow(dead_code))]
 fn mount_table_contains(table: &str, path: &str) -> bool {
     let wanted = Path::new(path);
@@ -184,7 +185,7 @@ fn mount_table_contains(table: &str, path: &str) -> bool {
     })
 }
 
-/// Decodifica los escapes octales de /proc/mounts (`\040` = espacio, etc.).
+/// Decodes the octal escapes of /proc/mounts (`\040` = space, etc.).
 #[cfg_attr(not(unix), allow(dead_code))]
 fn unescape_mount(s: &str) -> String {
     let bytes = s.as_bytes();
@@ -210,8 +211,8 @@ fn unescape_mount(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Fuera de unix se mantiene el método anterior (sysinfo), que es lo que se usa
-/// para desarrollar en Windows.
+/// Outside unix, sysinfo is used instead (only relevant for development on
+/// Windows).
 #[cfg(not(unix))]
 fn probe(path: &str) -> Probe {
     let p = Path::new(path);
@@ -232,35 +233,35 @@ mod tests {
     #[test]
     fn mount_table_parsing_handles_escapes_and_trailing_slash() {
         let table = "/dev/sda1 / ext4 rw 0 0\n\
-                     srv:/x /mnt/mi\\040nas nfs4 rw 0 0\n\
+                     srv:/x /mnt/my\\040nas nfs4 rw 0 0\n\
                      tmpfs /run tmpfs rw 0 0\n";
         assert!(mount_table_contains(table, "/"));
-        assert!(mount_table_contains(table, "/mnt/mi nas"));
+        assert!(mount_table_contains(table, "/mnt/my nas"));
         assert!(mount_table_contains(table, "/run/"));
         assert!(!mount_table_contains(table, "/mnt"));
         assert_eq!(unescape_mount("a\\040b\\011c"), "a b\tc");
-        assert_eq!(unescape_mount("fin\\"), "fin\\");
+        assert_eq!(unescape_mount("end\\"), "end\\");
         assert_eq!(unescape_mount("x\\04"), "x\\04");
     }
 
     #[tokio::test]
     async fn hung_mount_is_not_probed_twice() {
         let mount = MountConfig {
-            path: "/sentinux-test/colgado".to_string(),
+            path: "/sentinux-test/hung".to_string(),
             label: "NFS".to_string(),
             is_network: true,
         };
-        // Simula una lectura anterior todavía bloqueada en el kernel
+        // Simulates a previous read still blocked in the kernel.
         let flag = busy_flag(&mount.path);
         flag.store(true, Ordering::SeqCst);
         let m = collect_mount(mount.clone(), Duration::from_millis(50)).await;
         assert!(!m.is_accessible);
         assert_eq!(m.status_text, STATUS_HUNG);
-        // Cuando el hilo vuelve, el montaje se consulta otra vez
+        // Once the thread returns, the mount is queried again.
         flag.store(false, Ordering::SeqCst);
         let m = collect_mount(mount, Duration::from_millis(500)).await;
         assert_ne!(m.status_text, STATUS_HUNG);
-        assert!(!flag.load(Ordering::SeqCst), "la guarda libera la bandera");
+        assert!(!flag.load(Ordering::SeqCst), "the guard releases the flag");
     }
 
     #[tokio::test]
@@ -268,12 +269,12 @@ mod tests {
         let cfg = StorageConfig {
             mounts: vec![
                 MountConfig {
-                    path: "/sentinux-no-existe-a".into(),
+                    path: "/sentinux-missing-a".into(),
                     label: "A".into(),
                     is_network: false,
                 },
                 MountConfig {
-                    path: "/sentinux-no-existe-b".into(),
+                    path: "/sentinux-missing-b".into(),
                     label: "B".into(),
                     is_network: true,
                 },
@@ -283,7 +284,7 @@ mod tests {
         let out = DiskCollector::new(cfg).collect().await;
         let labels: Vec<&str> = out.iter().map(|d| d.label.as_str()).collect();
         assert_eq!(labels, ["A", "B"]);
-        assert_eq!(out[0].status_text, "Desconectado");
-        assert_eq!(out[1].status_text, "No montado / Inaccesible");
+        assert_eq!(out[0].status_text, "Disconnected");
+        assert_eq!(out[1].status_text, "Not mounted / Unreachable");
     }
 }

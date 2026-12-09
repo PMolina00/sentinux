@@ -18,19 +18,19 @@ impl AlertEvaluator {
         let mut alerts = Vec::new();
         let now = Local::now();
 
-        // 1. Alertas de Almacenamiento (Discos locales y en red)
+        // 1. Storage (local and network disks).
         for disk in disks {
             if !disk.is_accessible {
                 let title = if disk.is_network {
-                    format!("Storage en Red Desconectado: {}", disk.label)
+                    format!("Network Storage Disconnected: {}", disk.label)
                 } else {
-                    format!("Disco Inaccesible: {}", disk.label)
+                    format!("Disk Unreachable: {}", disk.label)
                 };
                 alerts.push(Alert {
                     id: format!("disk_unavail_{}", disk.mount_point),
                     title,
                     message: format!(
-                        "El punto de montaje '{}' no responde o está desconectado.",
+                        "Mount point '{}' is not responding or is disconnected.",
                         disk.mount_point
                     ),
                     severity: AlertSeverity::Critical,
@@ -44,9 +44,9 @@ impl AlertEvaluator {
                 };
                 alerts.push(Alert {
                     id: format!("disk_full_{}", disk.mount_point),
-                    title: format!("Espacio Crítico en Disco: {}", disk.label),
+                    title: format!("Critical Disk Space: {}", disk.label),
                     message: format!(
-                        "Uso al {:.1}% ({}/{}). Quedan solo {}.",
+                        "Usage at {:.1}% ({}/{}). Only {} left.",
                         disk.used_percent,
                         DiskMetrics::format_bytes(disk.used_bytes),
                         DiskMetrics::format_bytes(disk.total_bytes),
@@ -58,14 +58,14 @@ impl AlertEvaluator {
             }
         }
 
-        // 2. Alertas de Temperatura de CPU
+        // 2. CPU temperature.
         if let Some(temp) = system.cpu_temp_celsius {
             if temp >= config.system.alert_cpu_temp_celsius {
                 alerts.push(Alert {
                     id: "cpu_temp_high".to_string(),
-                    title: "Sobrecalentamiento de Procesador".to_string(),
+                    title: "Processor Overheating".to_string(),
                     message: format!(
-                        "La temperatura del CPU ha alcanzado los {:.1}°C (umbral: {:.1}°C).",
+                        "CPU temperature reached {:.1}°C (threshold: {:.1}°C).",
                         temp, config.system.alert_cpu_temp_celsius
                     ),
                     severity: AlertSeverity::Critical,
@@ -74,13 +74,13 @@ impl AlertEvaluator {
             }
         }
 
-        // 3. Alertas de Saturación de Recursos (CPU y RAM)
+        // 3. Resource saturation (CPU and RAM).
         if system.cpu_global_usage >= config.system.alert_cpu_used_percent {
             alerts.push(Alert {
                 id: "cpu_usage_high".to_string(),
-                title: "Uso Elevado de CPU".to_string(),
+                title: "High CPU Usage".to_string(),
                 message: format!(
-                    "El procesador se encuentra al {:.1}% de carga continua.",
+                    "The processor is at {:.1}% sustained load.",
                     system.cpu_global_usage
                 ),
                 severity: AlertSeverity::Warning,
@@ -91,9 +91,9 @@ impl AlertEvaluator {
         if system.ram_used_percent >= config.system.alert_ram_used_percent {
             alerts.push(Alert {
                 id: "ram_usage_high".to_string(),
-                title: "Memoria RAM Saturada".to_string(),
+                title: "RAM Saturated".to_string(),
                 message: format!(
-                    "Consumo de RAM al {:.1}% ({:.1} GB usados).",
+                    "RAM usage at {:.1}% ({:.1} GB used).",
                     system.ram_used_percent,
                     system.ram_used_bytes as f64 / (1024.0 * 1024.0 * 1024.0)
                 ),
@@ -102,13 +102,13 @@ impl AlertEvaluator {
             });
         }
 
-        // 4. Alerta de Conectividad de Red
+        // 4. Network connectivity.
         if !network.is_connected {
             alerts.push(Alert {
                 id: "net_offline".to_string(),
-                title: "Sin Conexión a Internet".to_string(),
+                title: "No Internet Connection".to_string(),
                 message: format!(
-                    "No hay respuesta de ping hacia {} (posible corte de red o gateway inaccesible).",
+                    "No ping reply from {} (possible network outage or unreachable gateway).",
                     network.ping_target
                 ),
                 severity: AlertSeverity::Warning,
@@ -116,30 +116,30 @@ impl AlertEvaluator {
             });
         }
 
-        // 5. Alertas de Docker y Docker Compose
+        // 5. Docker and Docker Compose.
         for container in &system.docker_containers {
             if !container.is_healthy {
                 alerts.push(Alert {
                     id: format!("docker_unhealthy_{}", container.name),
-                    title: format!("Contenedor Docker Inestable: {}", container.name),
-                    message: format!("El contenedor reporta estado '{}'.", container.status),
+                    title: format!("Unhealthy Docker Container: {}", container.name),
+                    message: format!("The container reports status '{}'.", container.status),
                     severity: AlertSeverity::Warning,
                     timestamp: now,
                 });
             }
         }
 
-        // 6. Alertas de Nodos y Servidores Remotos (Addon Multi-Servidor)
+        // 6. Remote nodes.
         for node in remote_nodes {
             if !node.is_online {
                 if node.alert_on_disconnect {
                     alerts.push(Alert {
                         id: format!("remote_node_offline_{}", node.id),
-                        title: format!("Servidor Remoto Desconectado: {}", node.name),
+                        title: format!("Remote Server Disconnected: {}", node.name),
                         message: format!(
-                            "El servidor remoto en '{}' no responde ({}).",
+                            "The remote server at '{}' is not responding ({}).",
                             node.address,
-                            node.error_message.as_deref().unwrap_or("Sin respuesta")
+                            node.error_message.as_deref().unwrap_or("No response")
                         ),
                         severity: AlertSeverity::Critical,
                         timestamp: now,
@@ -155,9 +155,9 @@ impl AlertEvaluator {
                         };
                         alerts.push(Alert {
                             id: format!("remote_{}_disk_{}", node.id, disk.mount_point),
-                            title: format!("Espacio en {} ({})", node.name, disk.label),
+                            title: format!("Disk Space on {} ({})", node.name, disk.label),
                             message: format!(
-                                "Disco '{}' al {:.1}% de uso. Quedan {}.",
+                                "Disk '{}' at {:.1}% usage. {} left.",
                                 disk.mount_point,
                                 disk.used_percent,
                                 DiskMetrics::format_bytes(disk.free_bytes)
@@ -172,8 +172,8 @@ impl AlertEvaluator {
                     if sys.cpu_global_usage >= config.system.alert_cpu_used_percent {
                         alerts.push(Alert {
                             id: format!("remote_{}_cpu_high", node.id),
-                            title: format!("CPU Elevado en {}", node.name),
-                            message: format!("Uso de CPU al {:.1}%.", sys.cpu_global_usage),
+                            title: format!("High CPU on {}", node.name),
+                            message: format!("CPU usage at {:.1}%.", sys.cpu_global_usage),
                             severity: AlertSeverity::Warning,
                             timestamp: now,
                         });
@@ -181,8 +181,8 @@ impl AlertEvaluator {
                     if sys.ram_used_percent >= config.system.alert_ram_used_percent {
                         alerts.push(Alert {
                             id: format!("remote_{}_ram_high", node.id),
-                            title: format!("RAM Saturada en {}", node.name),
-                            message: format!("Consumo de RAM al {:.1}%.", sys.ram_used_percent),
+                            title: format!("RAM Saturated on {}", node.name),
+                            message: format!("RAM usage at {:.1}%.", sys.ram_used_percent),
                             severity: AlertSeverity::Warning,
                             timestamp: now,
                         });
@@ -191,11 +191,11 @@ impl AlertEvaluator {
             }
         }
 
-        // 7. Alertas de Addons Externos (alert y alerts[]; id estable por key o título)
+        // 7. External addons (alert and alerts[]; stable id from key or title).
         for addon in addons {
             push_addon_alerts(&mut alerts, addon, &addon.id, "[Addon]", now);
         }
-        // 8. Addons de los nodos remotos (los que exporta su agente en /api/status)
+        // 8. Addons of remote nodes (exported by their agent in /api/status).
         for node in remote_nodes.iter().filter(|n| n.is_online) {
             for addon in &node.addons {
                 let id = format!("{}_{}", node.id, addon.id);
@@ -215,8 +215,8 @@ fn push_addon_alerts(
     tag: &str,
     now: chrono::DateTime<chrono::Local>,
 ) {
-    // Un dato obsoleto conserva sus alertas: que el addon falle no debe
-    // borrar en silencio una alerta que seguía vigente
+    // Stale data keeps its alerts: a failing addon must not silently clear an
+    // alert that was still active.
     let Some(ref payload) = addon.payload else {
         return;
     };

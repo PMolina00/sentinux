@@ -1,6 +1,6 @@
-//! Línea de estado global (U1/U10): una fila bajo la cabecera que responde a
-//! "¿está todo bien?" sin leer tarjetas: nivel (glifo + palabra), nodos en
-//! línea y antigüedad del dato más viejo. Nunca depende solo del color.
+//! Global status line: one row under the header that answers "is everything
+//! fine?" without reading the cards: level (glyph + word), online nodes and
+//! age of the oldest data. Never relies on colour alone.
 
 use crate::app::App;
 use crate::events::CollectorKind;
@@ -20,23 +20,23 @@ pub enum Level {
     Critical,
 }
 
-/// Resumen del estado de la instalación (sin dibujar).
+/// Summary of the installation's state (not drawn).
 #[derive(Clone, Debug)]
 pub struct Summary {
     pub level: Level,
-    /// Cantidad de alertas del nivel mostrado
+    /// Number of alerts at the level shown
     pub count: usize,
-    /// Título de la alerta más grave
+    /// Title of the most severe alert
     pub worst: Option<String>,
     pub nodes_ok: usize,
     pub nodes_total: usize,
-    /// Edad en segundos del dato más viejo relevante (`None` = nada recibido aún)
+    /// Age in seconds of the oldest relevant data (`None` = nothing received yet)
     pub age_secs: Option<u64>,
-    /// Algún dato relevante llegó tarde u obsoleto
+    /// Some relevant data is late or stale
     pub age_late: bool,
 }
 
-/// Colectores cuyo atraso importa para fiarse de la pantalla.
+/// Collectors whose delay matters for trusting the screen.
 fn relevant(app: &App) -> Vec<CollectorKind> {
     let mut v = vec![
         CollectorKind::System,
@@ -116,7 +116,7 @@ fn span_w(spans: &[Span]) -> usize {
     spans.iter().map(|s| cell_width(&s.content)).sum()
 }
 
-/// Dibuja la línea en `row` (1 fila) y rellena el resto con la regla.
+/// Draws the line in `row` (1 row) and fills the rest with the rule.
 pub fn render(buf: &mut Buffer, row: Rect, app: &App, ctx: &Ctx) {
     let row = row.intersection(buf.area);
     if row.width == 0 || row.height == 0 {
@@ -134,7 +134,7 @@ pub fn render(buf: &mut Buffer, row: Rect, app: &App, ctx: &Ctx) {
     };
     let bold = |c| Style::default().fg(c).add_modifier(Modifier::BOLD);
 
-    // Nodos
+    // Nodes
     let mut nodes: Vec<Span<'static>> = Vec::new();
     if s.nodes_total > 0 {
         let lvl = if s.nodes_ok == s.nodes_total {
@@ -156,7 +156,7 @@ pub fn render(buf: &mut Buffer, row: Rect, app: &App, ctx: &Ctx) {
         ));
     }
 
-    // Antigüedad del dato
+    // Data age
     let (age_text, age_style) = match s.age_secs {
         Some(a) => (
             i18n.status_data_age(&short_age(a)),
@@ -175,7 +175,7 @@ pub fn render(buf: &mut Buffer, row: Rect, app: &App, ctx: &Ctx) {
     }
     data.push(Span::styled(age_text, age_style));
 
-    // Reparto del ancho: el estado manda; primero se descartan los nodos y luego el dato
+    // Width allocation: the state wins; nodes are dropped first, then the data age
     let sep = "  ";
     let state_min = cell_width(&lvl_word) + 2;
     let base = 2 + state_min;
@@ -211,7 +211,7 @@ pub fn render(buf: &mut Buffer, row: Rect, app: &App, ctx: &Ctx) {
     }
     spans.push(Span::raw(" "));
 
-    // Regla de fondo y encima la línea
+    // Background rule, with the line on top
     let rule = if ctx.ascii { "-" } else { "─" };
     for x in row.left()..row.right() {
         if let Some(cell) = buf.cell_mut((x, row.y)) {
@@ -273,18 +273,18 @@ mod tests {
     fn attention_and_critical_summarize_the_worst_alert() {
         let mut app = app();
         app.alert_manager
-            .set_alerts(vec![alert(AlertSeverity::Warning, "Disco /almacen 93%")]);
+            .set_alerts(vec![alert(AlertSeverity::Warning, "Disk /data 93%")]);
         for w in [80, 170, 227] {
             let l = line(&app, w, false);
-            assert!(l.contains("▲ 1 ATENCIÓN: Disco /almacen 93%"), "{w}: {l}");
+            assert!(l.contains("▲ 1 ATENCIÓN: Disk /data 93%"), "{w}: {l}");
         }
         app.alert_manager.set_alerts(vec![
-            alert(AlertSeverity::Warning, "CPU alta"),
-            alert(AlertSeverity::Critical, "nodo4 sin datos"),
-            alert(AlertSeverity::Critical, "otro"),
+            alert(AlertSeverity::Warning, "High CPU"),
+            alert(AlertSeverity::Critical, "nodo4 no data"),
+            alert(AlertSeverity::Critical, "other"),
         ]);
         let l = line(&app, 170, false);
-        assert!(l.contains("✕ 2 CRÍTICO: nodo4 sin datos"), "{l}");
+        assert!(l.contains("✕ 2 CRÍTICO: nodo4 no data"), "{l}");
         assert!(line(&app, 80, true).contains("X 2 CRÍTICO"));
     }
 
@@ -293,7 +293,7 @@ mod tests {
         let mut app = app();
         app.alert_manager.set_alerts(vec![alert(
             AlertSeverity::Critical,
-            "una alerta con un título muy largo que no cabe",
+            "an alert with a very long title that does not fit",
         )]);
         for w in [10, 20, 40, 80] {
             let l = line(&app, w, false);

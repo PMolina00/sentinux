@@ -1,6 +1,6 @@
-//! Cuadro "Preguntar a OpenClaw" con el sistema DENNŌ: es el puesto de mando del
-//! operador (marco `Plate`). Lo que escribe el operador va en `ink`; lo que dice
-//! la IA es una señal (`signal`).
+//! "Ask OpenClaw" box in the DENNŌ style: the operator's command post (`Plate`
+//! frame). What the operator types is in `ink`; what the AI says is a signal
+//! (`signal`).
 
 use crate::app::{App, AskPhase};
 use crate::collectors::ASK_MAX_CHARS;
@@ -17,11 +17,11 @@ use ratatui::Frame;
 use std::time::Duration;
 use unicode_segmentation::UnicodeSegmentation;
 
-/// Código HUD del cuadro.
+/// HUD code of the box.
 const CODE: &str = "AST.Q";
 
-/// Corte duro cada `width` celdas sin partir grafemas (texto que se está
-/// escribiendo: los espacios finales importan). Siempre al menos una fila.
+/// Hard wrap every `width` cells without splitting graphemes (text being
+/// typed: trailing spaces matter). Always at least one row.
 pub(crate) fn hard_wrap_cells(s: &str, width: usize) -> Vec<String> {
     let width = width.max(2);
     let mut out = vec![String::new()];
@@ -40,8 +40,8 @@ pub(crate) fn hard_wrap_cells(s: &str, width: usize) -> Vec<String> {
     out
 }
 
-/// Parte `s` en filas de hasta `width` celdas cortando por palabras (una palabra
-/// más ancha que la fila se corta por grafemas). Respeta los saltos de línea.
+/// Splits `s` into rows of up to `width` cells at word boundaries (a word
+/// wider than the row is cut by graphemes). Keeps line breaks.
 pub(crate) fn wrap_cells(s: &str, width: usize) -> Vec<String> {
     let width = width.max(2);
     let mut out = Vec::new();
@@ -94,13 +94,13 @@ pub(crate) fn wrap_cells(s: &str, width: usize) -> Vec<String> {
     out
 }
 
-/// `MM:SS` (tope 99:59).
+/// `MM:SS` (capped at 99:59).
 fn mmss(d: Duration) -> String {
     let s = d.as_secs().min(99 * 60 + 59);
     format!("{:02}:{:02}", s / 60, s % 60)
 }
 
-/// Línea "Thinking": lámpara PROCESANDO con parpadeo + eco + escáner + tiempo.
+/// "Thinking" line: blinking processing lamp + echo + scanner + elapsed time.
 fn thinking_line(ctx: &Ctx, elapsed: Option<Duration>) -> Line<'static> {
     let t = ctx.theme;
     let mut spans = StatusLamp::new(LampState::Busy).blink(true).spans(ctx);
@@ -122,7 +122,7 @@ fn thinking_line(ctx: &Ctx, elapsed: Option<Duration>) -> Line<'static> {
     Line::from(spans)
 }
 
-/// Prefijo de la pregunta del operador.
+/// Prefix of the operator's question.
 fn operator_mark(ctx: &Ctx) -> &'static str {
     if ctx.ascii {
         "> "
@@ -131,7 +131,7 @@ fn operator_mark(ctx: &Ctx) -> &'static str {
     }
 }
 
-/// Cuadro modal "Preguntar a OpenClaw": escribir, esperar, leer la respuesta.
+/// "Ask OpenClaw" modal: type, wait, read the answer.
 pub fn render_ask_modal(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let ask = &app.assist.ask;
     let area = area.intersection(f.area());
@@ -144,7 +144,7 @@ pub fn render_ask_modal(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let muted = Style::default().fg(t.ink_muted);
     let dim = Style::default().fg(t.ink_dim);
 
-    // Ancho: cómodo para escribir; más grande para leer la respuesta
+    // Width: comfortable for typing; larger for reading the answer
     let max_w = if ask.phase == AskPhase::Answer {
         100
     } else {
@@ -155,11 +155,11 @@ pub fn render_ask_modal(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
         .saturating_sub(4)
         .clamp(20, max_w)
         .min(area.width);
-    let text_w = (width as usize).saturating_sub(4); // bordes + una columna de margen por lado
+    let text_w = (width as usize).saturating_sub(4); // borders + one margin column per side
 
     let mut lines: Vec<Line> = Vec::new();
     let mut min_height = 0u16;
-    // Filas (relativas al interior) que forman el pozo de la respuesta
+    // Rows (relative to the inner area) forming the answer well
     let mut well: Option<(u16, u16)> = None;
     let label = match ask.phase {
         AskPhase::Answer => i18n.ask_answer_title(),
@@ -170,7 +170,7 @@ pub fn render_ask_modal(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
 
     match ask.phase {
         AskPhase::Input => {
-            // Entrada: las últimas 3 filas, con cursor que parpadea (1 s encendido, 1 s apagado)
+            // Input: the last 3 rows, with a blinking cursor (1 s on, 1 s off)
             let cursor_on = (ctx.frame / 4).is_multiple_of(2);
             let cursor = match (cursor_on, ctx.ascii) {
                 (false, _) => " ",
@@ -203,7 +203,7 @@ pub fn render_ask_modal(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
                 }
             }
 
-            // Rótulo de sugerencias con el contador n/MAX a la derecha
+            // Suggestions label with the n/MAX counter on the right
             let n = ask.input.chars().count();
             let counter = format!("{n}/{ASK_MAX_CHARS}");
             let counter_style = if n * 10 >= ASK_MAX_CHARS * 9 {
@@ -273,15 +273,15 @@ pub fn render_ask_modal(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
             lines.push(Line::from(key_chips(&i18n.ask_hint_failed(), ctx)));
         }
         AskPhase::Answer => {
-            // Alto grande para leer: el pozo se desplaza
+            // Tall enough for reading: the well scrolls
             let height = area.height.saturating_sub(4).clamp(10, 32).min(area.height);
             min_height = height;
             let inner_h = (height as usize).saturating_sub(2);
-            let body_h = inner_h.saturating_sub(2).max(1); // hueco + pie
-            let answer_w = text_w.saturating_sub(2).max(2); // margen dentro del pozo
+            let body_h = inner_h.saturating_sub(2).max(1); // gap + footer
+            let answer_w = text_w.saturating_sub(2).max(2); // margin inside the well
 
-            // Cada turno: pregunta del operador (›) y respuesta de la IA. El último
-            // del historial es el turno actual (question/answer)
+            // Each turn: operator question (›) and AI answer. The last one in the
+            // history is the current turn (question/answer)
             let mut rows: Vec<Line> = Vec::new();
             let previous = &ask.history[..ask.history.len().saturating_sub(1)];
             let current = (ask.question.clone(), ask.answer.clone());
@@ -352,7 +352,7 @@ pub fn render_ask_modal(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     if interior.width < 2 || interior.height == 0 {
         return;
     }
-    // Una columna de margen a cada lado
+    // One margin column on each side
     let text_area = Rect {
         x: interior.x + 1,
         width: interior.width - 2,
@@ -397,9 +397,9 @@ mod tests {
     fn wrap_helpers_measure_cells() {
         assert_eq!(hard_wrap_cells("", 5), vec![String::new()]);
         assert_eq!(hard_wrap_cells("abcdef", 4), vec!["abcd", "ef"]);
-        // CJK: 2 celdas por carácter
+        // CJK: 2 cells per character
         assert_eq!(hard_wrap_cells("日本語です", 4), vec!["日本", "語で", "す"]);
-        assert_eq!(wrap_cells("hola que tal", 8), vec!["hola que", "tal"]);
+        assert_eq!(wrap_cells("one two six", 8), vec!["one two", "six"]);
         assert_eq!(wrap_cells("abcdefghij", 4), vec!["abcd", "efgh", "ij"]);
         for row in wrap_cells("日本語のとても長い単語です ok", 6) {
             assert!(cell_width(&row) <= 6, "{row}");
@@ -411,30 +411,30 @@ mod tests {
     #[test]
     fn input_phase_shows_plate_label_counter_and_presets() {
         let mut app = open_app();
-        app.assist.ask.input = "¿qué pasa?".into();
+        app.assist.ask.input = "what's up?".into();
         let screen = modal(&app, 80, 24, false);
         assert!(screen.contains("PREGUNTAR"), "{screen}");
         assert!(screen.contains("AST.Q"));
-        assert!(screen.contains("╱"), "chaflán de la chapa");
-        assert!(screen.contains("› ¿qué pasa?▏"), "{screen}");
+        assert!(screen.contains("╱"), "plate chamfer");
+        assert!(screen.contains("› what's up?▏"), "{screen}");
         assert!(screen.contains("10/500"));
         assert!(screen.contains(" ALT+1 ") && screen.contains(" ALT+4 "));
         assert!(screen.contains("Resumime el día"));
         let ascii = modal(&app, 80, 24, true);
-        assert!(ascii.contains("> ¿qué pasa?_"), "{ascii}");
+        assert!(ascii.contains("> what's up?_"), "{ascii}");
     }
 
     #[test]
     fn waiting_phase_shows_thinking_with_elapsed_time() {
         let mut app = open_app();
-        app.assist.ask.question = "¿Cómo está el homelab?".into();
+        app.assist.ask.question = "How is the server?".into();
         app.assist.ask.phase = AskPhase::Waiting;
         app.assist.ask.started = Instant::now().checked_sub(Duration::from_secs(7));
         let screen = modal(&app, 80, 24, false);
         assert!(screen.contains("PROCESANDO"), "{screen}");
         assert!(screen.contains("00:07"), "{screen}");
-        assert!(screen.contains("█"), "escáner");
-        assert!(screen.contains("› ¿Cómo está el homelab?"));
+        assert!(screen.contains("█"), "scanner");
+        assert!(screen.contains("› How is the server?"));
         app.assist.ask.started = None;
         let screen = modal(&app, 80, 24, false);
         assert!(screen.contains("PROCESANDO") && !screen.contains("00:0"));
@@ -444,24 +444,24 @@ mod tests {
     fn answer_phase_marks_operator_and_ai_turns() {
         let mut app = open_app();
         app.assist.ask.history = vec![
-            ("preg-uno".into(), "a\nb\nc\nd\ne".into()),
-            ("preg-dos".into(), "resp-dos".into()),
+            ("q-one".into(), "a\nb\nc\nd\ne".into()),
+            ("q-two".into(), "a-two".into()),
         ];
-        app.assist.ask.question = "preg-dos".into();
-        app.assist.ask.answer = "resp-dos".into();
+        app.assist.ask.question = "q-two".into();
+        app.assist.ask.answer = "a-two".into();
         app.assist.ask.phase = AskPhase::Answer;
         for (w, h) in [(80, 24), (120, 40)] {
             let screen = modal(&app, w, h, false);
             assert!(screen.contains("RESPUESTA DEL ASISTENTE"));
-            assert!(screen.contains("› preg-uno") && screen.contains("› preg-dos"));
-            assert!(screen.contains("resp-dos"));
+            assert!(screen.contains("› q-one") && screen.contains("› q-two"));
+            assert!(screen.contains("a-two"));
             assert!(
                 screen.contains("c…"),
-                "anterior recortada a 3 filas:\n{screen}"
+                "previous answer cut to 3 rows:\n{screen}"
             );
             assert!(!screen.contains(" d "), "{screen}");
         }
-        // La última respuesta va en signal; la anterior en ink_muted
+        // The last answer is in signal; the previous one in ink_muted
         let fx = Fixture::new(false);
         let buf = render(80, 24, |f| {
             let a = f.area();
@@ -475,9 +475,9 @@ mod tests {
                 })
                 .unwrap()
         };
-        let (x, y) = find("resp-dos");
+        let (x, y) = find("a-two");
         assert_eq!(buf[(x, y)].fg, fx.theme.signal);
-        assert_eq!(buf[(x, y)].bg, fx.theme.panel2, "pozo");
+        assert_eq!(buf[(x, y)].bg, fx.theme.panel2, "well");
         let (x, y) = find("c…");
         assert_eq!(buf[(x, y)].fg, fx.theme.ink_muted);
     }
@@ -506,8 +506,8 @@ mod tests {
         let mut app = open_app();
         app.assist.ask.input = "日本語".repeat(80);
         app.assist.ask.question = "q".into();
-        app.assist.ask.answer = "respuesta larga ".repeat(50);
-        app.assist.ask.error = "fallo".into();
+        app.assist.ask.answer = "long answer ".repeat(50);
+        app.assist.ask.error = "failure".into();
         for phase in [
             AskPhase::Input,
             AskPhase::Waiting,

@@ -1,6 +1,6 @@
-//! Registro de temas: los incluidos más los de usuario (`themes/*.yaml`), con
-//! caché de resolución por (tema, atenuado, noche, modo de color). La UI pide
-//! el tema en cada frame, pero solo se calcula una vez por combinación.
+//! Theme registry: built-in plus user themes (`themes/*.yaml`), with a
+//! resolution cache keyed by (theme, dim, night, color mode). The UI asks for
+//! the theme every frame, but each combination is computed only once.
 
 use super::def::{unknown_keys, ColorTable, ThemeDef};
 use super::{contrast_rules, ColorMode, DimLevel, Theme};
@@ -8,22 +8,22 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
-/// Temas incluidos (YAML embebido, parseado una vez).
+/// Built-in themes (embedded YAML, parsed once).
 fn builtin_defs() -> &'static [ThemeDef] {
     static DEFS: OnceLock<Vec<ThemeDef>> = OnceLock::new();
     DEFS.get_or_init(|| {
-        serde_yaml::from_str(include_str!("builtin.yaml")).expect("builtin.yaml válido")
+        serde_yaml::from_str(include_str!("builtin.yaml")).expect("valid builtin.yaml")
     })
 }
 
-/// Ids de tema con vida `'static` (los de usuario se internan: recargar no
-/// vuelve a reservar memoria para un id ya visto).
+/// `'static` theme ids (user ids are interned: reloading does not allocate
+/// again for an id already seen).
 fn intern(id: &str) -> &'static str {
     static IDS: OnceLock<Mutex<Vec<&'static str>>> = OnceLock::new();
     let mut ids = IDS
         .get_or_init(|| Mutex::new(Vec::new()))
         .lock()
-        .unwrap_or_else(|e| e.into_inner());
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(s) = ids.iter().find(|s| **s == id) {
         return s;
     }
@@ -41,27 +41,27 @@ struct Key {
 }
 
 pub struct ThemeRegistry {
-    /// Tema base (24 bits, sin atenuar) de cada id, en orden de presentación
+    /// Base theme (24-bit, not dimmed) per id, in display order
     themes: Vec<Theme>,
-    /// Avisos de carga (YAML inválido, color mal escrito, contraste bajo...)
+    /// Load warnings (invalid YAML, misspelled color, low contrast...)
     pub warnings: Vec<String>,
     cache: Mutex<HashMap<Key, Theme>>,
 }
 
 impl ThemeRegistry {
-    /// Solo los temas incluidos en el binario.
+    /// Only the themes built into the binary.
     pub fn builtin() -> Self {
         Self::load(None)
     }
 
-    /// Registro compartido de los temas incluidos (para `Theme::resolve`).
+    /// Shared registry of the built-in themes (for `Theme::resolve`).
     pub fn shared_builtin() -> &'static ThemeRegistry {
         static REG: OnceLock<ThemeRegistry> = OnceLock::new();
         REG.get_or_init(ThemeRegistry::builtin)
     }
 
-    /// Incluidos + los `*.yaml`/`*.yml` de `dir` (si existe). Un archivo
-    /// inválido no impide arrancar: se ignora y queda un aviso.
+    /// Built-ins plus the `*.yaml`/`*.yml` files in `dir` (if it exists). An
+    /// invalid file does not block startup: it is skipped with a warning.
     pub fn load(dir: Option<&Path>) -> Self {
         let mut warnings = Vec::new();
         let mut resolved: Vec<ThemeDef> = builtin_defs().to_vec();
@@ -81,7 +81,7 @@ impl ThemeRegistry {
                 let t = d.build(intern(&d.id), &fallback);
                 if i >= builtin_count || !builtin_defs().iter().any(|b| b.id == d.id) {
                     for f in contrast_rules::check(&t) {
-                        warnings.push(format!("tema {}: contraste {f}", d.id));
+                        warnings.push(format!("theme {}: contrast {f}", d.id));
                     }
                 }
                 t
@@ -94,7 +94,7 @@ impl ThemeRegistry {
         }
     }
 
-    /// Ids de todos los temas, en orden (incluidos primero).
+    /// Ids of all themes, in order (built-ins first).
     pub fn names(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.themes.iter().map(|t| t.id)
     }
@@ -110,7 +110,7 @@ impl ThemeRegistry {
             .position(|t| t.id.eq_ignore_ascii_case(name))
     }
 
-    /// Tema resuelto (cacheado). Un nombre desconocido cae a `sec9`.
+    /// Resolved theme (cached). An unknown name falls back to `sec9`.
     pub fn resolve(&self, name: &str, dim: DimLevel, night: bool, mode: ColorMode) -> Theme {
         let idx = self.index(name).or_else(|| self.index("sec9")).unwrap_or(0);
         let key = Key {
@@ -119,12 +119,14 @@ impl ThemeRegistry {
             night,
             mode,
         };
-        let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        let mut cache = self
+            .cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         *cache.entry(key).or_insert_with(|| {
             let base = if mode == ColorMode::Mono {
                 self.index("monochrome")
-                    .map(|i| self.themes[i])
-                    .unwrap_or(self.themes[idx])
+                    .map_or(self.themes[idx], |i| self.themes[i])
             } else {
                 self.themes[idx]
             };
@@ -132,7 +134,7 @@ impl ThemeRegistry {
         })
     }
 
-    /// Siguiente/anterior tema en el orden del registro (selector de Config).
+    /// Next/previous theme in registry order (Config selector).
     pub fn cycle(&self, current: &str, forward: bool) -> &'static str {
         let n = self.themes.len().max(1);
         let i = self.index(current).unwrap_or(0);
@@ -173,19 +175,19 @@ fn load_user(dir: &Path, resolved: &mut Vec<ThemeDef>, warnings: &mut Vec<String
         let text = match std::fs::read_to_string(&path) {
             Ok(t) => t,
             Err(e) => {
-                warnings.push(format!("{fname}: no se pudo leer ({e})"));
+                warnings.push(format!("{fname}: could not be read ({e})"));
                 continue;
             }
         };
         let value: serde_yaml::Value = match serde_yaml::from_str(&text) {
             Ok(v) => v,
             Err(e) => {
-                warnings.push(format!("{fname}: YAML inválido ({e})"));
+                warnings.push(format!("{fname}: invalid YAML ({e})"));
                 continue;
             }
         };
         for k in unknown_keys(&value) {
-            warnings.push(format!("{fname}: clave desconocida `{k}` (se ignora)"));
+            warnings.push(format!("{fname}: unknown key `{k}` (ignored)"));
         }
         let def: ThemeDef = match serde_yaml::from_value(value) {
             Ok(d) => d,
@@ -196,14 +198,14 @@ fn load_user(dir: &Path, resolved: &mut Vec<ThemeDef>, warnings: &mut Vec<String
         };
         let id = def.id.trim().to_lowercase();
         if id.is_empty() {
-            warnings.push(format!("{fname}: falta `id`"));
+            warnings.push(format!("{fname}: missing `id`"));
             continue;
         }
         pending.push((fname, ThemeDef { id, ..def }));
     }
 
-    // Se resuelven en varias pasadas para que un tema pueda extender a otro
-    // de usuario sin importar el orden de los archivos.
+    // Resolved in several passes so a theme can extend another user theme
+    // regardless of file order.
     loop {
         let before = pending.len();
         pending.retain(|(fname, def)| {
@@ -221,7 +223,7 @@ fn load_user(dir: &Path, resolved: &mut Vec<ThemeDef>, warnings: &mut Vec<String
             };
             let merged = def.over(&base);
             if let Some(pos) = resolved.iter().position(|d| d.id == merged.id) {
-                warnings.push(format!("{fname}: reemplaza al tema `{}`", merged.id));
+                warnings.push(format!("{fname}: replaces theme `{}`", merged.id));
                 resolved[pos] = merged;
             } else {
                 resolved.push(merged);
@@ -232,11 +234,11 @@ fn load_user(dir: &Path, resolved: &mut Vec<ThemeDef>, warnings: &mut Vec<String
             break;
         }
     }
-    // Lo que quedó: `extends` inexistente o circular -> se hereda de sec9
+    // Leftovers: missing or circular `extends` -> inherit from sec9
     let sec9 = resolved.iter().find(|d| d.id == "sec9").cloned();
     for (fname, def) in pending {
         warnings.push(format!(
-            "{fname}: `extends: {}` no existe o es circular; se usa sec9",
+            "{fname}: `extends: {}` does not exist or is circular; using sec9",
             def.extends.as_deref().unwrap_or("")
         ));
         if let Some(base) = &sec9 {
@@ -245,9 +247,9 @@ fn load_user(dir: &Path, resolved: &mut Vec<ThemeDef>, warnings: &mut Vec<String
     }
 }
 
-/// Registro perezoso que guarda `App`: se carga en el primer uso (con la
-/// carpeta de temas de la config vigente) y se descarta al aplicar una config
-/// nueva. Es `Send + Sync` para que `App` pueda vivir en tareas tokio.
+/// Lazy registry held by `App`: loaded on first use (with the themes folder
+/// of the current config) and dropped when a new config is applied. It is
+/// `Send + Sync` so `App` can live in tokio tasks.
 #[derive(Default)]
 pub struct ThemeStore {
     reg: Mutex<Option<std::sync::Arc<ThemeRegistry>>>,
@@ -258,13 +260,19 @@ impl ThemeStore {
         &self,
         dir: impl FnOnce() -> Option<std::path::PathBuf>,
     ) -> std::sync::Arc<ThemeRegistry> {
-        let mut slot = self.reg.lock().unwrap_or_else(|e| e.into_inner());
+        let mut slot = self
+            .reg
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         slot.get_or_insert_with(|| std::sync::Arc::new(ThemeRegistry::load(dir().as_deref())))
             .clone()
     }
 
     pub fn invalidate(&self) {
-        *self.reg.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self
+            .reg
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
 }
 
@@ -282,46 +290,50 @@ mod tests {
     #[test]
     fn user_themes_extend_validate_and_fall_back() {
         let d = tmp("user");
-        // Parcial: hereda de sec9 y cambia el acento (la suave se re-deriva)
+        // Partial: inherits from sec9 and changes the accent (soft is re-derived)
         std::fs::write(
             d.join("a.yaml"),
             "id: Ambar\ncolors:\n  signal: '#ffb347'\n  foo: '#000000'\nraro: 1\n",
         )
         .unwrap();
-        // Extiende a otro de usuario que se carga antes por nombre de archivo
+        // Extends another user theme that loads earlier by file name
         std::fs::write(
             d.join("0-hijo.yml"),
             "id: hijo\nextends: ambar\ncolors:\n  ink: [250, 250, 250]\n",
         )
         .unwrap();
-        // Color mal escrito: el archivo entero se ignora con aviso
-        std::fs::write(d.join("malo.yaml"), "id: malo\ncolors:\n  ink: 'verdoso'\n").unwrap();
+        // Misspelled color: the whole file is skipped with a warning
+        std::fs::write(
+            d.join("malo.yaml"),
+            "id: malo\ncolors:\n  ink: 'greenish'\n",
+        )
+        .unwrap();
         std::fs::write(d.join("roto.yaml"), "id: [\n").unwrap();
-        // Extends inexistente: se hereda de sec9 con aviso
+        // Missing extends: inherits from sec9 with a warning
         std::fs::write(d.join("huerfano.yaml"), "id: huerfano\nextends: nada\n").unwrap();
-        // Bajo contraste: se carga, pero avisa
+        // Low contrast: loads, but warns
         std::fs::write(d.join("gris.yaml"), "id: gris\ncolors:\n  ink: '#202020'\n").unwrap();
-        std::fs::write(d.join("nota.txt"), "no es tema").unwrap();
+        std::fs::write(d.join("nota.txt"), "not a theme").unwrap();
 
         let reg = ThemeRegistry::load(Some(&d));
         let names: Vec<_> = reg.names().collect();
         for n in ["ambar", "hijo", "huerfano", "gris"] {
-            assert!(names.contains(&n), "{n} en {names:?}");
+            assert!(names.contains(&n), "{n} in {names:?}");
         }
         assert!(!names.contains(&"malo"));
         let w = reg.warnings.join("\n");
         assert!(w.contains("malo.yaml") && w.contains("roto.yaml"), "{w}");
         assert!(w.contains("`raro`") && w.contains("colors.foo"), "{w}");
         assert!(w.contains("huerfano.yaml") && w.contains("sec9"), "{w}");
-        assert!(w.contains("tema gris: contraste ink/"), "{w}");
+        assert!(w.contains("theme gris: contrast ink/"), "{w}");
 
         let sec9 = reg.resolve("sec9", DimLevel::None, false, ColorMode::TrueColor);
         let ambar = reg.resolve("ambar", DimLevel::None, false, ColorMode::TrueColor);
         assert_eq!(ambar.signal, ratatui::style::Color::Rgb(0xff, 0xb3, 0x47));
-        assert_eq!(ambar.ink, sec9.ink, "lo no declarado se hereda");
+        assert_eq!(ambar.ink, sec9.ink, "undeclared slots are inherited");
         assert_ne!(
             ambar.signal_soft, sec9.signal_soft,
-            "suave derivada del acento nuevo"
+            "soft derived from the new accent"
         );
         let hijo = reg.resolve("hijo", DimLevel::None, false, ColorMode::TrueColor);
         assert_eq!(hijo.signal, ambar.signal);
@@ -340,7 +352,7 @@ mod tests {
         let a = store.get(|| Some(d.clone()));
         assert!(!a.contains("nuevo"));
         std::fs::write(d.join("n.yaml"), "id: nuevo\n").unwrap();
-        assert!(!store.get(|| Some(d.clone())).contains("nuevo"), "cacheado");
+        assert!(!store.get(|| Some(d.clone())).contains("nuevo"), "cached");
         store.invalidate();
         assert!(store.get(|| Some(d.clone())).contains("nuevo"));
         let _ = std::fs::remove_dir_all(&d);

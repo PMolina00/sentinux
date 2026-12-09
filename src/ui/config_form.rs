@@ -1,33 +1,33 @@
-//! Formulario del editor de Config como datos: la tabla [`FIELDS`] genera
-//! las filas, la navegación, el cambio de valor, la marca `*` de los campos
-//! cambiados y la validación. Añadir un campo es añadir una entrada.
+//! The Config editor form as data: the [`FIELDS`] table drives the rows,
+//! navigation, value changes, the `*` mark on changed fields and validation.
+//! Adding a field means adding an entry.
 
 use crate::config::AppConfig;
 use crate::i18n::I18n;
 use crate::ui::theme::ThemeRegistry;
 use crate::ui::widgets::hud::pad_num;
 
-/// Cómo se aplica un campo.
+/// How a field is applied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Apply {
-    /// Se ve al instante en la propia pantalla de Config (vista previa) y se
-    /// aplica a toda la app al guardar
+    /// Previewed instantly on the Config screen itself and applied to the
+    /// whole app on save
     Live,
-    /// Se aplica al guardar (recarga de config sin reiniciar: colectores,
-    /// nodos, brillo...)
+    /// Applied on save (config hot reload without restart: collectors, nodes,
+    /// brightness...)
     OnSave,
-    /// Necesita reejecutar el proceso (Ctrl+R). Ningún campo actual lo
-    /// requiere: la recarga en caliente cubre todo lo editable aquí.
+    /// Needs the process to be re-executed (Ctrl+R). No current field needs
+    /// it: hot reload covers everything editable here.
     Reexec,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// Lista que gira con ←/→: `‹ valor ›`
+    /// List cycled with ←/→: `‹ value ›`
     List,
     /// `[ OFF │ ON ]`
     Switch,
-    /// Lista de temas con muestra de colores
+    /// Theme list with color swatches
     Theme,
 }
 
@@ -38,7 +38,7 @@ pub enum Value {
 }
 
 pub struct Field {
-    /// Ruta en config.yaml (para mensajes y documentación)
+    /// Path in config.yaml (for messages and docs)
     pub key: &'static str,
     pub label: fn(&I18n) -> &'static str,
     pub kind: Kind,
@@ -47,14 +47,14 @@ pub struct Field {
     pub adjust: fn(&mut AppConfig, bool, &ThemeRegistry),
 }
 
-/// Botones al final del formulario.
+/// Buttons at the end of the form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Button {
     Save,
     Discard,
-    /// Releer config.yaml de disco y aplicarlo (R)
+    /// Re-read config.yaml from disk and apply it (R)
     Reload,
-    /// Reejecutar el proceso (Ctrl+R, doble pulsación)
+    /// Re-execute the process (Ctrl+R, double press)
     Reexec,
 }
 
@@ -65,12 +65,12 @@ pub const BUTTONS: [Button; 4] = [
     Button::Reexec,
 ];
 
-/// Filas totales (campos + botones).
+/// Total rows (fields + buttons).
 pub fn rows() -> usize {
     FIELDS.len() + BUTTONS.len()
 }
 
-/// Botón de la fila `idx`, si es un botón.
+/// Button at row `idx`, if that row is a button.
 pub fn button_at(idx: usize) -> Option<Button> {
     idx.checked_sub(FIELDS.len())
         .and_then(|i| BUTTONS.get(i).copied())
@@ -80,7 +80,7 @@ pub fn row_of(button: Button) -> usize {
     FIELDS.len() + BUTTONS.iter().position(|b| *b == button).unwrap_or(0)
 }
 
-/// Elemento siguiente/anterior de `opts` (circular); si `cur` no está, `default`.
+/// Next/previous element of `opts` (wrapping); if `cur` is absent, starts from index `default`.
 fn cycle<T: PartialEq + Copy>(opts: &[T], cur: &T, fwd: bool, default: usize) -> T {
     let n = opts.len();
     let i = opts.iter().position(|o| o == cur).unwrap_or(default);
@@ -248,12 +248,12 @@ pub static FIELDS: &[Field] = &[
     },
 ];
 
-/// Índice del campo con esa clave (tests y validación).
+/// Index of the field with that key (tests and validation).
 pub fn field_index(key: &str) -> Option<usize> {
     FIELDS.iter().position(|f| f.key == key)
 }
 
-/// Campos cuyo valor en el borrador difiere del de la config vigente.
+/// Fields whose draft value differs from the current config.
 pub fn changed(draft: &AppConfig, current: &AppConfig) -> Vec<usize> {
     FIELDS
         .iter()
@@ -263,7 +263,7 @@ pub fn changed(draft: &AppConfig, current: &AppConfig) -> Vec<usize> {
         .collect()
 }
 
-/// Problema de un campo. `blocking` impide guardar.
+/// A field problem. `blocking` prevents saving.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Issue {
     pub field: usize,
@@ -271,7 +271,7 @@ pub struct Issue {
     pub blocking: bool,
 }
 
-/// Validación por campo (no en la vista): rangos y coherencia.
+/// Per-field validation (not in the view): ranges and consistency.
 pub fn validate(c: &AppConfig, reg: &ThemeRegistry, i18n: &I18n) -> Vec<Issue> {
     let mut out = Vec::new();
     let at = |k| field_index(k).unwrap_or(0);
@@ -317,19 +317,19 @@ mod tests {
             let mut c = AppConfig::default();
             let before = (f.value)(&c);
             (f.adjust)(&mut c, true, &reg);
-            assert_ne!((f.value)(&c), before, "{} cambia", f.key);
+            assert_ne!((f.value)(&c), before, "{} changes", f.key);
             assert_eq!(changed(&c, &AppConfig::default()), vec![i], "{}", f.key);
             if f.kind == Kind::Switch {
                 (f.adjust)(&mut c, true, &reg);
             } else {
                 (f.adjust)(&mut c, false, &reg);
             }
-            // Las listas con valor por defecto fuera de la lista no vuelven exacto
+            // Lists whose default is not in the list do not return to it exactly
             if !matches!(
                 f.key,
                 "screensaver_timeout_seconds" | "brightness.active_percent"
             ) {
-                assert_eq!((f.value)(&c), before, "{} vuelve", f.key);
+                assert_eq!((f.value)(&c), before, "{} returns", f.key);
             }
         }
     }
@@ -341,7 +341,7 @@ mod tests {
         assert_eq!(button_at(row_of(Button::Reexec)), Some(Button::Reexec));
         assert_eq!(button_at(rows()), None);
         let keys: std::collections::HashSet<_> = FIELDS.iter().map(|f| f.key).collect();
-        assert_eq!(keys.len(), FIELDS.len(), "claves únicas");
+        assert_eq!(keys.len(), FIELDS.len(), "unique keys");
     }
 
     #[test]
@@ -353,7 +353,7 @@ mod tests {
         c.brightness.enabled = true;
         c.brightness.active_percent = 20;
         c.brightness.standby_percent = 40;
-        c.theme = "no-existe".into();
+        c.theme = "missing-theme".into();
         let issues = validate(&c, &reg, &i18n);
         let b: Vec<_> = issues.iter().filter(|i| i.blocking).collect();
         assert_eq!(b.len(), 1);

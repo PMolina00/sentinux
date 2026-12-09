@@ -1,14 +1,14 @@
-# Temas incluidos en el binario (mismo formato que los temas de usuario de
-# `themes/*.yaml`). Se parsean una sola vez al arrancar.
+# Themes built into the binary (same format as user themes in
+# `themes/*.yaml`). Parsed once at startup.
 #
-# Slots que se pueden omitir (se derivan):
-#   *_soft          = mezcla 82% del acento hacia el fondo (negro si el tema usa el del terminal)
+# Slots that may be omitted (they are derived):
+#   *_soft          = 82% blend of the accent towards bg (black if the theme uses the terminal bg)
 #   on_caution/alert = on_signal
 #   focus           = signal
-#   selection       = mezcla 78% de signal hacia panel
+#   selection       = 78% blend of signal towards panel
 #   stale           = ink_dim
-#   series          = [signal, signal, data, data, nominal, caution]  (CPU RAM RX TX disco extra)
-#   ramp            = [nominal, signal, caution, alert, alert]       (bajo..crítico)
+#   series          = [signal, signal, data, data, nominal, caution]  (CPU RAM RX TX disk extra)
+#   ramp            = [nominal, signal, caution, alert, alert]       (low..critical)
 
 # --- DENNŌ ------------------------------------------------------------------
 - id: sec9
@@ -61,7 +61,7 @@
     on_alert: "#1a0a00"
     nominal: "#7fd8ff"
     focus: "#ffd23f"
-    selection: "#3a0e15"   # era #5a1520: signal/selection 3,66 -> AA
+    selection: "#3a0e15"   # dark enough for signal/selection to pass AA
 
 - id: wired
   scheme: light
@@ -74,7 +74,7 @@
     tick: "#a59a80"
     ink: "#1c1914"
     ink_muted: "#4a4236"
-    ink_dim: "#5a5040"     # era #625846: ink_dim/panel2 4,51 -> >= 5
+    ink_dim: "#5a5040"     # keeps ink_dim/panel2 at >= 5:1
     signal: "#1e3fa6"
     signal_soft: "#d3d9ea"
     on_signal: "#f7f3ea"
@@ -142,8 +142,8 @@
     focus: "#ff6ccb"
     selection: "#3a4d10"
 
-# Apto para daltonismo (Okabe-Ito): azul -> amarillo -> naranja en vez de
-# verde/ámbar/rojo. La palabra y el glifo siguen siendo obligatorios.
+# Colorblind-safe (Okabe-Ito): blue -> yellow -> orange instead of
+# green/amber/red. The word and glyph are still mandatory.
 - id: claro
   colors:
     bg: "#0b0f14"
@@ -166,7 +166,7 @@
   series: ["#56b4e9", "#e69f00", "#cc79a7", "#009e73", "#f0e442", "#d55e00"]
   ramp: ["#1b4f72", "#56b4e9", "#f0e442", "#ff7a45", "#ff2d55"]
 
-# --- Clásicos (fondo del terminal) -----------------------------------------
+# --- Classics (terminal background) ----------------------------------------
 # Catppuccin Mocha
 - id: mocha
   paint_background: false
@@ -222,7 +222,7 @@
     focus: [255, 0, 128]
     selection: [60, 20, 60]
 
-# Solo colores ANSI con nombre; la jerarquía sale de BOLD/REVERSED.
+# Named ANSI colors only; hierarchy comes from BOLD/REVERSED.
 - id: monochrome
   paint_background: false
   colors:

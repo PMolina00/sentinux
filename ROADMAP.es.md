@@ -2,7 +2,7 @@
 
 [English](ROADMAP.md) | **Español**
 
-Esta es la dirección del proyecto, no un calendario. Nada de lo que figura aquí tiene fecha prometida, y el orden dentro de cada sección no es un compromiso. Los elementos avanzan cuando alguien tiene tiempo de construirlos; si alguno te importa, comenta en su issue o envía un pull request. Consulta [CONTRIBUTING.es.md](CONTRIBUTING.es.md). El historial detallado está en [CHANGELOG.md](CHANGELOG.md).
+Esta es la dirección del proyecto, no un calendario. Nada de lo que figura aquí tiene fecha prometida, y el orden dentro de cada sección no es un compromiso. Los elementos avanzan cuando alguien tiene tiempo de construirlos; si alguno te importa, comenta en su issue o envía un pull request. Consulta [CONTRIBUTING.es.md](CONTRIBUTING.es.md). El historial detallado está en [CHANGELOG.es.md](CHANGELOG.es.md).
 
 ## Publicado
 
@@ -54,8 +54,8 @@ Elementos pequeños y bien entendidos. La mayoría tiene un borrador de issue y 
 
 Ideas más grandes que primero requieren una decisión de diseño.
 
-- **Transporte cifrado.** Agentes sobre una VPN como opción documentada, o TLS opcional con un certificado aportado por el usuario. Hoy el agente habla HTTP plano y depende de una red de confianza o de una VPN; consulta [docs/decisiones.md](docs/decisiones.md).
-- **Modo de vista gráfico.** Un frontend que dibuja píxeles para hardware viejo sin aceleración de GPU, junto al TUI. Solo existe un estudio: [docs/dev/modo-grafico.md](docs/dev/modo-grafico.md).
+- **Transporte cifrado.** Agentes sobre una VPN como opción documentada, o TLS opcional con un certificado aportado por el usuario. Hoy el agente habla HTTP plano y depende de una red de confianza o de una VPN; consulta [docs/decisiones.es.md](docs/decisiones.es.md).
+- **Modo de vista gráfico.** Un frontend que dibuja píxeles para hardware viejo sin aceleración de GPU, junto al TUI. Solo existe un estudio: [docs/dev/modo-grafico.es.md](docs/dev/modo-grafico.es.md).
 - **Addons `kind: action`.** Acciones con confirmación que no toman la pantalla. El diseño existe; no está implementado y el cargador lo rechaza.
 - **Control interactivo de procesos.** Terminar procesos (`SIGTERM`, `SIGKILL`) desde el panel, después de ordenar y filtrar.
 - **Más canales de alerta.** Telegram, Discord y un webhook JSON genérico, con anti-rebote y límites de frecuencia.

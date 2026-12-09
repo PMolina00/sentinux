@@ -23,23 +23,22 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 chrono = { version = "0.4", features = ["serde"] }
 futures = "0.3"
 anyhow = "1.0"
-thiserror = "2.0"
-# Medición de texto en celdas (ya estaban en Cargo.lock vía ratatui)
+# Text width measurement in terminal cells
 unicode-width = "0.2"
 unicode-segmentation = "1"
 
-# Solo tests: reloj pausado de tokio (tokio::time::pause) para probar el bucle
-# y los colectores sin esperas reales. No cambia el binario.
+# Tests only: tokio's paused clock (tokio::time::pause) to test the loop and
+# collectors without real waits. Does not affect the binary.
 [dev-dependencies]
 tokio = { version = "1.43", features = ["full", "test-util"] }
 
-# Solo para O_NOFOLLOW al abrir archivos en unix (ya estaba en Cargo.lock como dependencia transitiva)
+# Only for O_NOFOLLOW when opening files on unix
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
-# K10: binario mas pequeno y rapido en hardware debil (Atom/E1-1200/Phenom).
-# NO se usa panic = "abort": los panics dentro de tareas tokio se capturan (JoinError)
-# y el hook de panic restaura la terminal; abortar mataria el kiosk entero.
+# Smaller, faster binary for weak hardware (Atom/E1-1200/Phenom).
+# panic = "abort" is NOT used: panics inside tokio tasks are caught (JoinError)
+# and the panic hook restores the terminal; aborting would kill the whole kiosk.
 [profile.release]
 opt-level = 3
 lto = "thin"

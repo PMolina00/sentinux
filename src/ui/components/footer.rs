@@ -8,8 +8,8 @@ use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 use std::time::Instant;
 
-/// Prioridad de cada tecla cuando no entran todas (menor = más importante):
-/// ayuda, preguntar y config siempre visibles; las secundarias caen primero.
+/// Priority of each key when not all of them fit (lower = more important):
+/// help, ask and config are always visible; secondary keys are dropped first.
 fn rank(key: &str) -> u8 {
     match key {
         "?" => 0,
@@ -28,8 +28,8 @@ fn rank(key: &str) -> u8 {
     }
 }
 
-/// Aviso fijo que reemplaza las teclas mientras espera una respuesta del
-/// teclado: confirmar la salida o completar el salto `n`.
+/// Fixed prompt that replaces the keys while waiting for a keyboard answer:
+/// confirming quit or completing the `n` jump.
 fn prompt_text(app: &App, ctx: &Ctx) -> Option<String> {
     let live = |at: Option<Instant>| at.is_some_and(|u| Instant::now() < u);
     if live(app.quit_pending) {
@@ -41,8 +41,8 @@ fn prompt_text(app: &App, ctx: &Ctx) -> Option<String> {
     }
 }
 
-/// Fichas `[TECLA] ACCIÓN` de la barra inferior (también las usa el cuadro de
-/// preguntas): chip `kbd` + acción en MAYÚSCULAS en `ink_muted`.
+/// `[KEY] ACTION` chips of the bottom bar (also used by the ask box): a `kbd`
+/// chip + the action in UPPERCASE in `ink_muted`.
 pub fn key_chips(keys: &[(&str, &str)], ctx: &Ctx) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
     for (key, action) in keys {
@@ -58,13 +58,13 @@ pub fn key_chips(keys: &[(&str, &str)], ctx: &Ctx) -> Vec<Span<'static>> {
     spans
 }
 
-/// Ancho en celdas que ocupa una ficha con su separador.
+/// Width in cells of a chip including its separator.
 fn chip_width(key: &str, action: &str) -> usize {
-    // " K " + " ACCIÓN" + separador de 2
+    // " K " + " ACTION" + 2-cell separator
     cell_width(&key.to_uppercase()) + cell_width(&action.to_uppercase()) + 5
 }
 
-/// `(tecla, nombre)` de los addons de vista registrados (pie y ayuda).
+/// `(key, name)` of the registered view addons (footer and help).
 pub fn addon_view_keys(app: &App) -> Vec<(String, String)> {
     app.addon_views
         .iter()
@@ -72,9 +72,9 @@ pub fn addon_view_keys(app: &App) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Barra inferior con las teclas disponibles. En la pestaña Asistente muestra
-/// las del asistente según lo resaltado; un aviso transitorio (error al
-/// confirmar) la reemplaza unos segundos.
+/// Bottom bar with the available keys. On the Assistant tab it shows the
+/// assistant keys for the highlighted item; a transient toast (e.g. an
+/// acknowledge error) replaces it for a few seconds.
 pub fn render_footer(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let area = area.intersection(f.area());
     if area.width == 0 || area.height == 0 {
@@ -86,7 +86,7 @@ pub fn render_footer(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
         .as_ref()
         .filter(|t| t.until > Instant::now())
     {
-        // Error → FALLO en alert; cualquier otro aviso → PRECAUCIÓN en caution
+        // Error -> failure lamp in alert; any other toast -> caution lamp
         let state = if toast.is_error {
             LampState::Alert
         } else {
@@ -126,19 +126,19 @@ pub fn render_footer(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     } else {
         ctx.i18n.footer_keys().to_vec()
     };
-    // Con `ui.allow_quit: false` la q no sale: no se ofrece
+    // With `ui.allow_quit: false` q does not quit, so it is not offered
     if !app.config.ui.allow_quit {
         keys.retain(|(k, _)| *k != "q");
     }
-    // Sin asistente configurado no hay a quién preguntar
+    // Without a configured assistant there is no one to ask
     if !app.config.assistant.enabled {
         keys.retain(|(k, _)| *k != "p");
     }
-    // Teclas de los addons de vista (las de menor prioridad)
+    // View addon keys (lowest priority)
     let views = addon_view_keys(app);
     keys.extend(views.iter().map(|(k, n)| (k.as_str(), n.as_str())));
 
-    // Elegir qué teclas entran, por prioridad, y mostrarlas en su orden normal
+    // Pick the keys that fit by priority, and show them in their normal order
     let mut order: Vec<usize> = (0..keys.len()).collect();
     order.sort_by_key(|&i| rank(keys[i].0));
     let mut shown = vec![false; keys.len()];
@@ -186,7 +186,7 @@ mod tests {
         for (w, h) in SIZES {
             let buf = footer(&app, w, h, false);
             let last = row(&buf, h - 1);
-            // ?, p y c nunca se descartan, ni con 40 columnas
+            // ?, p and c are never dropped, not even at 40 columns
             assert!(last.contains(" ?  AYUDA"), "{w}x{h}: {last}");
             assert!(last.contains(" P  PREGUNTAR"), "{w}x{h}: {last}");
             assert!(last.contains(" C  CONFIG"), "{w}x{h}: {last}");
@@ -200,7 +200,7 @@ mod tests {
         }
         let wide = row(&footer(&app, 120, 40, false), 39);
         assert!(wide.contains("TAB/1-9  PESTAÑAS") && wide.contains("BRILLO"));
-        // En 40 columnas solo entran las prioritarias
+        // At 40 columns only the priority keys fit
         let narrow = row(&footer(&app, 40, 10, false), 9);
         assert!(!narrow.contains("SALVAPANTALLAS"), "{narrow}");
     }
@@ -221,7 +221,7 @@ mod tests {
         let last = row(&footer(&app, 80, 24, true), 23);
         assert!(last.contains("* PRECAUCIÓN  No se pudo"), "{last}");
 
-        // Texto largo: se corta por celdas sin desbordar
+        // Long text: cut by cells without overflowing
         app.assist.toast.as_mut().unwrap().text = "监视".repeat(60);
         let last = row(&footer(&app, 40, 10, false), 9);
         assert!(last.trim_end().ends_with('…'), "{last}");
@@ -251,7 +251,7 @@ mod tests {
         app.addon_views = vec![v];
         let wide = row(&footer(&app, 227, 54, false), 53);
         assert!(wide.contains(" G  GALERÍA"), "{wide}");
-        // Sin vistas, el pie es el de siempre
+        // Without views, the footer is the default one
         app.addon_views.clear();
         assert!(!row(&footer(&app, 227, 54, false), 53).contains("GALERÍA"));
     }

@@ -15,7 +15,7 @@ use ratatui::widgets::{BorderType, Paragraph};
 use ratatui::Frame;
 use std::time::Duration;
 
-/// Segundos que se muestra cada página cuando no entran todos los addons
+/// Seconds each page is shown when not all addons fit.
 const ROTATE_SECS: i64 = 8;
 
 pub fn render_addons_card(
@@ -31,7 +31,7 @@ pub fn render_addons_card(
     render_addons_card_ctx(f, area, addons, &ctx);
 }
 
-/// Lámpara del addon según el `status` del payload.
+/// Addon lamp from the payload `status`.
 fn payload_state(status: &str) -> LampState {
     match status.to_lowercase().as_str() {
         "ok" => LampState::Nominal,
@@ -40,7 +40,7 @@ fn payload_state(status: &str) -> LampState {
     }
 }
 
-/// "hace N s" / "N s ago" (con minutos y horas si es largo).
+/// "hace N s" / "N s ago" (minutes or hours when long).
 fn age_text(secs: i64, i18n: &I18n) -> String {
     let v = if secs < 120 {
         format!("{secs} s")
@@ -55,10 +55,10 @@ fn age_text(secs: i64, i18n: &I18n) -> String {
     }
 }
 
-/// Frescura del payload de un addon con la clasificación de `freshness`:
-/// edad desde su última ejecución correcta frente a su propio intervalo
-/// (`interval_sec`). Sin intervalo conocido (agente viejo) o sin payload,
-/// fresco: entonces solo cuenta `is_stale` (la última ejecución falló).
+/// Freshness of an addon payload using the `freshness` classification: age
+/// since its last successful run against its own interval (`interval_sec`).
+/// Without a known interval (older agent) or without a payload it is fresh,
+/// and only `is_stale` (the last run failed) counts.
 pub(crate) fn addon_freshness(a: &AddonData, now: DateTime<Local>) -> Freshness {
     match (a.payload.as_ref(), a.interval_sec) {
         (Some(_), Some(iv)) => freshness::classify(
@@ -69,7 +69,7 @@ pub(crate) fn addon_freshness(a: &AddonData, now: DateTime<Local>) -> Freshness 
     }
 }
 
-/// Filas imprescindibles de un addon: título + métricas, o una sola de error.
+/// Essential rows of an addon: title + metrics, or a single error row.
 fn essential_rows(a: &AddonData) -> usize {
     if a.payload.is_some() {
         2
@@ -78,7 +78,7 @@ fn essential_rows(a: &AddonData) -> usize {
     }
 }
 
-/// Reparte los addons en páginas que entren en `height` filas.
+/// Splits the addons into pages that fit in `height` rows.
 fn pages(addons: &[AddonData], height: usize) -> Vec<std::ops::Range<usize>> {
     let mut out = Vec::new();
     let mut start = 0;
@@ -98,10 +98,10 @@ fn pages(addons: &[AddonData], height: usize) -> Vec<std::ops::Range<usize>> {
     out
 }
 
-/// Addons externos en un `HudFrame` `ADD`: lámpara + título, métricas y,
-/// si sobra alto, medidores para las métricas con porcentaje. Un dato
-/// obsoleto se muestra atenuado con "hace N s"; si no entran todos, la tarjeta
-/// rota por páginas cada 8 s (indicador `1/3` abajo a la derecha).
+/// External addons in an `ADD` `HudFrame`: lamp + title, metrics and, if
+/// there is spare height, meters for metrics with a percentage. Stale data is
+/// dimmed with its age ("N s ago"); if not all addons fit, the card rotates
+/// through pages every 8 s (`1/3` indicator bottom right).
 pub fn render_addons_card_ctx(f: &mut Frame, area: Rect, addons: &[AddonData], ctx: &Ctx) {
     render_addons_card_at(f, area, addons, ctx, Local::now());
 }
@@ -138,7 +138,7 @@ pub fn render_addons_card_at(
     let shown = &addons[pages.get(page).cloned().unwrap_or(0..0)];
     let essential: usize = shown.iter().map(essential_rows).sum();
 
-    // Filas libres para medidores, después de las líneas esenciales
+    // Rows left for meters after the essential lines
     let mut spare = (inner.height as usize).saturating_sub(essential);
     let muted = Style::default().fg(t.ink_muted);
     let mut lines = Vec::new();
@@ -146,7 +146,7 @@ pub fn render_addons_card_at(
     for addon in shown {
         if let Some(ref payload) = addon.payload {
             let fresh = addon_freshness(addon, now);
-            // Atenuado si la última ejecución falló o si el dato es obsoleto
+            // Dimmed if the last run failed or the data is stale
             let stale = addon.is_stale() || matches!(fresh, Freshness::Stale(_));
             let state = if stale {
                 LampState::Idle
@@ -182,7 +182,7 @@ pub fn render_addons_card_at(
             }
             lines.push(Line::from(title));
 
-            // Métricas (atenuadas si el dato es viejo)
+            // Metrics (dimmed if the data is old)
             let mut metric_spans = vec![Span::raw("  ")];
             for (m_idx, m) in payload.metrics.iter().enumerate() {
                 if stale {
@@ -210,8 +210,8 @@ pub fn render_addons_card_at(
             }
             lines.push(Line::from(metric_spans));
 
-            // Medidores de las métricas con porcentaje (VRAM, cuotas…); no
-            // para un dato obsoleto
+            // Meters for metrics with a percentage (VRAM, quotas…); not for
+            // stale data
             for m in payload
                 .metrics
                 .iter()
@@ -256,7 +256,7 @@ pub fn render_addons_card_at(
     }
 
     f.render_widget(Paragraph::new(lines), inner);
-    // Indicador de página en la esquina inferior derecha
+    // Page indicator in the bottom-right corner
     if pages.len() > 1 {
         let tag = format!(" {}/{} ", page + 1, pages.len());
         let w = cell_width(&tag) as u16;
@@ -333,7 +333,7 @@ mod tests {
         assert!(s.contains("ADDONS Y SERVICIOS") && s.contains("ADD") && s.contains("拡張"));
         assert!(s.contains("EN LÍNEA") && s.contains("FALLO") && s.contains("exit 1"));
         assert!(s.contains("VRAM 92%") && s.contains("TEMP 61 °C"));
-        assert!(s.contains("▰") && s.contains("LÍMITE"), "medidor de VRAM");
+        assert!(s.contains("▰") && s.contains("LÍMITE"), "VRAM meter");
         for y in 2..7 {
             assert_eq!(buf[(69, y)].symbol(), "│");
         }
@@ -372,7 +372,7 @@ mod tests {
                 id: format!("a{i}"),
                 name: format!("Addon {i}"),
                 payload: Some(AddonPayload {
-                    title: format!("Titulo {i}"),
+                    title: format!("Title {i}"),
                     metrics: vec![AddonMetric {
                         label: "m".into(),
                         value: "1".into(),
@@ -397,7 +397,7 @@ mod tests {
         let buf = render_buf(90, 8, |f| render_addons_card_at(f, f.area(), &a, &ctx, now));
         let s = screen(&buf);
         assert!(s.contains("hace 42 s"), "{s}");
-        assert!(!s.contains('▰'), "sin medidor para un dato viejo");
+        assert!(!s.contains('▰'), "no meter for old data");
         let y = (0..8)
             .find(|y| s.lines().nth(*y as usize).unwrap().contains("hace 42"))
             .unwrap();
@@ -411,7 +411,7 @@ mod tests {
         assert_eq!(
             buf[(x as u16, y + 1)].fg,
             fx.theme.ink_muted,
-            "métricas atenuadas"
+            "metrics dimmed"
         );
     }
 
@@ -426,39 +426,39 @@ mod tests {
         let draw = |a: &[AddonData]| {
             render_buf(90, 8, |f| render_addons_card_at(f, f.area(), a, &ctx, now))
         };
-        // Dentro del intervalo: sin marca, con medidor
+        // Within the interval: no mark, meter shown
         a[0].last_success = ago(5);
         assert_eq!(addon_freshness(&a[0], now), Freshness::Fresh);
         let s = screen(&draw(&a));
         assert!(!s.contains("RETRASADO") && !s.contains("OBSOLETO") && s.contains('▰'));
-        // 20 s con intervalo 10: retrasado en `caution`, sin atenuar
+        // 20 s with interval 10: delayed in `caution`, not dimmed
         a[0].last_success = ago(20);
         let buf = draw(&a);
         let s = screen(&buf);
         assert!(s.contains("RETRASADO 20 s"), "{s}");
-        assert!(s.contains('▰'), "retrasado conserva los medidores");
+        assert!(s.contains('▰'), "delayed keeps the meters");
         let (x, y) = find(&s, "RETRASADO");
         assert_eq!(buf[(x, y)].fg, fx.theme.caution);
-        // 60 s: obsoleto, atenuado y sin medidor
+        // 60 s: stale, dimmed and without meter
         a[0].last_success = ago(60);
         let buf = draw(&a);
         let s = screen(&buf);
         assert!(s.contains("OBSOLETO 1 min") && !s.contains('▰'), "{s}");
         let (x, y) = find(&s, "OBSOLETO");
         assert_eq!(buf[(x, y)].fg, fx.theme.stale_style().fg.unwrap());
-        // Mismo dato con intervalo de 1 h: normal
+        // Same data with a 1 h interval: normal
         a[0].interval_sec = Some(3600);
         assert_eq!(addon_freshness(&a[0], now), Freshness::Fresh);
-        // Sin intervalo (agente viejo): como antes, solo cuenta el fallo
+        // No interval (older agent): only the failure counts
         a[0].interval_sec = None;
         a[0].last_success = ago(7200);
         let s = screen(&draw(&a));
         assert!(!s.contains("OBSOLETO") && !s.contains("hace"), "{s}");
-        // Sin payload: nunca marca de frescura
+        // No payload: never a freshness mark
         assert_eq!(addon_freshness(&a[1], now), Freshness::Fresh);
     }
 
-    /// (columna, fila) en celdas del primer `needle` de la pantalla.
+    /// (column, row) in cells of the first `needle` on screen.
     fn find(s: &str, needle: &str) -> (u16, u16) {
         s.lines()
             .enumerate()
@@ -478,7 +478,7 @@ mod tests {
         a.interval_sec = Some(u64::MAX);
         a.sanitize();
         assert_eq!(a.interval_sec, Some(86_400));
-        // Un agente viejo no manda el campo
+        // An older agent does not send the field
         let json = serde_json::to_string(&AddonData::default()).unwrap();
         assert!(!json.contains("interval_sec"));
         let back: AddonData = serde_json::from_str(r#"{"id":"x","name":"x","source":"s","is_active":true,"last_execution":null,"payload":null,"error_message":null}"#).unwrap();
@@ -490,7 +490,7 @@ mod tests {
         let fx = Fx::new();
         let ctx = fx.ctx(false);
         let a = many(5);
-        // 6 filas internas => 3 addons por página, 2 páginas
+        // 6 inner rows => 3 addons per page, 2 pages
         let t0 = Local::now();
         let base = t0.timestamp() - t0.timestamp().rem_euclid(2 * ROTATE_SECS);
         let at = |secs: i64| chrono::TimeZone::timestamp_opt(&Local, secs, 0).unwrap();
@@ -501,18 +501,18 @@ mod tests {
             render_addons_card_at(f, f.area(), &a, &ctx, at(base + ROTATE_SECS))
         }));
         assert!(
-            p1.contains("Titulo 0") && p1.contains("Titulo 2") && !p1.contains("Titulo 3"),
+            p1.contains("Title 0") && p1.contains("Title 2") && !p1.contains("Title 3"),
             "{p1}"
         );
         assert!(p1.contains("1/2"), "{p1}");
         assert!(
-            p2.contains("Titulo 3") && p2.contains("Titulo 4") && p2.contains("2/2"),
+            p2.contains("Title 3") && p2.contains("Title 4") && p2.contains("2/2"),
             "{p2}"
         );
-        // Si entran todos no hay indicador (antes se cortaba en 3 sin avisar)
+        // If all fit there is no indicator
         let all = screen(&render_buf(60, 14, |f| {
             render_addons_card_at(f, f.area(), &a, &ctx, t0)
         }));
-        assert!(all.contains("Titulo 4") && !all.contains("1/"), "{all}");
+        assert!(all.contains("Title 4") && !all.contains("1/"), "{all}");
     }
 }

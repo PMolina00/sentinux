@@ -44,7 +44,6 @@ impl CalendarCollector {
             }
         }
 
-        // Ordenar eventos por fecha
         events.sort_by(|a, b| a.date.cmp(&b.date));
 
         CalendarData {

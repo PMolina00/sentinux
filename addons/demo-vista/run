@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# Vista de prueba: el kiosk ya salió del modo raw y de la pantalla alternativa,
-# así que este programa tiene la TTY entera. Al salir, el kiosk redibuja.
+# Demo view: the kiosk has already left raw mode and the alternate screen, so this
+# program owns the whole TTY. When it exits, the kiosk redraws.
 clear
 size=$(stty size 2>/dev/null || echo "? ?")
 cat <<EOF
 
-  Sentinux · addon de vista de prueba
+  Sentinux · demo view addon
   ===================================
 
   Addon      : ${SENTINUX_ADDON_ID:-?}  (api ${SENTINUX_API:-?})
-  Estado     : ${SENTINUX_STATE_DIR:-(sin carpeta de estado)}
-  Terminal   : ${TERM:-?}  ${size% *} filas x ${size#* } columnas
-  Usuario    : $(id -un 2>/dev/null || echo ?)
-  Carpeta    : $(pwd)
+  State      : ${SENTINUX_STATE_DIR:-(no state directory)}
+  Terminal   : ${TERM:-?}  ${size% *} rows x ${size#* } columns
+  User       : $(id -un 2>/dev/null || echo ?)
+  Directory  : $(pwd)
 
-  Los colectores siguen midiendo en segundo plano.
+  Collectors keep measuring in the background.
 
-  Pulsa una tecla para volver al dashboard...
+  Press any key to return to the dashboard...
 EOF
 read -rsn1 _
 exit 0

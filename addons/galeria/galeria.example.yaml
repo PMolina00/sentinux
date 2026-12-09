@@ -1,35 +1,35 @@
-# Configuracion de la galeria. Copiar a (en este orden de busqueda):
+# Gallery configuration. Copy it to (lookup order):
 #   $GALERIA_CONFIG, $SENTINUX_CONFIG_DIR/galeria.yaml, /etc/sentinux/galeria.yaml,
-#   $SENTINUX_STATE_DIR/../galeria.yaml (legado), ~/.config/sentinux/galeria.yaml
-# Todos los campos son opcionales; estos son los valores por defecto.
+#   $SENTINUX_STATE_DIR/../galeria.yaml (legacy), ~/.config/sentinux/galeria.yaml
+# All fields are optional; these are the defaults.
 
-# Raices permitidas: la galeria no puede salir de ellas (se resuelven symlinks).
-roots: ["/srv/pantalla", "/mnt"]
-# Carpeta inicial si no hay "ultima carpeta" guardada (debe estar dentro de una raiz).
-default_dir: "/srv/pantalla"
+# Allowed roots: the gallery cannot leave them (symlinks are resolved).
+roots: ["/srv/media", "/mnt"]
+# Start folder when no "last folder" is saved (must be inside a root).
+default_dir: "/srv/media"
 
-# Estrategia de reproduccion:
-#  vt      -> mpv en otra VT con `openvt -s -w -c <vt> -- mpv ...` (kmscon conserva el DRM master de tty1)
-#  directo -> mpv en la misma TTY (solo si kmscon libera el DRM)
+# Playback strategy:
+#  vt      -> mpv on another VT with `openvt -s -w -c <vt> -- mpv ...` (kmscon keeps the DRM master of tty1)
+#  directo -> mpv on the same TTY (only if kmscon releases DRM)
 strategy: vt
-vt: 2            # VT donde se reproduce (estrategia vt)
-return_vt: 1     # VT a la que se vuelve al terminar (chvt)
+vt: 2            # VT used for playback (vt strategy)
+return_vt: 1     # VT to switch back to afterwards (chvt)
 
-# Salida de video de mpv (--vo=<vo>); solo [a-z0-9_-]. "drm" por defecto.
-# Usar "sdl" en GPUs sin DRM atomic (p.ej. Intel Pineview / Atom).
+# mpv video output (--vo=<vo>); only [a-z0-9_-]. "drm" by default.
+# Use "sdl" on GPUs without DRM atomic (e.g. Intel Pineview / Atom).
 vo: drm
-image_duration: 5          # segundos por imagen en presentacion
-drm_connector: null        # p.ej. "VGA-1" (--drm-connector); null = automatico
+image_duration: 5          # seconds per image in a slideshow
+drm_connector: null        # e.g. "VGA-1" (--drm-connector); null = automatic
 mpv_bin: mpv
-mpv_extra: []              # p.ej. ["--hwdec=no", "--audio-device=alsa"]
+mpv_extra: []              # e.g. ["--hwdec=no", "--audio-device=alsa"]
 extensions: [jpg, jpeg, png, gif, webp, bmp, mp4, mkv, webm, mov, avi, m4v]
 
-preview: true              # vista previa con chafa si esta instalado
-poll_secs: 3               # sondeo del mtime de la carpeta
+preview: true              # chafa preview if installed
+poll_secs: 3               # folder mtime polling interval
 
-# Avisos de rendimiento (necesitan ffprobe). Por defecto apagados (null = sin aviso).
-# Si se define, al reproducir un video se comprueba su codec y altura y, si la altura
-# supera este valor o el codec esta en warn_codecs, se muestra "puede verse a tirones en
-# este equipo" y se reproduce igual. En nodo2 (Atom, sin decodificacion por hardware): 720.
+# Performance warnings (need ffprobe). Off by default (null = no warning).
+# If set, playing a video checks its codec and height and, if the height exceeds this
+# value or the codec is in warn_codecs, shows "may stutter on this machine" and plays
+# anyway. On an old machine without hardware decoding (e.g. an Atom): 720.
 sw_decode_max_height: null
 warn_codecs: [hevc, av1, vp9]

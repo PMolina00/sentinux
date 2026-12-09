@@ -23,8 +23,8 @@ pub fn render_storage_card(
     render_storage_card_ctx(f, area, disks, &ctx);
 }
 
-/// Discos locales y de red en un `HudFrame` `STO`: dos filas por disco
-/// (datos + medidor segmentado).
+/// Local and network disks in a `STO` `HudFrame`: two rows per disk
+/// (readouts + segmented meter).
 pub fn render_storage_card_ctx(f: &mut Frame, area: Rect, disks: &[DiskMetrics], ctx: &Ctx) {
     let t = ctx.theme;
     let i18n = ctx.i18n;
@@ -51,7 +51,7 @@ pub fn render_storage_card_ctx(f: &mut Frame, area: Rect, disks: &[DiskMetrics],
             break;
         };
 
-        // Local en signal, de red en data (referencia remota)
+        // Local disks in `signal`, network disks in `data` (remote reference)
         let tag = if disk.is_network {
             Span::styled(ctx.icons.net, Style::default().fg(t.data))
         } else {
@@ -74,7 +74,7 @@ pub fn render_storage_card_ctx(f: &mut Frame, area: Rect, disks: &[DiskMetrics],
                 Style::default().fg(t.alert).add_modifier(Modifier::BOLD),
             ));
             spans.extend(lamp);
-            // Medidor apagado + palabra en alerta
+            // Unlit meter + alert word
             let off = if ctx.ascii { "-" } else { "▱" };
             Line::from(vec![
                 Span::styled(off.repeat(8), Style::default().fg(t.tick)),
@@ -119,7 +119,7 @@ pub fn render_storage_card_ctx(f: &mut Frame, area: Rect, disks: &[DiskMetrics],
     }
 }
 
-/// La regla solo si no le quita la fila a ningún disco.
+/// Show the ruler only if it does not take a row away from any disk.
 fn fits_with_ruler(area: Rect, disks: usize) -> bool {
     area.height.saturating_sub(3) as usize >= disks.max(1) * 2
 }
@@ -160,9 +160,9 @@ mod tests {
         assert!(s.contains("ALMACENAMIENTO") && s.contains("STO") && s.contains("記憶"));
         assert!(s.contains("43.0%") && s.contains("95.0%") && s.contains("LÍMITE"));
         assert!(s.contains("FALLO") && s.contains("TIMEOUT") && s.contains("SIN ACCESO"));
-        assert!(s.contains("CALIENTE"), "disco a 55 °C");
+        assert!(s.contains("CALIENTE"), "disk at 55 °C");
         assert!(s.contains("LIBRE"));
-        // El borde derecho sigue en su lugar con nombres anchos
+        // The right border stays in place with wide names
         for y in 1..8 {
             assert_eq!(
                 buf[(99, y)].symbol(),

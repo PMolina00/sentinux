@@ -14,29 +14,29 @@ use crate::ui::{is_compact, Ctx, WIDE_MIN_WIDTH};
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::Frame;
 
-/// Ancho a partir del cual las columnas se separan con una celda de fondo
-/// (para que los marcos no queden pegados `││`).
+/// Width from which columns are separated by one background cell
+/// (so frames do not touch as `││`).
 pub(crate) const COLUMN_GAP_MIN_WIDTH: u16 = 120;
 
-/// Separación horizontal entre columnas para un ancho dado.
+/// Horizontal gap between columns for a given width.
 pub(crate) fn column_gap(width: u16) -> u16 {
     u16::from(width >= COLUMN_GAP_MIN_WIDTH)
 }
 
-/// Dashboard local: cabecera, alertas y tarjetas en 1, 2 o 3 columnas.
+/// Local dashboard: header, alerts and cards in 1, 2 or 3 columns.
 pub fn render_dashboard(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let has_alerts = !app.alert_manager.is_empty();
 
     let main_constraints = if has_alerts {
         vec![
             Constraint::Length(2), // Header
-            Constraint::Length(3), // Banner de alertas
-            Constraint::Min(10),   // Contenido principal
+            Constraint::Length(3), // Alerts banner
+            Constraint::Min(10),   // Main content
         ]
     } else {
         vec![
             Constraint::Length(2), // Header
-            Constraint::Min(10),   // Contenido principal
+            Constraint::Min(10),   // Main content
         ]
     };
 
@@ -71,9 +71,9 @@ pub fn render_dashboard(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     }
 }
 
-/// Marca como activo (foco de trabajo) un marco ya dibujado por una tarjeta:
-/// esquineros y label en `signal`, igual que `HudFrame::active(true)`.
-/// Las tarjetas `_ctx` no reciben el flag, así que se repinta encima.
+/// Marks a frame already drawn by a card as active (work focus): corners and
+/// label in `signal`, like `HudFrame::active(true)`. The `_ctx` cards do not
+/// take the flag, so it is repainted on top.
 pub(crate) fn mark_active(f: &mut Frame, area: Rect, label: &str, ctx: &Ctx) {
     let area = area.intersection(f.area());
     if area.width < 3 || area.height < 3 {
@@ -95,7 +95,7 @@ pub(crate) fn mark_active(f: &mut Frame, area: Rect, label: &str, ctx: &Ctx) {
         cells.push((l, top + 1));
         cells.push((r, top + 1));
     }
-    // Label ` SISTEMA ` desde x+2, recortado al ancho de la cabecera
+    // Label ` SYSTEM ` from x+2, clipped to the header width
     let label_w = (cell_width(label) as u16 + 2).min(area.width.saturating_sub(4));
     cells.extend((0..label_w).map(|i| (l + 2 + i, top)));
     let buf = f.buffer_mut();
@@ -106,7 +106,7 @@ pub(crate) fn mark_active(f: &mut Frame, area: Rect, label: &str, ctx: &Ctx) {
     }
 }
 
-/// Tarjeta SISTEMA, que es la del foco de trabajo en el dashboard local.
+/// SYSTEM card, the work focus of the local dashboard.
 fn render_focused_system(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let history = SystemHistory {
         cpu: Some(&app.cpu_history),
@@ -117,17 +117,17 @@ fn render_focused_system(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     fresh(f, area, app, ctx, CollectorKind::System, "SYS.01");
 }
 
-/// Marca de frescura (retrasado/obsoleto/sin datos) en el borde de una tarjeta.
+/// Freshness marker (late/stale/no data) on a card border.
 fn fresh(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx, kind: CollectorKind, code: &str) {
     freshness::overlay(f.buffer_mut(), area, code, freshness::of(app, kind), ctx);
 }
 
-/// Altura mínima de la mini-tarjeta de nodos: 2 filas por nodo + bordes
+/// Minimum height of the nodes mini-card: 2 rows per node + borders
 fn remote_card_min(app: &App) -> u16 {
     app.remote_nodes.len() as u16 * 2 + 2
 }
 
-/// 80x24 y similares: solo lo esencial, en una columna
+/// 80x24 and similar: essentials only, in one column
 fn render_compact(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let mut constraints = vec![Constraint::Min(7), Constraint::Length(6)];
     if !app.remote_nodes.is_empty() {
@@ -146,19 +146,19 @@ fn render_compact(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     }
 }
 
-/// Columna de hardware: sistema, almacenamiento y addons (si hay)
+/// Hardware column: system, storage and addons (if any)
 fn render_hardware_column(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let has_addons = !app.addons_data.is_empty();
     let constraints = if has_addons {
         vec![
-            Constraint::Percentage(46), // Sistema/Docker
-            Constraint::Percentage(32), // Almacenamiento
-            Constraint::Percentage(22), // Addons externos
+            Constraint::Percentage(46), // System/Docker
+            Constraint::Percentage(32), // Storage
+            Constraint::Percentage(22), // External addons
         ]
     } else {
         vec![
-            Constraint::Percentage(55), // Sistema/Docker
-            Constraint::Percentage(45), // Almacenamiento
+            Constraint::Percentage(55), // System/Docker
+            Constraint::Percentage(45), // Storage
         ]
     };
     let chunks = Layout::default()
@@ -174,8 +174,8 @@ fn render_hardware_column(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     }
 }
 
-/// Pantallas medianas: hardware a la izquierda; red, tendencias (si hay
-/// alto), nodos, clima y agenda a la derecha
+/// Medium screens: hardware on the left; network, trends (if tall enough),
+/// nodes, weather and calendar on the right
 fn render_two_columns(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let columns = Layout::default()
         .direction(Direction::Horizontal)
@@ -192,8 +192,8 @@ fn render_two_columns(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     if !app.remote_nodes.is_empty() {
         constraints.push(Constraint::Min(remote_card_min(app)));
     }
-    constraints.push(Constraint::Percentage(24)); // Clima
-    constraints.push(Constraint::Percentage(18)); // Agenda
+    constraints.push(Constraint::Percentage(24)); // Weather
+    constraints.push(Constraint::Percentage(18)); // Calendar
     let right = Layout::default()
         .direction(Direction::Vertical)
         .constraints(constraints)
@@ -219,7 +219,7 @@ fn render_two_columns(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     fresh(f, right[i + 1], app, ctx, CollectorKind::Calendar, "CAL");
 }
 
-/// Pantallas anchas (como el panel de nodo1, 227x54): tres columnas
+/// Wide screens (e.g. a 227x54 panel): three columns
 fn render_wide(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
     let columns = Layout::default()
         .direction(Direction::Horizontal)
@@ -232,7 +232,7 @@ fn render_wide(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
         .split(area);
     render_hardware_column(f, columns[0], app, ctx);
 
-    // Centro: red, tendencias y nodos remotos
+    // Centre: network, trends and remote nodes
     let mut constraints = vec![Constraint::Percentage(30), Constraint::Min(10)];
     if !app.remote_nodes.is_empty() {
         constraints.push(Constraint::Length(
@@ -252,7 +252,7 @@ fn render_wide(f: &mut Frame, area: Rect, app: &App, ctx: &Ctx) {
         fresh(f, middle[2], app, ctx, CollectorKind::RemoteNodes, "NOD");
     }
 
-    // Derecha: clima y agenda
+    // Right: weather and calendar
     let right = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Percentage(55), Constraint::Percentage(45)])
@@ -331,7 +331,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// App con nodo1 local, nodo3 en línea y nodo4 caído (HTTP 401).
+    /// App with local nodo1, nodo3 online and nodo4 down (HTTP 401).
     pub(crate) fn app() -> App {
         let mut config = AppConfig {
             language: "es".into(),
@@ -343,7 +343,7 @@ pub(crate) mod tests {
             RemoteServerConfig {
                 id: "nodo3-server".into(),
                 name: "Nodo3 Server".into(),
-                address: "http://192.168.10.20:9095".into(),
+                address: "http://10.0.0.3:9095".into(),
                 alert_on_disconnect: true,
                 token: None,
             },
@@ -361,7 +361,7 @@ pub(crate) mod tests {
         let mut nodo3 = RemoteNodeMetrics::new_offline(
             "nodo3-server".into(),
             "Nodo3 Server".into(),
-            "http://192.168.10.20:9095".into(),
+            "http://10.0.0.3:9095".into(),
             true,
         );
         nodo3.is_online = true;
@@ -376,7 +376,7 @@ pub(crate) mod tests {
             "http://10.0.0.4:9095".into(),
             true,
         );
-        nodo4.error_message = Some("Token inválido o ausente (HTTP 401)".into());
+        nodo4.error_message = Some("Invalid or missing token (HTTP 401)".into());
         nodo4.last_seen = Some(Local::now() - chrono::Duration::minutes(5));
         app.remote_nodes = vec![nodo3, nodo4];
         for _ in 0..30 {
@@ -386,8 +386,8 @@ pub(crate) mod tests {
         app
     }
 
-    /// Primera posición (x, y) desde la fila `from_y` donde las celdas forman
-    /// `word` (solo ASCII/latín de una celda por carácter).
+    /// First (x, y) from row `from_y` where the cells spell `word`
+    /// (single-cell ASCII/Latin characters only).
     pub(crate) fn find_cells(buf: &Buffer, word: &str, from_y: u16) -> Option<(u16, u16)> {
         let n = word.chars().count() as u16;
         let (w, h) = (buf.area.width, buf.area.height);
@@ -399,7 +399,7 @@ pub(crate) mod tests {
         })
     }
 
-    /// Volcado de las primeras `rows` filas (para el reporte: `cargo test -- --nocapture`).
+    /// Dump of the first `rows` rows (for inspection: `cargo test -- --nocapture`).
     pub(crate) fn dump(buf: &Buffer, rows: u16) -> String {
         (0..rows.min(buf.area.height))
             .map(|y| row_text(buf, y))
@@ -447,7 +447,7 @@ pub(crate) mod tests {
                     }
                 }
             }
-            assert_eq!(active, 1, "un solo marco activo en {w}x{h}");
+            assert_eq!(active, 1, "exactly one active frame at {w}x{h}");
         }
     }
 
@@ -456,7 +456,7 @@ pub(crate) mod tests {
         let app = app();
         for (w, h) in [(120, 40), (227, 54)] {
             let buf = dashboard(&app, w, h);
-            // Fila del medio del contenido: no hay `││` ni `┛┗` pegados
+            // Content rows: no touching `││` or `┛┗`
             for y in 4..h - 1 {
                 let r = row_text(&buf, y);
                 assert!(!r.contains("││") && !r.contains("┃┃"), "{w}x{h} y={y}: {r}");
@@ -496,20 +496,20 @@ pub(crate) mod tests {
         use crate::events::CollectorKind;
         use std::time::{Duration, Instant};
         let mut app = app();
-        // Arranque: ningún colector entregó todavía
+        // Startup: no collector has delivered yet
         let s = screen(&dashboard(&app, 120, 40));
         assert!(
             s.contains("SIN DATOS ─ SYS.01") && s.contains("SIN DATOS ─ NET"),
             "{s}"
         );
-        // Todo fresco: no se marca nada
+        // All fresh: nothing is marked
         app.data_at = [Some(Instant::now()); CollectorKind::COUNT];
         let s = screen(&dashboard(&app, 120, 40));
         assert!(
             !s.contains("SIN DATOS") && !s.contains("OBSOLETO") && !s.contains("RETRASADO"),
             "{s}"
         );
-        // Red con 40 s sin datos (intervalo 1 s): obsoleta, contenido en `stale`
+        // Network 40 s without data (1 s interval): stale, content in `stale`
         if let Some(old) = Instant::now().checked_sub(Duration::from_secs(40)) {
             app.data_at[CollectorKind::Network.index()] = Some(old);
             let buf = dashboard(&app, 120, 40);

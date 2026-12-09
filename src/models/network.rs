@@ -18,12 +18,12 @@ pub struct NetworkMetrics {
     pub ping_latency_ms: Option<f32>,
     pub is_connected: bool,
 
-    // Historial para sparklines (últimos 30-60 segundos)
+    // Sparkline history (see NET_HISTORY_LEN).
     pub rx_history: VecDeque<u64>,
     pub tx_history: VecDeque<u64>,
 }
 
-/// 15 minutos a una muestra por segundo (para la tarjeta de tendencias)
+/// 15 minutes at one sample per second (for the trends card).
 pub const NET_HISTORY_LEN: usize = 900;
 
 impl NetworkMetrics {
@@ -60,7 +60,7 @@ impl NetworkMetrics {
         } else if val >= KB {
             format!("{:.1} KB/s", val / KB)
         } else {
-            format!("{:.0} B/s", val)
+            format!("{val:.0} B/s")
         }
     }
 }

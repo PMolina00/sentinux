@@ -1,15 +1,15 @@
 #!/bin/sh
 # ==============================================================================
-# Addon: AdGuard Home — consultas DNS y bloqueos (API /control/stats y /status)
-# OBSOLETO (modo legado, api 0): migrado a addons/adguard/ (manifiesto v1).
-# Si el host activa addons/adguard, este script queda tapado (mismo id) y el
-# kiosk solo lo anota en el registro. Bórralo de /opt/sentinux/addons.d/ al migrar.
-# Credenciales en /opt/sentinux/adguard.env (modo 600):
+# Addon: AdGuard Home — DNS queries and blocks (API /control/stats and /status)
+# DEPRECATED (legacy mode, api 0): superseded by addons/adguard/ (v1 manifest).
+# If the host enables addons/adguard, this script is shadowed (same id) and the
+# kiosk only notes it in the log. Delete it from /opt/sentinux/addons.d/ when migrating.
+# Credentials in /opt/sentinux/adguard.env (mode 600):
 #   ADGUARD_URL=http://127.0.0.1:3000
 #   ADGUARD_USER=...
 #   ADGUARD_PASS=...
-# Cachea la respuesta 60 s: Sentinux ejecuta los addons cada 10 s y arrancar
-# python3 en cada pasada es caro en CPUs modestas.
+# Caches the response for 60 s: Sentinux runs addons every 10 s and starting
+# python3 on every pass is expensive on modest CPUs.
 # ==============================================================================
 
 CACHE=/run/sentinux-adguard.json
@@ -24,7 +24,7 @@ out=$(ENV_FILE="$ENV_FILE" python3 - <<'EOF'
 import base64, json, os, urllib.request
 
 def fmt(n):
-    return f"{n:,}".replace(",", ".")
+    return f"{n:,}"
 
 def payload(status, metrics, alert=None):
     p = {"id": "adguard", "title": "AdGuard Home", "status": status, "metrics": metrics}
@@ -40,7 +40,7 @@ try:
                 k, v = line.strip().split("=", 1)
                 env[k] = v
 except OSError:
-    print(json.dumps(payload("warning", [{"label": "Config", "value": "Falta adguard.env", "status": "warning"}])))
+    print(json.dumps(payload("warning", [{"label": "Config", "value": "Missing adguard.env", "status": "warning"}])))
     raise SystemExit(0)
 
 base = env.get("ADGUARD_URL", "http://127.0.0.1:3000").rstrip("/")
@@ -57,10 +57,10 @@ try:
 except Exception as e:
     print(json.dumps(payload(
         "critical",
-        [{"label": "Estado", "value": "Sin respuesta", "status": "critical"}],
-        {"title": "AdGuard caído", "message": f"El DNS de Tailscale no responde: {e}"[:120], "severity": "critical"},
+        [{"label": "Status", "value": "No response", "status": "critical"}],
+        {"title": "AdGuard down", "message": f"DNS is not responding: {e}"[:120], "severity": "critical"},
     )))
-    raise SystemExit(3)  # no cachear el fallo
+    raise SystemExit(3)  # do not cache the failure
 
 queries = stats.get("num_dns_queries", 0)
 blocked = stats.get("num_blocked_filtering", 0)
@@ -71,13 +71,13 @@ clients = len(stats.get("top_clients") or [])
 protected = status.get("protection_enabled", False) and status.get("running", False)
 
 metrics = [
-    {"label": "Protección", "value": "Activa" if protected else "Pausada",
+    {"label": "Protection", "value": "Active" if protected else "Paused",
      "status": "ok" if protected else "warning"},
-    {"label": "Consultas 24 h", "value": fmt(queries), "status": "info"},
-    {"label": "Bloqueadas", "value": f"{fmt(blocked)} ({pct:.1f}%)", "status": "ok",
+    {"label": "Queries 24 h", "value": fmt(queries), "status": "info"},
+    {"label": "Blocked", "value": f"{fmt(blocked)} ({pct:.1f}%)", "status": "ok",
      "progress_percent": round(pct, 1)},
-    {"label": "Más bloqueado", "value": f"{top_domain} ({fmt(top_count)})"[:40], "status": "info"},
-    {"label": "Clientes", "value": str(clients), "status": "info"},
+    {"label": "Top blocked", "value": f"{top_domain} ({fmt(top_count)})"[:40], "status": "info"},
+    {"label": "Clients", "value": str(clients), "status": "info"},
 ]
 print(json.dumps(payload("ok" if protected else "warning", metrics), ensure_ascii=False))
 EOF

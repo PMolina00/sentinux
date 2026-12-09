@@ -201,7 +201,7 @@ remote_nodes:
       # token: "change-me-to-a-long-token"
 
 # ==============================================================================
-# Addons (see ADDONS_GUIDE.en.md). Without activations, custom_addons or
+# Addons (see ADDONS_GUIDE.md). Without activations, custom_addons or
 # addons.d/ nothing is shown.
 # ==============================================================================
 addons:
